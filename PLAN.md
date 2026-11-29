@@ -1,0 +1,224 @@
+# runetype — Project Plan
+
+A minimalist typing-practice app in the spirit of [Monkeytype](https://monkeytype.com/), built
+natively in Rust with the [Rune](https://github.com/anomalyco/rune) GPU-rendered UI framework.
+One codebase targets desktop (macOS / Windows / Linux) and the browser (wasm + WebGPU).
+
+> Status: brainstorm / planning. Nothing implemented yet.
+
+---
+
+## 1. Vision
+
+- **Feel first.** Typing must feel instant: zero perceptible latency between keypress and glyph
+  colour change, a smooth spring-animated caret, and no layout jank. Rune's own renderer, Parley
+  text layout and springs are the reason to pick it over a web stack.
+- **Minimal by default.** One screen: words, caret, a tiny stats line. Everything else hides
+  while you type and fades back in when you stop.
+- **Native + web from day one.** The same Rust views run as a desktop app and in the browser.
+- **Offline & private.** All results and settings are stored locally. No account required.
+
+### Non-goals (for v1)
+
+- Online accounts, global leaderboards, multiplayer races (possible v2+).
+- Mobile (Rune's iOS support is partial; revisit later).
+- Pixel-perfect copy of Monkeytype's look — we borrow the *mechanics*, not the branding.
+
+---
+
+## 2. Feature scope
+
+### MVP (v0.1)
+
+| Area | Features |
+| --- | --- |
+| Test modes | **time** (15 / 30 / 60 / 120 s) and **words** (10 / 25 / 50 / 100) |
+| Word source | Built-in English 200 / 1k word lists, random sampling with no immediate repeats |
+| Typing engine | Per-char correct / incorrect / extra / missed states, backspace (incl. word-level with Ctrl/⌥+Backspace), space to advance, can't skip past a word unless "allow skip" |
+| Caret | Smooth spring-animated caret (Rune `Spring`), optional block / line / underline |
+| Live stats | Live WPM, timer or word counter shown above text; hidden UI while typing |
+| Results screen | WPM, raw WPM, accuracy, consistency, chars (correct/incorrect/extra/missed), time; WPM-over-time line chart with error markers |
+| Restart | `Tab` → restart, `Tab+Enter` / `Esc` → new test |
+| Theming | Dark + light themes via Rune `Kit::from_palette`, a handful of built-in palettes |
+| Persistence | Local history of results + personal bests per mode (JSON file on desktop, `localStorage` on web) |
+
+### v0.2 — Depth
+
+- Punctuation and numbers toggles.
+- **quote** mode (short / medium / long quotes, with source attribution).
+- **zen** mode (free typing, no target text).
+- Custom text mode (paste your own).
+- Stats page: history table (Rune virtualised `Table`), PB per mode, WPM trend chart, accuracy trend.
+- Per-key heatmap: which keys you miss most / are slowest on.
+- Command palette (`Ctrl/⌘+Shift+P`) via Rune `Combobox` / `Dialog` for every setting.
+- More themes; theme import from JSON (`rune::Theme::from_json`).
+
+### v0.3 — Polish
+
+- Sound on keypress (click / typewriter / off).
+- Blind mode, "stop on error" (letter / word), confidence mode (no backspace).
+- Funbox-style modifiers (e.g. mirrored, hidden words) as opt-in toys.
+- Additional languages / word lists (load as data files).
+- "Weak keys" practice mode: generate words biased toward your worst bigrams from the heatmap.
+
+### Later ideas (v1+)
+
+- Optional sync backend (accounts, cross-device history).
+- Leaderboards, daily challenge with a shared seed.
+- Real-time races over WebSocket.
+- Code-typing mode (snippets in Rust/TS/Python with proper indentation handling).
+
+---
+
+## 3. Metric definitions
+
+Using the de-facto standard (5 chars = 1 word), mirroring how Monkeytype documents its stats:
+
+- **WPM** = (correctly typed chars in correct words, incl. spaces) / 5 / minutes.
+- **Raw WPM** = all typed chars (correct + incorrect + extra) / 5 / minutes.
+- **Accuracy** = correct keystrokes / total keystrokes (counting corrected errors as errors).
+- **Consistency** = 100 − coefficient of variation of per-second raw WPM, mapped to 0–100.
+- Per-second samples are stored so the results chart and consistency can be recomputed.
+
+All of this lives in a pure-Rust, UI-free crate so it is exhaustively unit-tested.
+
+---
+
+## 4. Architecture
+
+### Workspace layout
+
+```
+runetype/
+├── Cargo.toml              # workspace + [patch.crates-io] block required by Rune
+├── rune.toml               # rune dev config (hot-patch paths)
+├── crates/
+│   ├── core/               # runetype-core: NO Rune dependency
+│   │   ├── engine.rs       #   test state machine, keystroke handling
+│   │   ├── stats.rs        #   WPM / accuracy / consistency
+│   │   ├── words.rs        #   word lists, generators, quotes
+│   │   └── config.rs       #   settings model (serde)
+│   ├── storage/            # runetype-storage: trait + native (file) and web (localStorage) impls
+│   └── app/                # runetype: Rune views, theming, input wiring, entry points
+│       ├── src/main.rs     #   desktop entry (rune::run)
+│       ├── src/lib.rs      #   shared App + wasm entry (cdylib)
+│       └── src/view/       #   typing, results, stats, settings views
+├── assets/
+│   ├── words/              # english_200.json, english_1k.json, ...
+│   ├── quotes/
+│   └── themes/             # theme JSON files
+└── web/                    # index.html for the wasm build
+```
+
+### Core engine (pure Rust)
+
+```rust
+pub struct TestSession {
+    pub mode: Mode,                 // Time(secs) | Words(n) | Quote(len) | Zen | Custom
+    pub words: Vec<Word>,           // target words
+    pub input: Vec<String>,         // typed input per word
+    pub cursor: Cursor,             // (word_idx, char_idx)
+    pub events: Vec<KeyEvent>,      // timestamped keystrokes (for replay & heatmap)
+    pub started_at: Option<Instant>,
+    pub phase: Phase,               // Idle | Running | Finished
+}
+
+impl TestSession {
+    pub fn on_char(&mut self, c: char, at: Instant);
+    pub fn on_backspace(&mut self, word_level: bool, at: Instant);
+    pub fn on_space(&mut self, at: Instant);
+    pub fn tick(&mut self, now: Instant);          // finishes time-mode tests
+    pub fn char_states(&self, word: usize) -> impl Iterator<Item = CharState>;
+    pub fn result(&self) -> Option<TestResult>;
+}
+```
+
+Keeping the engine free of UI means: fast unit tests, property tests (e.g. "accuracy ∈ [0,100]",
+"WPM never negative"), and the possibility of a TUI or server-side validation later.
+
+### UI (Rune)
+
+- **State**: one `App` struct holding `screen`, `TestSession`, `Settings`, `History`.
+- **Input**: a focused root element using `El::on_key_any` to capture keystrokes; text goes
+  straight into `TestSession`. (Spike needed: confirm IME / dead-key handling and that we get raw
+  char input on both desktop and web — see §6.)
+- **Rendering the words**: each word is a `row()` of per-char `text()` spans coloured by
+  `CharState` (untyped / correct / incorrect / extra). Show ~3 lines with the active line kept in
+  the middle; scroll lines up as the caret advances.
+- **Caret**: an absolutely-positioned element whose x/y come from measured glyph positions
+  (`on_layout` / `Tx::read_elements`) and animate with a `Spring`.
+- **Live numbers**: `Live<f32>` / `LiveText` for timer & live WPM so the timer ticks without
+  rebuilding the whole view; `rune-kit::RollingText` for the odometer-style result numbers.
+- **Components**: rune-kit `Button`, `SegmentedControl` (mode picker), `Switch`, `Select`,
+  `Dialog`, `Table`, `Tooltip`, `Keybind` (to render shortcuts), `Toast`.
+- **Charts**: draw the WPM-over-time chart with Rune `canvas` + `Shape` / `Path`.
+- **Theming**: `Kit::from_palette(PaletteSeed { bg, fg, accent })`; themes stored as JSON.
+
+### Platform targets
+
+| Target | How |
+| --- | --- |
+| Desktop | `rune::run(AppSpec::new(...))`, `rune dev` for hot-patching during development |
+| Web | `cdylib` + `wasm-bindgen`, built with Rune's `scripts/web-build.sh`-style pipeline, served as static files (WebGPU, WebGL2 fallback). Deploy to GitHub Pages. |
+| Headless | Rune's `--snap` / `--tree` / `--script` for screenshot & UI tests in CI |
+
+---
+
+## 5. Milestones
+
+1. **M0 — Scaffold** (½ day)
+   `rune new`, convert to workspace, pin Rune `dev` rev, CI (fmt, clippy, test, `rune check`).
+2. **M1 — Input spike** (1 day)
+   Prove keystroke capture, per-char colouring and a moving caret on desktop **and** web.
+   This de-risks the whole project; if input on web is problematic we find out here.
+3. **M2 — Core engine** (2 days)
+   `runetype-core` with time + words modes, stats, full unit/property tests.
+4. **M3 — Typing screen** (2–3 days)
+   Words view, line scrolling, spring caret, live stats, restart shortcuts, mode bar.
+5. **M4 — Results screen** (1–2 days)
+   Stats summary, WPM chart, PB detection + celebration animation.
+6. **M5 — Persistence & settings** (1–2 days)
+   Storage trait (file / localStorage), settings screen, themes.
+7. **M6 — Web release** (1 day)
+   Wasm build in CI, deploy to GitHub Pages, desktop binaries via GitHub Releases.
+   → **v0.1 shipped.**
+8. **M7+** — v0.2 / v0.3 features above.
+
+---
+
+## 6. Risks & open questions
+
+| Risk | Mitigation |
+| --- | --- |
+| Rune is **pre-release**; APIs may change | Pin an exact `dev` rev; bump deliberately; keep UI thin over `core` |
+| Rune does not accept PRs | File issues for blockers; work around in app code |
+| Keyboard input semantics (IME, dead keys, AltGr, key repeat) on web vs native | M1 spike; test with US + international layouts |
+| Measuring glyph positions for caret placement | Spike in M1; fallback: monospace font with fixed advance width |
+| Wasm bundle size / WebGPU availability | Release build + `wasm-opt`; WebGL2 fallback is built in |
+| Timer accuracy in browser (throttled tabs) | Compute from timestamps, never from tick counts |
+
+Open questions for the owner:
+
+- Name: `runetype` is a working title — keep it?
+- Monospace or proportional default font? (Monkeytype defaults to a monospace-ish font.)
+- Public repo + open source licence (MIT?) once there's something to show?
+- Is a later online mode (accounts / leaderboards) actually wanted? It affects whether results
+  should be stored in a sync-friendly format from day one (suggest: yes, use UUIDs + timestamps).
+
+---
+
+## 7. Testing strategy
+
+- `runetype-core`: unit tests + `proptest` for the engine and stats.
+- UI: Rune headless runtime tests (`Runtime::new`, `rt.find("caret")`) and `--script` replay of
+  a recorded typing session, snapshotting the results screen with `--snap`.
+- CI: GitHub Actions matrix (macOS, Linux, Windows) + wasm build job.
+
+---
+
+## 8. References
+
+- Monkeytype (inspiration): https://monkeytype.com/ — source: https://github.com/monkeytypegame/monkeytype
+- Rune: https://github.com/anomalyco/rune — see `WEB.md`, `crates/rune-kit/README.md`,
+  `examples/web-hello`, `examples/odometer`, `examples/live-values`
+- Rune CLI: `cargo install --git https://github.com/anomalyco/rune --rev <dev-rev> rune-cli`
