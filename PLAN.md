@@ -20,7 +20,8 @@ One codebase targets desktop (macOS / Windows / Linux) and the browser (wasm + W
 
 ### Non-goals (for v1)
 
-- Online accounts, global leaderboards, multiplayer races (possible v2+).
+- Online accounts, global leaderboards, multiplayer races (planned for v1+, but data model is
+  designed for it from the start — see §6).
 - Mobile (Rune's iOS support is partial; revisit later).
 - Pixel-perfect copy of Monkeytype's look — we borrow the *mechanics*, not the branding.
 
@@ -40,6 +41,7 @@ One codebase targets desktop (macOS / Windows / Linux) and the browser (wasm + W
 | Results screen | WPM, raw WPM, accuracy, consistency, chars (correct/incorrect/extra/missed), time; WPM-over-time line chart with error markers |
 | Restart | `Tab` → restart, `Tab+Enter` / `Esc` → new test |
 | Theming | Dark + light themes via Rune `Kit::from_palette`, a handful of built-in palettes |
+| Font | Monospace default, choosable font family (bundled + system fonts) and size |
 | Persistence | Local history of results + personal bests per mode (JSON file on desktop, `localStorage` on web) |
 
 ### v0.2 — Depth
@@ -197,13 +199,19 @@ Keeping the engine free of UI means: fast unit tests, property tests (e.g. "accu
 | Wasm bundle size / WebGPU availability | Release build + `wasm-opt`; WebGL2 fallback is built in |
 | Timer accuracy in browser (throttled tabs) | Compute from timestamps, never from tick counts |
 
-Open questions for the owner:
+Decisions (2026-11-29):
 
-- Name: `runetype` is a working title — keep it?
-- Monospace or proportional default font? (Monkeytype defaults to a monospace-ish font.)
-- Public repo + open source licence (MIT?) once there's something to show?
-- Is a later online mode (accounts / leaderboards) actually wanted? It affects whether results
-  should be stored in a sync-friendly format from day one (suggest: yes, use UUIDs + timestamps).
+- **Name:** `runetype`. `runetype.io` and `runetype.com` were unregistered as of 2026-11-29 (WHOIS) —
+  register before going public with the site.
+- **Font:** monospace by default (e.g. JetBrains Mono / Roboto Mono, bundled), **user-selectable** in
+  settings: bundled font list + installed system fonts (`rune::text::installed_families`,
+  `Tx::set_font_families`), plus font size. The caret must be measured from real glyph positions so
+  proportional fonts work too (monospace fixed-advance is only an optimisation, not an assumption).
+- **Open source:** public repo, MIT licence.
+- **Online mode later: yes.** So from day one results/settings are stored in a sync-friendly
+  format: every result has a UUID v7 id, UTC timestamps, schema version, and the raw keystroke
+  log; settings are a versioned serde document. Storage sits behind a trait so a sync backend can
+  be added without touching the engine.
 
 ---
 
