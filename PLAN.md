@@ -5,6 +5,7 @@ natively in Rust with the [Rune](https://github.com/anomalyco/rune) GPU-rendered
 One codebase targets desktop (macOS / Windows / Linux) and the browser (wasm + WebGPU).
 
 > Status: brainstorm / planning. Nothing implemented yet.
+> Visual & motion direction: see [CONCEPT.md](CONCEPT.md).
 
 ---
 
@@ -173,18 +174,21 @@ Keeping the engine free of UI means: fast unit tests, property tests (e.g. "accu
 2. **M1 — Input spike** (1 day)
    Prove keystroke capture, per-char colouring and a moving caret on desktop **and** web.
    This de-risks the whole project; if input on web is problematic we find out here.
-3. **M2 — Core engine** (2 days)
+3. **M1b — FX spike** (1–2 days)
+   Ignite-on-type glow, error zap, spring caret via `rune-fx` + compositor; measure frame time on
+   desktop and web; try a hand-wired `rune-light` lamp caret. See CONCEPT.md §7.
+4. **M2 — Core engine** (2 days)
    `runetype-core` with time + words modes, stats, full unit/property tests.
-4. **M3 — Typing screen** (2–3 days)
+5. **M3 — Typing screen** (2–3 days)
    Words view, line scrolling, spring caret, live stats, restart shortcuts, mode bar.
-5. **M4 — Results screen** (1–2 days)
+6. **M4 — Results screen** (1–2 days)
    Stats summary, WPM chart, PB detection + celebration animation.
-6. **M5 — Persistence & settings** (1–2 days)
+7. **M5 — Persistence & settings** (1–2 days)
    Storage trait (file / localStorage), settings screen, themes.
-7. **M6 — Web release** (1 day)
+8. **M6 — Web release** (1 day)
    Wasm build in CI, deploy to GitHub Pages, desktop binaries via GitHub Releases.
    → **v0.1 shipped.**
-8. **M7+** — v0.2 / v0.3 features above.
+9. **M7+** — v0.2 / v0.3 features above.
 
 ---
 

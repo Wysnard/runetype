@@ -1,0 +1,161 @@
+# runetype — Visual & Motion Concept
+
+Most typing apps are flat text on a flat background. runetype's pitch is **a typing app that
+feels like an instrument**: the screen reacts to *how* you type, with real GPU effects, light and
+spring physics. That's possible because Rune ships its own renderer, plus
+[`rune-fx`](https://github.com/anomalyco/rune/tree/dev/crates/rune-fx) (glow, pulses, electricity,
+fire, sparkles, shockwaves, distortion, liquid metal, plastic, mesh gradients, dither, frosted and
+fluted glass) and [`rune-light`](https://github.com/anomalyco/rune/tree/dev/crates/rune-light)
+(real-time point lights, soft shadows, bevels, emissive elements that light their neighbours).
+
+---
+
+## 1. Signature idea: "You are the light source"
+
+The name is a hint: **typing as inscribing runes.**
+
+- Untyped text sits on the surface **unlit**: low-contrast, like engraving on stone or ink on
+  dark paper. It stays readable, just quiet.
+- Each correct letter **ignites**: it becomes emissive and glows softly. Typed lines cast a warm
+  light onto the surface around them (rune-light emitters / GI), so the page brightens as you
+  write.
+- The **caret is a small lamp** that hovers just above the text. It throws a soft pool of light
+  and shadow on the next few letters, so your eye is pulled forward.
+- **Errors don't light up.** They flare red and crackle (`rune-fx` electric zap), then cool to a
+  dull ember that stays visible until it's fixed.
+- When you stop typing, the light slowly **cools** (`rune_fx::Heat`, exponential cooling). It
+  never cuts off, so the screen breathes with your rhythm.
+
+This one idea gives the app its identity, its loading screen, its logo and its theme system.
+
+---
+
+## 2. Design principles
+
+1. **Readability and latency are sacred.** No effect may blur, move or cover the letters you are
+   about to type. Every effect is drawn *around* the text, never *on* the next word. Keystroke →
+   colour change must land on the next frame.
+2. **Calm while typing, spectacular at the edges.** During a test, effects are ambient and
+   rhythmic. The big moments are the start, finishing a word, finishing the test and setting a
+   personal best.
+3. **Flair is earned.** Effects scale with performance: speed, streak, accuracy. A clean, fast run
+   *looks* different from a sloppy one, and that difference is the reward.
+4. **Physical, not canned.** Motion uses springs (Rune's native model), not tweens. Things have
+   weight, overshoot and settle.
+5. **Always optional.** An **Effects** setting: `Off · Subtle · Full · Unhinged`, plus respect for
+   the OS reduced-motion setting (Rune holds a static pose).
+
+---
+
+## 3. Moment-by-moment
+
+### Idle / home
+
+- Background: a slow `MeshGradient` or aurora with `grain`, almost static (low GPU cost).
+- The first line of words is visible and unlit. A pulse on the caret says "start typing".
+- Mode bar (time / words / quote …) is a **glass pill** (frosted backdrop blur) with a
+  spring-animated selection indicator (`El::matched_in_place`).
+
+### Typing
+
+| Event | Feedback |
+| --- | --- |
+| Correct key | Letter ignites (colour + glow ramp in ~60 ms). The caret lamp springs forward. |
+| Incorrect key | Red flare + tiny electric zap on the letter, a small spring shake of the word, optional distortion ripple (`OneShots` pool so fast typists never queue effects) |
+| Extra chars | Appear in a dim ember colour and push the word open with a spring |
+| Word complete | Quick **shimmer sweep** across the word; the space glyph emits a faint pulse |
+| Backspace | Light drains back out of the letter (reverse ignition) |
+| Line advance | Lines slide up with a spring; the line you finished keeps glowing and fades out of the top |
+
+**Heat / flow meter.** A hidden `Heat` value rises with sustained speed and accuracy and decays
+on errors and pauses. It drives:
+
+- caret glow radius and colour temperature (cool white → amber → neon),
+- background intensity (aurora speeds up, grain sharpens),
+- at very high heat (e.g. faster than your PB pace for 5+ s): **flame on the caret**
+  (`rune-fx` fire, simulated mode at `Unhinged`).
+
+One wrong key doesn't kill it; it costs a chunk of heat, so streaks feel valuable.
+
+**Pace ghost.** Optional translucent second caret running at your PB (or a target WPM), with
+motion blur, so you are literally racing your best self.
+
+### Finish
+
+- The typed text **collapses into the WPM number**. Letters fly into the result with shared-element
+  transitions (`El::matched`) and the number rolls up like an odometer (`rune-kit::RollingText`).
+- The WPM chart **draws itself in** as a glowing line; error markers pop in as small embers.
+- **New personal best:** sparkle burst + shockwave from the WPM number, plus a gold
+  `LiquidMetal` treatment on the PB badge.
+- A **replay** button re-runs the test from the keystroke log at 1×, 2× or 4×, with all effects,
+  so it's shareable as a video/GIF (Rune can render `--video` headlessly).
+
+### Stats
+
+- **Keyboard heatmap** on an on-screen keyboard rendered with `rune-fx` **plastic keycaps**:
+  slower / error-prone keys glow hotter. Hovering a key raises it with a spring and shows its stats.
+- History table and trend charts on frosted-glass cards with soft lighting.
+
+---
+
+## 4. Themes are *materials*
+
+A theme is more than a palette: it picks a colour palette, a background fill, an "ignition"
+style, an error effect and (later) a sound pack.
+
+| Theme | Surface | Ignition | Error | Vibe |
+| --- | --- | --- | --- | --- |
+| **Rune** (default) | dark slate, subtle grain | warm amber glow, lights its neighbours | ember + zap | engraved stone, firelight |
+| **Neon** | near-black | `GlowStyle::Neon` cyan/magenta | electric arc | synthwave |
+| **Paper** | cream paper, halftone/dither | ink darkens (no glow) | red ink blot | calm, print, light theme |
+| **Glass** | frosted fluted glass over a mesh gradient | soft white bloom | refracted ripple | modern, airy |
+| **Chrome** | liquid-metal accents | letters turn polished chrome | dent wobble | flashy |
+| **Terminal** | Bayer dither, phosphor green | phosphor bloom | glitch / static | retro CRT |
+
+Users can make their own themes from JSON (palette + chosen effect presets).
+
+---
+
+## 5. Optional on-screen keyboard
+
+Off by default (it pulls your eyes down), but great for beginners and for show:
+
+- 3D-ish keycaps (`PlasticParams`: glossy/matte, dished), lit by the caret lamp.
+- Keys depress with a spring on press; the correct next key can glow faintly in **learning
+  mode**.
+- Layouts: QWERTY, AZERTY, Dvorak, Colemak.
+
+---
+
+## 6. Sound (pairs with motion)
+
+Key sounds matched to the theme (stone tap, thock, typewriter, synth blip). Pitch can rise
+slightly with heat. An error gets a short muted thud. Sound is off by default.
+
+---
+
+## 7. Technical reality check
+
+| Piece | Status in Rune today | Plan |
+| --- | --- | --- |
+| Springs, matched transitions, `Live` values, `RollingText`, backdrop blur | Built into Rune and `rune-kit` | Use from M3 |
+| `rune-fx` effects (glow, zap, sparkles, fire, fills) | Ready; composited via `App::compositor` (see `examples/cursed-settings`, `examples/showreel`) | Spike in M1b |
+| `rune-light` (lamp caret, emissive letters, soft shadows, GI) | Works as standalone passes; **not yet wired into Rune's runtime**, so the demos integrate it by hand | Spike early. If it's too hard, fake "lit" letters with `rune-fx` glow + a radial gradient under the caret, and adopt real lighting when Rune integrates it |
+| Web (WebGPU) cost | Effects are WGSL shaders, so they should port, but cost is unmeasured on low-end laptops | Frame-time budget per effect level; auto-downgrade from `Full` to `Subtle` if frames drop |
+
+**Performance budget:** typing view ≤ 4 ms GPU at `Full` on an integrated GPU at 2×. Lighting GI
+(~2.3–2.7 ms on an M5 Max) is reserved for `Unhinged` / results screens; the typing view uses
+direct light only (~1 ms).
+
+---
+
+## 8. Roadmap impact
+
+These slot into PLAN.md's milestones:
+
+- **M1b — FX spike (1–2 days):** ignite-on-type glow, error zap and spring caret on desktop + web.
+  Measure frame time. Try a `rune-light` lamp caret by hand.
+- **M3:** heat meter, word-complete shimmer, line springs, Effects setting.
+- **M4:** finish transition (text → WPM), self-drawing chart, PB burst.
+- **v0.2:** material themes, keyboard heatmap with plastic keys, pace ghost.
+- **v0.3:** replay + video export, sound packs, on-screen keyboard.
