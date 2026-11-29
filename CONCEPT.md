@@ -10,9 +10,17 @@ fluted glass) and [`rune-light`](https://github.com/anomalyco/rune/tree/dev/crat
 
 ---
 
-## 1. Signature idea: "You are the light source"
+## 1. Core idea: a reactive surface, styled by themes
 
-The name is a hint: **typing as inscribing runes.**
+Every theme shares one **motion language**: letters change state the moment you type them
+("ignition"), mistakes get a distinct effect, a hidden *heat* level tracks your flow, and the
+big moments (word done, test done, new PB) get bigger reactions. **What** ignition, errors and
+heat look like is up to the theme (§4). One theme is the showcase, described below.
+
+### Showcase theme "Rune": "You are the light source"
+
+The name is a hint: **typing as inscribing runes.** This is one theme among others, not the
+whole app's identity.
 
 - Untyped text sits on the surface **unlit**: low-contrast, like engraving on stone or ink on
   dark paper. It stays readable, just quiet.
@@ -26,7 +34,7 @@ The name is a hint: **typing as inscribing runes.**
 - When you stop typing, the light slowly **cools** (`rune_fx::Heat`, exponential cooling). It
   never cuts off, so the screen breathes with your rhythm.
 
-This one idea gives the app its identity, its loading screen, its logo and its theme system.
+It is the theme for screenshots and the trailer, but the default theme is a calmer one (§4).
 
 ---
 
@@ -42,8 +50,18 @@ This one idea gives the app its identity, its loading screen, its logo and its t
    *looks* different from a sloppy one, and that difference is the reward.
 4. **Physical, not canned.** Motion uses springs (Rune's native model), not tweens. Things have
    weight, overshoot and settle.
-5. **Always optional.** An **Effects** setting: `Off · Subtle · Full · Unhinged`, plus respect for
-   the OS reduced-motion setting (Rune holds a static pose).
+5. **Always optional, subtle by default.** An **Effects** setting: `Off · Subtle · Full ·
+   Unhinged`, **defaulting to `Subtle`**, plus respect for the OS reduced-motion setting (Rune
+   holds a static pose).
+
+### What each Effects level means
+
+| Level | During typing | Big moments |
+| --- | --- | --- |
+| Off | Colour changes only; caret moves without animation | Plain results screen |
+| **Subtle** (default) | Spring caret, soft colour fade on ignition, gentle error shake; static background; heat only changes caret glow slightly | Rolling WPM number, chart draws in, small sparkle on a PB |
+| Full | Glow on ignition, error zaps, word shimmer, background reacts to heat | Text-to-WPM flight, PB shockwave, gold badge |
+| Unhinged | Everything, plus caret fire, simulated flames and lighting GI | All of the above, louder |
 
 ---
 
@@ -105,7 +123,8 @@ style, an error effect and (later) a sound pack.
 
 | Theme | Surface | Ignition | Error | Vibe |
 | --- | --- | --- | --- | --- |
-| **Rune** (default) | dark slate, subtle grain | warm amber glow, lights its neighbours | ember + zap | engraved stone, firelight |
+| **Slate** (default) | dark neutral, flat | text brightens to full contrast, no glow | red text + small shake | clean, minimal, quiet |
+| **Rune** (showcase) | dark slate, subtle grain | warm amber glow, lights its neighbours | ember + zap | engraved stone, firelight |
 | **Neon** | near-black | `GlowStyle::Neon` cyan/magenta | electric arc | synthwave |
 | **Paper** | cream paper, halftone/dither | ink darkens (no glow) | red ink blot | calm, print, light theme |
 | **Glass** | frosted fluted glass over a mesh gradient | soft white bloom | refracted ripple | modern, airy |
@@ -118,7 +137,9 @@ Users can make their own themes from JSON (palette + chosen effect presets).
 
 ## 5. Optional on-screen keyboard
 
-Off by default (it pulls your eyes down), but great for beginners and for show:
+A setting (**Show keyboard**), off by default because it pulls your eyes down. Ships in v0.1 as a
+simple keyboard; the fancy material keycaps arrive with the themes in v0.2. Great for beginners
+and for show:
 
 - 3D-ish keycaps (`PlasticParams`: glossy/matte, dished), lit by the caret lamp.
 - Keys depress with a spring on press; the correct next key can glow faintly in **learning
@@ -155,7 +176,11 @@ These slot into PLAN.md's milestones:
 
 - **M1b — FX spike (1–2 days):** ignite-on-type glow, error zap and spring caret on desktop + web.
   Measure frame time. Try a `rune-light` lamp caret by hand.
-- **M3:** heat meter, word-complete shimmer, line springs, Effects setting.
+- **M3:** heat meter, word-complete shimmer, line springs, Effects setting (default `Subtle`),
+  optional on-screen keyboard (plain style).
 - **M4:** finish transition (text → WPM), self-drawing chart, PB burst.
-- **v0.2:** material themes, keyboard heatmap with plastic keys, pace ghost.
-- **v0.3:** replay + video export, sound packs, on-screen keyboard.
+- **v0.1 themes:** Slate (default) + Paper (light). The showcase Rune theme follows once the FX
+  spike proves it.
+- **v0.2:** Rune, Neon, Glass, Chrome, Terminal themes; keyboard heatmap; plastic keycaps; pace
+  ghost.
+- **v0.3:** replay + video export, sound packs.

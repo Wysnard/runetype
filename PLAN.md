@@ -41,8 +41,10 @@ One codebase targets desktop (macOS / Windows / Linux) and the browser (wasm + W
 | Live stats | Live WPM, timer or word counter shown above text; hidden UI while typing |
 | Results screen | WPM, raw WPM, accuracy, consistency, chars (correct/incorrect/extra/missed), time; WPM-over-time line chart with error markers |
 | Restart | `Tab` → restart, `Tab+Enter` / `Esc` → new test |
-| Theming | Dark + light themes via Rune `Kit::from_palette`, a handful of built-in palettes |
+| Theming | Themes via Rune `Kit::from_palette`: Slate (default, dark) and Paper (light); more material themes in v0.2 |
 | Font | Monospace default, choosable font family (bundled + system fonts) and size |
+| Effects | Effects level `Off / Subtle / Full / Unhinged`, default **Subtle** (see CONCEPT.md) |
+| Keyboard | Optional on-screen keyboard (setting, off by default) |
 | Persistence | Local history of results + personal bests per mode (JSON file on desktop, `localStorage` on web) |
 
 ### v0.2 — Depth
