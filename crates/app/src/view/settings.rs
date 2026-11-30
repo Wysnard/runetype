@@ -1,41 +1,44 @@
 //! The settings screen: every option as a row of choices. Changes apply and save at once.
 
-use rune::{Cx, El, ScrollSpec, col, el, row, spacer, text};
-use runetype_core::config::FONT_SIZE_RANGE;
-use runetype_core::{CaretStyle, EffectsLevel, Funbox, KeyboardLayout, Settings, SoundPack, StopOnError, WordList};
+use rune::{Cx, El, ScrollSpec, col, el, row, text};
+use typhra_core::config::FONT_SIZE_RANGE;
+use typhra_core::{CaretStyle, EffectsLevel, Funbox, KeyboardLayout, Settings, SoundPack, StopOnError, WordList};
 
 use crate::state::State;
-use crate::ui::Look;
+use crate::ui::{Look, MARGIN};
 use crate::{fonts, palette};
 
-const WIDTH: f32 = 860.0;
+/// The width of the left column, where the section names sit.
+const NAMES: f32 = 200.0;
 
+/// A section: a strong rule across the page with the section's name under it in the left
+/// column. It takes no height of its own beyond the rule, so the first setting sits beside
+/// the name.
 fn section(look: &Look, title: &str) -> El {
-    col()
-        .w_full()
-        .pt(22.0)
-        .pb(6.0)
-        .child(text(title).font(look.mono_bold(13.0)).color(look.t.accent))
-        .child(el().w_full().h(1.0).fill(look.t.line()).mt(8.0))
+    el().w_full().h(2.0).mt(22.0).fill(look.t.text).child(text(title).font(look.ui_strong(14.0)).color(look.t.text).absolute(0.0, 14.0))
 }
 
-/// A setting: its name and what it does on the left, its control on the right.
+/// A setting: its name and what it does on the left, its control on the right, in the
+/// right-hand column with a thin rule above.
 fn setting(look: &Look, key: &str, title: &str, help: &str, control: El) -> El {
-    row()
-        .key(format!("set-{key}"))
-        .w_full()
-        .py(10.0)
-        .gap(24.0)
-        .items_center()
-        .child(
-            col()
-                .grow(1.0)
-                .shrink()
-                .gap(3.0)
-                .child(text(title).font(look.mono(14.0)).color(look.t.text))
-                .child(text(help).font(look.mono(12.0)).color(look.t.sub).wrap()),
-        )
-        .child(control)
+    row().key(format!("set-{key}")).w_full().pl(NAMES).child(
+        row()
+            .grow(1.0)
+            .min_h(56.0)
+            .py(9.0)
+            .gap(24.0)
+            .items_center()
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.rule_color())
+            .child(
+                col()
+                    .grow(1.0)
+                    .shrink()
+                    .gap(2.0)
+                    .child(text(title).font(look.ui(16.0)).color(look.t.text))
+                    .child(text(help).font(look.ui(13.0)).color(look.t.sub).wrap()),
+            )
+            .child(control),
+    )
 }
 
 /// A row of chips, one per option, the current one selected.
@@ -43,7 +46,7 @@ fn choices<T: Copy + PartialEq + 'static>(look: &Look, key: &str, options: &[(T,
     let mut group = look.pill().role("radiogroup");
     for (value, label) in options.iter().copied() {
         group = group.child(
-            look.chip(format!("{key}-{label}"), label, value == current)
+            look.toggle_chip(format!("{key}-{label}"), label, value == current)
                 .role("radio")
                 .checked(value == current)
                 .on_press(move |s: &mut State| s.update_settings(|x| set(x, value))),
@@ -58,7 +61,8 @@ fn switch(look: &Look, key: &str, on: bool, set: fn(&mut Settings, bool)) -> El 
 
 fn theme_swatch(look: &Look, theme: &crate::theme::Theme, current: bool) -> El {
     let id = theme.id.clone();
-    let mut swatch = row()
+    let mut swatch = look
+        .tab_stop(row())
         .key(format!("theme-{}", theme.id))
         .role("radio")
         .label(format!("{} theme: {}", theme.name, theme.vibe))
@@ -69,7 +73,7 @@ fn theme_swatch(look: &Look, theme: &crate::theme::Theme, current: bool) -> El {
         .center_y()
         .radius(8.0)
         .fill(theme.bg)
-        .border(if current { 2.0 } else { 1.0 }, if current { look.t.accent } else { look.t.line() })
+        .border(1.0, look.rule_color())
         .cursor(rune::Cursor::Pointer)
         .on_press(move |s: &mut State| {
             let id = id.clone();
@@ -77,6 +81,9 @@ fn theme_swatch(look: &Look, theme: &crate::theme::Theme, current: bool) -> El {
         })
         .child(el().size(10.0, 10.0).radius(5.0).fill(theme.accent))
         .child(text(theme.name.to_lowercase()).font(look.mono(13.0)).color(theme.text));
+    if current {
+        swatch = swatch.outline(2.0, 2.0, look.t.text);
+    }
     if theme.custom {
         let id = theme.id.clone();
         swatch = swatch.child(
@@ -93,7 +100,7 @@ fn theme_swatch(look: &Look, theme: &crate::theme::Theme, current: bool) -> El {
 }
 
 fn themes(s: &State, look: &Look) -> El {
-    let mut grid = row().key("themes").role("radiogroup").flex_wrap().gaps(8.0, 8.0).w(460.0).justify_end();
+    let mut grid = row().key("themes").role("radiogroup").flex_wrap().gaps(10.0, 10.0).w(520.0).justify_end();
     for theme in &s.themes {
         grid = grid.child(theme_swatch(look, theme, theme.id == s.theme().id));
     }
@@ -103,15 +110,15 @@ fn themes(s: &State, look: &Look) -> El {
 fn font_control(s: &State, look: &Look) -> El {
     let current = &s.settings.font_family;
     let mut group = look.pill();
-    for bundled in [fonts::DEFAULT_FAMILY, fonts::SANS_FAMILY] {
+    for bundled in [fonts::DEFAULT_FAMILY, fonts::CLASSIC_MONO, fonts::SANS_FAMILY] {
         group = group.child(
-            look.chip(format!("font-{bundled}"), &bundled.to_lowercase(), current.eq_ignore_ascii_case(bundled))
+            look.toggle_chip(format!("font-{bundled}"), &bundled.to_lowercase(), current.eq_ignore_ascii_case(bundled))
                 .on_press(move |s: &mut State| s.update_settings(|x| x.font_family = bundled.to_owned())),
         );
     }
-    let other = ![fonts::DEFAULT_FAMILY, fonts::SANS_FAMILY].iter().any(|b| current.eq_ignore_ascii_case(b));
+    let other = ![fonts::DEFAULT_FAMILY, fonts::CLASSIC_MONO, fonts::SANS_FAMILY].iter().any(|b| current.eq_ignore_ascii_case(b));
     let label = if other { format!("{}…", current.to_lowercase()) } else { "system fonts…".to_owned() };
-    group.child(look.chip("font-more", &label, other).on_press_tx(|s: &mut State, tx| palette::open_with(s, tx, "font ")))
+    group.child(look.toggle_chip("font-more", &label, other).on_press_tx(|s: &mut State, tx| palette::open_with(s, tx, "font ")))
 }
 
 fn font_size(s: &State, look: &Look) -> El {
@@ -123,7 +130,7 @@ fn font_size(s: &State, look: &Look) -> El {
                 .disabled(size <= FONT_SIZE_RANGE.0)
                 .on_press(|s: &mut State| s.update_settings(|x| x.font_size -= 2.0)),
         )
-        .child(text(format!("{size:.0}")).key("font-size").font(look.mono(13.0)).color(look.t.text).w(28.0).align(rune::Align::Center))
+        .child(text(format!("{size:.0}")).key("font-size").font(look.mono(14.0)).color(look.t.text).w(30.0).align(rune::Align::Center))
         .child(
             look.chip("font-larger", "+", false)
                 .label("Larger text")
@@ -139,7 +146,7 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
         let label = WordList::display_name(&name);
         let chosen = name.clone();
         word_lists = word_lists.child(
-            look.chip(format!("list-{name}"), &label, x.word_list == name)
+            look.toggle_chip(format!("list-{name}"), &label, x.word_list == name)
                 .on_press(move |s: &mut State| s.update_settings(|x| x.word_list = chosen.clone())),
         );
     }
@@ -152,51 +159,57 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
 
     let body = col()
         .key("settings-body")
-        .w(WIDTH)
+        .w_full()
         .pb(32.0)
-        .child(section(look, "test"))
-        .child(setting(look, "word-list", "word list", &lists_help, word_lists))
+        .child(section(look, "Test"))
+        .child(setting(look, "word-list", "Word list", &lists_help, word_lists))
         .child(setting(
             look,
             "stop-on-error",
-            "stop on error",
+            "Stop on error",
             "Letter: a wrong key is not accepted. Word: space waits until the word is right.",
             choices(look, "stop", &StopOnError::ALL.map(|v| (v, v.label())), x.stop_on_error, |x, v| x.stop_on_error = v),
         ))
         .child(setting(
             look,
             "confidence",
-            "confidence mode",
+            "Confidence mode",
             "Backspace is disabled: commit to every key.",
             switch(look, "confidence", x.confidence, |x, v| x.confidence = v),
         ))
         .child(setting(
             look,
             "blind",
-            "blind mode",
+            "Blind mode",
             "Mistakes are not highlighted while you type.",
             switch(look, "blind", x.blind, |x, v| x.blind = v),
         ))
         .child(setting(
             look,
             "allow-skip",
-            "allow skipping words",
+            "Allow skipping words",
             "Space on a word with nothing typed moves past it.",
             switch(look, "skip", x.allow_skip, |x, v| x.allow_skip = v),
         ))
         .child(setting(
             look,
             "weak-keys",
-            "weak keys practice",
+            "Weak keys practice",
             "Favour words with the keys you miss most or type slowest, from your history.",
             switch(look, "weak", x.weak_keys, |x, v| x.weak_keys = v),
         ))
-        .child(section(look, "appearance"))
-        .child(setting(look, "theme", "theme", "A palette and a material: how typing, mistakes and the page look.", themes(s, look)))
+        .child(section(look, "Appearance"))
+        .child(setting(
+            look,
+            "theme",
+            "Theme",
+            "The colours of the page, and how typing and mistakes look. It does not follow your system.",
+            themes(s, look),
+        ))
         .child(setting(
             look,
             "effects",
-            "effects",
+            "Effects",
             if s.effects_cap.is_some() {
                 "How much motion and light. Lowered to subtle for now because frames were dropping: choose a level to undo."
             } else {
@@ -207,52 +220,52 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
         .child(setting(
             look,
             "caret",
-            "caret",
+            "Caret",
             "The shape of the caret.",
             choices(look, "caret", &CaretStyle::ALL.map(|v| (v, v.label())), x.caret, |x, v| x.caret = v),
         ))
-        .child(setting(look, "font", "font", "The typeface of the test text. Any installed font works.", font_control(s, look)))
-        .child(setting(look, "font-size", "font size", "The size of the test text, in points.", font_size(s, look)))
+        .child(setting(look, "font", "Passage font", "The typeface of the text you type. Any installed font works.", font_control(s, look)))
+        .child(setting(look, "font-size", "Passage size", "The size of the text you type, in points.", font_size(s, look)))
         .child(setting(
             look,
             "live-wpm",
-            "live speed",
-            "Show words per minute while you type.",
+            "Live speed",
+            "Show words a minute while you type.",
             switch(look, "livewpm", x.show_live_wpm, |x, v| x.show_live_wpm = v),
         ))
         .child(setting(
             look,
             "ghost",
-            "pace ghost",
+            "Pace ghost",
             "A faint second caret moving at your best speed for the test on screen. Race yourself.",
             switch(look, "ghost", x.pace_ghost, |x, v| x.pace_ghost = v),
         ))
         .child(setting(
             look,
             "funbox",
-            "funbox",
+            "Funbox",
             "Toys. Upside down turns the text over; hidden hides words you have typed and lines you have not reached.",
             choices(look, "funbox", &Funbox::ALL.map(|v| (v, v.label())), x.funbox, |x, v| x.funbox = v),
         ))
-        .child(section(look, "keyboard and sound"))
+        .child(section(look, "Keyboard and sound"))
         .child(setting(
             look,
             "keyboard",
-            "on-screen keyboard",
+            "On-screen keyboard",
             "Shows the key you pressed and hints the next one. It pulls your eyes down, so it is off by default.",
             switch(look, "keyboard", x.show_keyboard, |x, v| x.show_keyboard = v),
         ))
         .child(setting(
             look,
             "layout",
-            "keyboard layout",
+            "Keyboard layout",
             "The layout the on-screen keyboard and the heatmap draw.",
             choices(look, "layout", &KeyboardLayout::ALL.map(|v| (v, v.label())), x.keyboard_layout, |x, v| x.keyboard_layout = v),
         ))
         .child(setting(
             look,
             "sound",
-            "key sounds",
+            "Key sounds",
             if s.sound.unavailable() {
                 "A sound on every key. No audio output could be opened, so this is silent for now."
             } else {
@@ -260,22 +273,26 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             },
             choices(look, "sound", &SoundPack::ALL.map(|v| (v, v.label())), x.sound, |x, v| x.sound = v),
         ))
-        .child(section(look, "data"))
+        .child(section(look, "Data"))
         .child(setting(
             look,
             "storage",
-            "saved in",
+            "Saved in",
             &s.store.describe(),
-            look.chip("clear-history", "clear history", false)
-                .disabled(s.history.results.is_empty())
-                .on_press(|s: &mut State| s.clear_history()),
+            look.pill().child(
+                look.chip("clear-history", "clear history", false)
+                    .disabled(s.history.results.is_empty())
+                    .on_press(|s: &mut State| s.clear_history()),
+            ),
         ))
         .child(setting(
             look,
             "reset",
-            "reset settings",
+            "Reset settings",
             "Put every setting back to its default.",
-            look.chip("reset-settings", "reset", false).on_press(|s: &mut State| s.update_settings(|x| *x = Settings::default())),
+            look.pill().child(
+                look.chip("reset-settings", "reset", false).on_press(|s: &mut State| s.update_settings(|x| *x = Settings::default())),
+            ),
         ));
 
     col().key("stage").w_full().grow(1.0).min_h(0.0).child(
@@ -286,6 +303,6 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             .min_h(0.0)
             .scroll(ScrollSpec { stick_bottom: false })
             .scroll_edge_fade(16.0)
-            .child(row().w_full().child(spacer()).child(body).child(spacer())),
+            .child(row().w_full().px(MARGIN).child(body)),
     )
 }

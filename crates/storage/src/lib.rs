@@ -1,4 +1,4 @@
-//! Where runetype keeps settings and results.
+//! Where typhra keeps settings and results.
 //!
 //! Everything goes through the small [`Storage`] trait (named string documents), so the
 //! engine and the UI never know whether they are writing JSON files on a desktop,
@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fmt;
 
-use runetype_core::{History, Settings};
+use typhra_core::{History, Settings};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod file;
@@ -43,7 +43,7 @@ pub trait Storage {
     fn save(&self, key: &str, value: &str) -> Result<(), StorageError>;
     /// Deletes the document; deleting one that isn't there is fine.
     fn remove(&self, key: &str) -> Result<(), StorageError>;
-    /// A short description for the settings screen ("~/Library/…/runetype", "this browser").
+    /// A short description for the settings screen ("~/Library/…/typhra", "this browser").
     fn describe(&self) -> String;
     /// Every document in a folder beside the store's own, as `(name, contents)` sorted by
     /// name: where users drop extra data files (word lists). Backends without folders have none.
@@ -174,14 +174,14 @@ impl Store {
     /// Extra word lists the user has added: every readable `words/*.json` beside the saved
     /// data (on desktop), each `{"name": "...", "language": "...", "words": [...]}`. A file
     /// that isn't a valid list is skipped, and a list without a name takes its file's.
-    pub fn word_lists(&self) -> Vec<runetype_core::WordList> {
-        let mut lists: Vec<runetype_core::WordList> = Vec::new();
+    pub fn word_lists(&self) -> Vec<typhra_core::WordList> {
+        let mut lists: Vec<typhra_core::WordList> = Vec::new();
         for (file, json) in self.backend.folder(WORDS) {
-            let Ok(mut list) = runetype_core::WordList::from_json(&json) else { continue };
+            let Ok(mut list) = typhra_core::WordList::from_json(&json) else { continue };
             if list.name.trim().is_empty() {
                 list.name = file;
             }
-            if !runetype_core::WordList::BUILTIN.contains(&list.name.as_str()) && !lists.iter().any(|l| l.name == list.name) {
+            if !typhra_core::WordList::BUILTIN.contains(&list.name.as_str()) && !lists.iter().any(|l| l.name == list.name) {
                 lists.push(list);
             }
         }
@@ -206,7 +206,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use runetype_core::{Mode, Record, Rng, SessionOptions, TestSession};
+    use typhra_core::{Mode, Record, Rng, SessionOptions, TestSession};
 
     fn record(at: u64, rng: &mut Rng) -> Record {
         let mut s = TestSession::text(Mode::Custom, "ab cd", SessionOptions::default());

@@ -1,6 +1,11 @@
-# runetype — Visual & Motion Concept
+# Typhra — Motion & Effects Concept
 
-Most typing apps are flat text on a flat background. runetype's pitch is **a typing app that
+> [IDENTITY.md](IDENTITY.md) sits above this document and wins where the two disagree. The
+> default theme (Navy) is flat and quiet, and the layout of every screen comes from the
+> identity brief. What follows describes the optional effects levels and the material themes
+> (Rune, Neon, Glass, Chrome, Terminal), which stay available.
+
+Most typing apps are flat text on a flat background. With the effects turned up, Typhra is **a typing app that
 feels like an instrument**: the screen reacts to *how* you type, with real GPU effects, light and
 spring physics. That's possible because Rune ships its own renderer, plus
 [`rune-fx`](https://github.com/anomalyco/rune/tree/dev/crates/rune-fx) (glow, pulses, electricity,
@@ -123,7 +128,8 @@ style, an error effect and (later) a sound pack.
 
 | Theme | Surface | Ignition | Error | Vibe |
 | --- | --- | --- | --- | --- |
-| **Slate** (default) | dark neutral, flat | text brightens to full contrast, no glow | red text + small shake | clean, minimal, quiet |
+| **Navy** (default) | navy, flat | cream text brightens to full contrast, no glow | yellow underlined text + small shake | ruled grid, one accent |
+| **Slate** | dark neutral, flat | text brightens to full contrast, no glow | red text + small shake | clean, minimal, quiet |
 | **Rune** (showcase) | dark slate, subtle grain | warm amber glow, lights its neighbours | ember + zap | engraved stone, firelight |
 | **Neon** | near-black | `GlowStyle::Neon` cyan/magenta | electric arc | synthwave |
 | **Paper** | cream paper, halftone/dither | ink darkens (no glow) | red ink blot | calm, print, light theme |

@@ -9,64 +9,73 @@ pub mod stats;
 pub mod typing;
 
 use rune::{Cursor, Cx, El, col, el, row, spacer, text};
+use typhra_core::{Mode, Phase};
 
 use crate::state::{Overlay, Screen, State};
-use crate::ui::{Look, mod_key};
+use crate::ui::{Look, MARGIN, chord};
 
 fn nav(look: &Look, key: &'static str, label: &'static str, current: bool, to: Screen) -> El {
-    look.chip(key, label, current).on_press(move |s: &mut State| s.go(to))
-}
-
-fn header(s: &State, look: &Look) -> El {
-    let wordmark = row()
-        .key("wordmark")
+    let font = if current { look.ui_strong(15.0) } else { look.ui(15.0) };
+    look.tab_stop(row())
+        .key(key)
         .role("button")
-        .label("runetype: new test")
-        .cursor(Cursor::Pointer)
-        .on_press(|s: &mut State| s.go(Screen::Typing))
-        .child(text("rune").font(look.mono_bold(20.0)).color(look.t.accent))
-        .child(text("type").font(look.mono_bold(20.0)).color(look.t.text));
-    row()
-        .key("header")
-        .w_full()
-        .h(64.0)
-        .px(32.0)
+        .label(label)
+        .h(32.0)
+        .px(4.0)
         .center_y()
-        .gap(4.0)
-        .child(wordmark)
-        .child(spacer())
-        .child(nav(look, "nav-test", "test", matches!(s.screen, Screen::Typing | Screen::Results), Screen::Typing))
-        .child(nav(look, "nav-stats", "stats", s.screen == Screen::Stats, Screen::Stats))
-        .child(nav(look, "nav-settings", "settings", s.screen == Screen::Settings, Screen::Settings))
+        .radius(6.0)
+        .cursor(Cursor::Pointer)
+        .hover_fill(look.t.text.alpha(0.06))
+        .on_press(move |s: &mut State| s.go(to))
+        .child(text(label).font(font).color(if current { look.t.text } else { look.t.sub }))
 }
 
-fn footer(s: &State, look: &Look) -> El {
-    let mut hints = row().center_y().gap(20.0);
+/// The top of the page: the countdown on the left while a test runs, the menu on the right
+/// whenever you are not typing. There is no wordmark.
+fn header(s: &State, look: &Look, hidden: bool) -> El {
+    let menu = row()
+        .key("header")
+        .gap(18.0)
+        .center_y()
+        .child(nav(look, "nav-test", "Practice", matches!(s.screen, Screen::Typing | Screen::Results), Screen::Typing))
+        .child(nav(look, "nav-stats", "Stats", s.screen == Screen::Stats, Screen::Stats))
+        .child(nav(look, "nav-settings", "Settings", s.screen == Screen::Settings, Screen::Settings));
+    let menu = if hidden { menu.opacity(0.0).inert() } else { menu.opacity(1.0) };
+    let mut bar = row().key("top").w_full().h(96.0).px(MARGIN).center_y();
     match s.screen {
-        Screen::Typing | Screen::Results => {
-            hints = hints
-                .child(look.hint(&["tab"], "restart"))
-                .child(look.hint(&["tab", "enter"], "new test"))
-                .child(look.hint(&["esc"], "new test"));
+        Screen::Typing => bar = bar.child(typing::clock(s, look)),
+        Screen::Results => {}
+        Screen::Stats => bar = bar.child(text("Stats").key("title").font(look.numeral(38.0)).color(look.t.text)),
+        Screen::Settings => bar = bar.child(text("Settings").key("title").font(look.numeral(38.0)).color(look.t.text)),
+    }
+    bar.child(spacer()).child(menu)
+}
+
+/// The shortcut line along the bottom: the keys for the current screen.
+fn footer(s: &State, look: &Look) -> El {
+    let mut hints = row().center_y().gap(32.0);
+    match s.screen {
+        Screen::Typing => {
+            hints = hints.child(look.hint(&["Tab", "Enter"], "restart"));
+            if s.session.mode == Mode::Zen && s.session.phase == Phase::Running {
+                hints = hints.child(look.hint(&["Enter"], "finish"));
+            }
+            hints = hints.child(look.hint(&["Esc"], "new passage"));
         }
-        Screen::Stats | Screen::Settings => hints = hints.child(look.hint(&["esc"], "back to the test")),
+        Screen::Results => {
+            hints = hints.child(look.hint(&["Tab", "Enter"], "go again")).child(look.hint(&["Esc"], "new passage"));
+        }
+        Screen::Stats | Screen::Settings => hints = hints.child(look.hint(&["Esc"], "back to practice")),
     }
-    hints = hints.child(look.hint(&[mod_key(), "shift", "p"], "commands"));
-    let mut bar = col().key("footer").w_full().h(72.0).center().gap(8.0);
+    hints = hints.child(look.hint(&chord(true, "P"), "commands"));
+    if matches!(s.screen, Screen::Typing | Screen::Results) {
+        hints = hints.child(look.hint(&chord(false, ","), "settings"));
+    }
+    let mut line = row().w_full().h(46.0).center_y().border_sides([2.0, 0.0, 0.0, 0.0], look.rule_color()).child(hints);
     if let Some((message, _)) = &s.notice {
-        bar = bar.child(
-            row()
-                .key("notice")
-                .role("status")
-                .px(12.0)
-                .h(28.0)
-                .center_y()
-                .radius(8.0)
-                .fill(look.t.raised())
-                .child(text(message.clone()).font(look.mono(12.0)).color(look.t.text)),
-        );
+        line = line.child(spacer()).child(text(message.clone()).key("notice").role("status").font(look.ui(14.0)).color(look.t.text));
     }
-    bar.child(hints)
+    col().key("footer").w_full().px(MARGIN).pb(22.0).child(line)
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -85,7 +94,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .h_full()
         .fill(look.t.bg)
         .child(typing::surface(s, &look))
-        .child(chrome(header(s, &look)))
+        .child(typing::time_line(s, &look))
+        .child(header(s, &look, hidden))
         .child(screen)
         .child(chrome(footer(s, &look)));
     let mut layer = Vec::new();
@@ -95,5 +105,15 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         Overlay::CustomText => layer.push(dialogs::custom_text(s, &look)),
         Overlay::ThemeImport => layer.push(dialogs::theme_import(s, &look)),
     }
-    el().key("root").w_full().h_full().child(rune_kit::root(page, layer))
+    el().key("root")
+        .w_full()
+        .h_full()
+        .on_focus_within_change(|s: &mut State, within, _tx: &mut rune::Tx| s.has_focus = within)
+        // On the typing screen a typed character always goes to the test, even with a control
+        // focused: without this, a space would press the focused button instead.
+        .on_key_preview(|s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx| {
+            let typed = matches!(ev.key, rune::Key::Text(_)) && !ev.is_command_chord();
+            typed && s.screen == Screen::Typing && s.overlay == Overlay::None && crate::input::on_key(s, ev, tx)
+        })
+        .child(rune_kit::root(page, layer))
 }

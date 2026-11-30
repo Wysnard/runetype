@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use runetype_core::{Rng, SoundPack};
+use typhra_core::{Rng, SoundPack};
 
 /// What kind of key was pressed, which picks the sound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -264,7 +264,7 @@ mod backend {
         pub fn open() -> Option<Output> {
             let spec = rune::AudioOutputSpec::new(rune::SampleFormat::F32, RATE, 1)
                 .buffer_duration(std::time::Duration::from_millis(250))
-                .app_name("runetype")
+                .app_name("Typhra")
                 .stream_name("Key sounds")
                 .volume(0.6);
             let audio = rune::AudioOutput::open(spec).ok()?;
@@ -367,7 +367,7 @@ mod tests {
     }
 
     /// Opens the real output device and plays one key, so it is not part of the normal run:
-    /// `cargo test -p runetype sound -- --ignored`.
+    /// `cargo test -p typhra sound -- --ignored`.
     #[test]
     #[ignore = "plays a sound on the default output device"]
     fn the_output_device_opens_and_plays() {

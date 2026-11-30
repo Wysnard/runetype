@@ -3,7 +3,7 @@
 //! are missed most or typed slowest.
 
 use rune::{Cursor, El, Spring, col, row, text};
-use runetype_core::{EffectsLevel, Phase};
+use typhra_core::{EffectsLevel, Phase};
 
 use crate::state::State;
 use crate::ui::Look;
@@ -53,10 +53,14 @@ fn keycap(s: &State, look: &Look, mode: Mode, ch: char, width: f32) -> El {
         Mode::Heatmap => {
             let stat = s.heatmap.get(ch);
             let weakness = s.heatmap.weakness(ch) as f32;
-            if stat.presses() > 0 {
-                // Cool keys stay quiet; weak keys glow hotter.
-                fill = t.raised().mix(t.error, 0.03 + 0.85 * weakness);
-                ink = if weakness > 0.45 { t.bg } else { t.text };
+            if s.heatmap.weakest(5).iter().any(|(key, _)| *key == ch) {
+                // The keys that need practice are in the accent colour: it is used for meaning.
+                fill = t.accent;
+                ink = t.bg;
+            } else if stat.presses() > 0 {
+                // The rest stay quiet, a little brighter the weaker they are.
+                fill = t.raised().mix(t.sub, 0.6 * weakness);
+                ink = t.text;
             }
             if s.inspect_key == Some(ch) {
                 cap = cap.border(1.5, t.accent);
@@ -110,7 +114,7 @@ pub fn view(s: &State, look: &Look, mode: Mode) -> El {
 pub fn inspection(s: &State, look: &Look) -> El {
     let t = &look.t;
     let message = match s.inspect_key {
-        None => "hover a key to see how you do on it".to_owned(),
+        None => "Hover a key to see how you do on it.".to_owned(),
         Some(ch) => {
             let stat = s.heatmap.get(ch);
             let name = if ch == ' ' { "space".to_owned() } else { format!("\"{ch}\"") };
@@ -122,5 +126,5 @@ pub fn inspection(s: &State, look: &Look) -> El {
             }
         }
     };
-    text(message).key("key-inspection").font(look.mono(12.0)).color(t.sub)
+    text(message).key("key-inspection").font(look.ui(14.0)).color(t.sub)
 }

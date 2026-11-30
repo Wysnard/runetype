@@ -1,16 +1,20 @@
-# runetype
+# Typhra
 
-A minimalist, fast typing-practice app inspired by [Monkeytype](https://monkeytype.com/),
-built in Rust with the [Rune](https://github.com/anomalyco/rune) GPU-rendered UI framework.
-One codebase runs natively on desktop (macOS, Windows, Linux) and in the browser (wasm).
+A minimalist, modern and highly customisable typing-practice app: an empty page while you
+type, and a clear picture of your run when you stop. Built in Rust with the
+[Rune](https://github.com/anomalyco/rune) GPU-rendered UI framework. One codebase runs natively
+on desktop (macOS, Windows, Linux) and in the browser (wasm).
+
+Typhra was called runetype until November 2026; the repository keeps that name for now.
 
 Everything is local: results and settings stay on your machine, and no account is needed.
 
 **Try it:** <https://wysnard.github.io/runetype/> in a browser with WebGPU or WebGL2, or download
 a desktop build from [Releases](https://github.com/Wysnard/runetype/releases).
 
-See [PLAN.md](PLAN.md) for scope, architecture and milestones, and [CONCEPT.md](CONCEPT.md) for
-the visual and motion concept.
+See [IDENTITY.md](IDENTITY.md) for what the app is and how it should look,
+[PLAN.md](PLAN.md) for scope, architecture and milestones, and [CONCEPT.md](CONCEPT.md) for the
+motion and effects of the optional themes.
 
 ## What it does
 
@@ -18,17 +22,21 @@ the visual and motion concept.
   typing) and custom text. Optional punctuation and numbers.
 - **Typing engine:** per-character correct / incorrect / extra / missed states, backspace and
   word-backspace (Ctrl or Option + Backspace), stop-on-error, confidence and blind modes.
-- **Live feel:** a spring-animated caret placed from measured glyph positions (so any font
-  works, monospace or not), three lines of text that scroll on a spring, live timer and WPM, and
-  chrome that hides while you type.
-- **Results:** WPM, raw WPM, accuracy, consistency, character counts, a WPM-over-time chart with
-  error markers, personal-best detection, a replay of the run at 1×, 2× or 4×, and (on desktop,
-  with `ffmpeg` installed) export of that replay as a video.
-- **Stats:** totals, personal bests per kind of test, trends, a sortable history table, and a
-  keyboard heatmap of the keys you miss most or type slowest (which can bias practice words
-  toward them).
-- **Look:** seven themes (Slate is the default, Paper is light; Rune, Neon, Glass, Chrome and
-  Terminal add materials), themes importable from JSON, any installed font, three caret shapes,
+- **A clean typing screen:** while you type there is the passage, a countdown and a thin line
+  along the top that grows with the time used (or the text done). The mode bar, the menu and
+  the shortcut line come back when you stop. The caret is spring-animated and placed from
+  measured glyph positions, so any font works, monospace or not.
+- **Results:** a word chart first (one block per word: wide is slow, tall is fast, the accent
+  colour marks a mistake), then words a minute, accuracy, consistency and mistakes in one ruled
+  row. From there: go again, a new passage, a drill of the words that were slow or wrong, a
+  replay of the run at 1×, 2× or 4×, and (on desktop, with `ffmpeg` installed) export of that
+  replay as a video.
+- **Stats:** totals, personal bests per kind of test, speed and accuracy test by test, a
+  sortable history table, and a key map of the keys you miss most or type slowest (which can
+  bias practice words toward them).
+- **Look:** eight themes (Navy is the default; Slate is the old charcoal and yellow, Paper is
+  light; Rune, Neon, Glass, Chrome and Terminal add materials), themes importable from JSON,
+  any installed font for the passage, three caret shapes,
   and an **Effects** level: `off · subtle · full · unhinged` (subtle by default; full and above
   add GPU glow, error zaps, grain and plastic keycaps through `rune-fx`; unhinged on a glowing
   theme turns the caret into a real lamp with `rune-light`). If frames start dropping, the
@@ -42,8 +50,9 @@ the visual and motion concept.
 
 | Key | Does |
 | --- | --- |
-| `Tab` | restart the same test |
-| `Tab` then `Enter`, or `Esc` | new test |
+| `Tab` then `Enter` | restart the same test (the first `Tab` focuses the restart button) |
+| `Tab` / `Shift` + `Tab` | move on through the mode bar, the menu and the actions; `Enter` presses |
+| `Esc` | new passage |
 | `Ctrl`/`Option` + `Backspace` | delete the word |
 | `Enter` (zen mode) | finish |
 | `Cmd`/`Ctrl` + `Shift` + `P` | command palette |
@@ -54,8 +63,8 @@ the visual and motion concept.
 Rune pins its Rust toolchain; `rust-toolchain.toml` makes rustup install the right one.
 
 ```sh
-cargo run -p runetype              # the desktop app
-cargo run -p runetype --release    # optimised
+cargo run -p typhra              # the desktop app
+cargo run -p typhra --release    # optimised
 ```
 
 On Linux, install the build dependencies first:
@@ -95,9 +104,9 @@ Debug builds carry Rune's headless tooling, so the app can be rendered and drive
 window:
 
 ```sh
-cargo run -p runetype -- --list-scenes
-cargo run -p runetype -- --scene results-best --snap results.png --at 2
-cargo run -p runetype -- --scene scripted --script crates/app/scripts/session.json --video session.mp4
+cargo run -p typhra -- --list-scenes
+cargo run -p typhra -- --scene results-best --snap results.png --at 2
+cargo run -p typhra -- --scene scripted --script crates/app/scripts/session.json --video session.mp4
 scripts/snapshots.sh               # every scene, plus a recorded session through to its results
 ```
 
@@ -106,13 +115,13 @@ Headless runs and tests use an in-memory store and a fixed seed: they never touc
 ## Layout
 
 ```
-crates/core      runetype-core: the engine, stats, word lists, settings and history models.
+crates/core      typhra-core: the engine, stats, word lists, settings and history models.
                  No UI dependency; unit- and property-tested.
-crates/storage   runetype-storage: a storage trait with file (desktop) and localStorage (web)
+crates/storage   typhra-storage: a storage trait with file (desktop) and localStorage (web)
                  backends.
-crates/app       runetype: Rune views, theming, input wiring, effects; the desktop binary and
+crates/app       typhra: Rune views, theming, input wiring, effects; the desktop binary and
                  the wasm library.
-assets/          word lists, quotes, themes and the bundled font.
+assets/          word lists, quotes, themes and the bundled fonts.
 web/             index.html and the build script for the browser.
 ```
 
@@ -120,16 +129,17 @@ web/             index.html and the build script for the browser.
 
 | | Where |
 | --- | --- |
-| macOS | `~/Library/Application Support/runetype/` |
-| Linux | `$XDG_DATA_HOME/runetype/` (or `~/.local/share/runetype/`) |
-| Windows | `%APPDATA%\runetype\` |
+| macOS | `~/Library/Application Support/typhra/` |
+| Linux | `$XDG_DATA_HOME/typhra/` (or `~/.local/share/typhra/`) |
+| Windows | `%APPDATA%\typhra\` |
 | Browser | `localStorage` for the page's origin |
 
 `settings.json`, `history.json` and `themes.json` are plain JSON. Every result has a UUID v7
 id, a UTC timestamp, a schema version and its raw keystroke log, so histories can be merged
 across devices later without renumbering anything. (The browser keeps keystroke logs for the
-latest 50 results only; the numbers are kept for all of them.) `RUNETYPE_DATA_DIR` overrides the
-location.
+latest 50 results only; the numbers are kept for all of them.) `TYPHRA_DATA_DIR` overrides the
+location. A `runetype` folder (or `runetype.` entries in the browser) from before the rename
+is carried over the first time Typhra starts.
 
 ### Your own word lists
 
@@ -168,6 +178,8 @@ Five characters are one word, as on Monkeytype.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). The bundled [JetBrains Mono](https://www.jetbrains.com/lp/mono/)
-is under the SIL Open Font License 1.1 (`assets/fonts/JetBrainsMono-LICENSE.txt`). The quotes in
+MIT, see [LICENSE](LICENSE). The bundled fonts, [Archivo](https://github.com/Omnibus-Type/Archivo),
+[Sometype Mono](https://github.com/googlefonts/sometype-mono) and
+[JetBrains Mono](https://www.jetbrains.com/lp/mono/), are under the SIL Open Font License 1.1
+(their licences are in `assets/fonts/`). The quotes in
 `assets/quotes/` are from public-domain works. Rune is MIT, © Anomaly.

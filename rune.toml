@@ -2,4 +2,4 @@
 [dev]
 patch = ["crates/app/src/view/**/*.rs", "crates/app/src/view.rs"]
 features = []
-bin = "runetype"
+bin = "typhra"

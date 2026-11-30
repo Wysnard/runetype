@@ -3,9 +3,12 @@
 use crate::{Storage, StorageError};
 
 /// Entries are namespaced so they don't collide with anything else on the origin.
-const PREFIX: &str = "runetype.";
+const PREFIX: &str = "typhra.";
+/// The prefix from when the app was called runetype: read when the new entry is missing, so
+/// settings and results carry over.
+const OLD_PREFIX: &str = "runetype.";
 
-/// Documents as `localStorage["runetype.<key>"]`.
+/// Documents as `localStorage["typhra.<key>"]`.
 pub struct WebStorage {
     storage: web_sys::Storage,
 }
@@ -21,7 +24,8 @@ impl WebStorage {
 
 impl Storage for WebStorage {
     fn load(&self, key: &str) -> Option<String> {
-        self.storage.get_item(&format!("{PREFIX}{key}")).ok()?
+        let current = self.storage.get_item(&format!("{PREFIX}{key}")).ok()?;
+        current.or_else(|| self.storage.get_item(&format!("{OLD_PREFIX}{key}")).ok()?)
     }
 
     fn save(&self, key: &str, value: &str) -> Result<(), StorageError> {
@@ -32,6 +36,7 @@ impl Storage for WebStorage {
     }
 
     fn remove(&self, key: &str) -> Result<(), StorageError> {
+        let _ = self.storage.remove_item(&format!("{OLD_PREFIX}{key}"));
         self.storage.remove_item(&format!("{PREFIX}{key}")).map_err(|_| StorageError(format!("the browser refused to delete `{key}`")))
     }
 

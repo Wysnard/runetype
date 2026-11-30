@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use rune::Tx;
-use runetype_core::{Keystroke, Mode, TestSession};
+use typhra_core::{Keystroke, Mode, TestSession};
 
 use crate::state::{Screen, State};
 
@@ -125,7 +125,7 @@ pub fn step(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     s.replay = Some(replay);
     s.refresh_live(false);
-    if s.effects() == runetype_core::EffectsLevel::Off && changed {
+    if s.effects() == typhra_core::EffectsLevel::Off && changed {
         tx.instant();
     }
     // A frame's worth: the replay is smooth without waking faster than the display.

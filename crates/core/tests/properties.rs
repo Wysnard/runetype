@@ -2,8 +2,8 @@
 //! stays consistent and the stats stay in range.
 
 use proptest::prelude::*;
-use runetype_core::stats::{self, tally};
-use runetype_core::{GenOptions, Generator, Key, Mode, Phase, SessionOptions, StopOnError, TestResult, TestSession, WordList};
+use typhra_core::stats::{self, tally};
+use typhra_core::{GenOptions, Generator, Key, Mode, Phase, SessionOptions, StopOnError, TestResult, TestSession, WordList};
 
 #[derive(Clone, Debug)]
 enum Action {
@@ -177,7 +177,7 @@ proptest! {
 
     #[test]
     fn accuracy_is_the_share_of_correct_keys(flags in prop::collection::vec(any::<bool>(), 0..200)) {
-        let log: Vec<_> = flags.iter().enumerate().map(|(i, &correct)| runetype_core::Keystroke {
+        let log: Vec<_> = flags.iter().enumerate().map(|(i, &correct)| typhra_core::Keystroke {
             t_ms: i as u32, key: Key::Char('a'), expected: Some('a'), correct,
         }).collect();
         let accuracy = stats::accuracy(&log);

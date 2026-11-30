@@ -1,5 +1,5 @@
 [package]
-name = "runetype"
+name = "typhra"
 description = "A minimalist typing-practice app built with the Rune GPU UI framework."
 version.workspace = true
 edition.workspace = true
@@ -11,14 +11,14 @@ rust-version.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [[bin]]
-name = "runetype"
+name = "typhra"
 path = "src/main.rs"
 
 # `rune dev --manifest-path crates/app/Cargo.toml`: function bodies under these paths
 # hot-patch without a restart (paths are relative to this crate).
 [package.metadata.rune.dev]
 patch = ["src/view.rs", "src/view/**/*.rs", "src/ui.rs"]
-bin = "runetype"
+bin = "typhra"
 
 [features]
 # `rune dev` hot patching.
@@ -27,8 +27,8 @@ hot = ["rune/hot"]
 tooling = ["rune/tooling"]
 
 [dependencies]
-runetype-core = { workspace = true }
-runetype-storage = { workspace = true }
+typhra-core = { workspace = true }
+typhra-storage = { workspace = true }
 rune = { workspace = true }
 rune-kit = { workspace = true }
 rune-fx = { workspace = true }

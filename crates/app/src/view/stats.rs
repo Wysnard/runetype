@@ -3,19 +3,18 @@
 use std::borrow::Cow;
 
 use rune::time::LocalTime;
-use rune::{Align, Cx, El, ScrollSpec, col, el, row, spacer, text};
+use rune::{Align, Cx, El, ScrollSpec, col, el, row, text};
 use rune_kit::{Cell, SortDir, Table, TableColumn, TableStyle};
-use runetype_core::{History, Record, WordList};
+use typhra_core::{History, Record, WordList};
 
 use crate::state::State;
-use crate::ui::Look;
+use crate::ui::{Look, MARGIN};
 use crate::view::{chart, keyboard};
 
-const WIDTH: f32 = 900.0;
 /// How many of the latest results the trend lines cover.
 const TREND: usize = 60;
 
-/// `2026-11-30 14:05` in the user's time zone.
+/// `2026-11-30 14:05` in the user's time zone, for the history table.
 pub fn date_label(ms: u64) -> String {
     let t = LocalTime::at(ms as i64);
     format!("{:04}-{:02}-{:02} {:02}:{:02}", t.year, t.month, t.day, t.hour, t.minute)
@@ -76,23 +75,20 @@ pub fn sorted_rows(history: &History, sort: Option<(&str, SortDir)>) -> Vec<usiz
     rows
 }
 
-fn tile(look: &Look, key: &str, caption: &str, value: String) -> El {
-    col()
-        .key(key.to_owned())
-        .grow(1.0)
-        .gap(4.0)
-        .padding(14.0)
-        .radius(10.0)
-        .fill(look.t.raised())
-        .child(look.caption(caption))
-        .child(text(value).font(look.mono_bold(24.0)).color(look.t.text))
+/// `30 Nov`: a result's day, for the personal bests.
+fn day_label(ms: u64) -> String {
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let t = LocalTime::at(ms as i64);
+    format!("{} {}", t.day, MONTHS[(t.month as usize).clamp(1, 12) - 1])
 }
 
-fn heading(look: &Look, title: &str) -> El {
-    text(title).font(look.mono_bold(13.0)).color(look.t.accent).pt(26.0).pb(10.0)
+/// "Time 30": a mode's label with a capital, for a caption.
+fn capitalised(label: &str) -> String {
+    let mut chars = label.chars();
+    chars.next().map_or(String::new(), |first| first.to_uppercase().chain(chars).collect())
 }
 
-fn summary(s: &State, look: &Look) -> El {
+fn summary(s: &State, look: &Look, width: f32) -> El {
     let results = &s.history.results;
     let n = results.len().max(1) as f64;
     let total: f64 = results.iter().map(|r| r.result.duration).sum();
@@ -100,97 +96,96 @@ fn summary(s: &State, look: &Look) -> El {
     let recent: Vec<&Record> = results.iter().rev().take(10).collect();
     let recent_wpm = recent.iter().map(|r| r.result.wpm).sum::<f64>() / recent.len().max(1) as f64;
     let accuracy = results.iter().map(|r| r.result.accuracy).sum::<f64>() / n;
+    let w = (width / 5.0).floor();
+    let figure = |key: &str, caption: &str, value: String| look.figure(key, w, caption, value, 44.0, None);
     row()
         .key("summary")
         .w_full()
-        .gap(10.0)
-        .child(tile(look, "sum-tests", "tests", results.len().to_string()))
-        .child(tile(look, "sum-time", "time typing", duration_label(total)))
-        .child(tile(look, "sum-best", "highest wpm", format!("{best:.0}")))
-        .child(tile(look, "sum-recent", "last 10 average", format!("{recent_wpm:.0}")))
-        .child(tile(look, "sum-acc", "average accuracy", format!("{accuracy:.0}%")))
+        .pt(12.0)
+        .child(figure("sum-tests", "Tests", results.len().to_string()))
+        .child(figure("sum-time", "Time typing", duration_label(total)))
+        .child(figure("sum-best", "Fastest", format!("{best:.0}")))
+        .child(figure("sum-recent", "Last 10 average", format!("{recent_wpm:.0}")))
+        .child(figure("sum-acc", "Accuracy", format!("{accuracy:.0}%")))
 }
 
-fn bests(s: &State, look: &Look) -> El {
-    let t = &look.t;
-    let mut grid = row().key("bests").w_full().flex_wrap().gaps(10.0, 10.0);
+fn bests(s: &State, look: &Look, width: f32) -> El {
+    let mut grid = row().key("bests").w_full().pt(12.0).flex_wrap().gaps(18.0, 0.0);
     for record in s.history.bests() {
-        grid = grid.child(
-            col()
-                .key(format!("best-{}", record.pb_key()))
-                .w((WIDTH - 20.0) / 3.0)
-                .gap(4.0)
-                .padding(14.0)
-                .radius(10.0)
-                .border(1.0, t.line())
-                .child(text(test_label(record)).font(look.mono(12.0)).color(t.sub).truncate())
-                .child(
-                    row()
-                        .items_end()
-                        .gap(10.0)
-                        .child(text(format!("{:.0}", record.result.wpm)).font(look.mono_bold(28.0)).color(t.accent))
-                        .child(text(format!("{:.0}% acc", record.result.accuracy)).font(look.mono(12.0)).color(t.text).pb(5.0)),
-                )
-                .child(text(date_label(record.ended_at_ms)).font(look.mono(11.0)).color(t.sub)),
-        );
+        let mut caption = capitalised(&record.result.mode.label());
+        for (on, name) in [(record.punctuation, "punctuation"), (record.numbers, "numbers")] {
+            if on {
+                caption.push_str(&format!(" · {name}"));
+            }
+        }
+        grid = grid.child(look.figure(
+            &format!("best-{}", record.pb_key()),
+            (width / 5.0).floor(),
+            &caption,
+            format!("{:.0}", record.result.wpm),
+            36.0,
+            Some(format!("{:.0}% accurate · {}", record.result.accuracy, day_label(record.ended_at_ms))),
+        ));
     }
     grid
 }
 
-fn trends(s: &State, look: &Look) -> El {
-    let t = &look.t;
+fn trends(s: &State, look: &Look, width: f32) -> El {
     let recent: Vec<&Record> = s.history.results.iter().rev().take(TREND).rev().collect();
     let wpm: Vec<f64> = recent.iter().map(|r| r.result.wpm).collect();
     let accuracy: Vec<f64> = recent.iter().map(|r| r.result.accuracy).collect();
-    let width = (WIDTH - 10.0) / 2.0;
-    let panel = |key: &str, caption: &str, values: &[f64], color: rune::Color, unit: &str| {
-        let (lo, hi) = values.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
-        let range = if values.is_empty() { String::new() } else { format!("{lo:.0}{unit} – {hi:.0}{unit}") };
-        col()
-            .key(format!("trend-{key}"))
-            .w(width)
-            .padding(14.0)
-            .gap(6.0)
-            .radius(10.0)
-            .fill(t.raised())
-            .child(row().w_full().child(look.caption(caption)).child(spacer()).child(text(range).font(look.mono(11.0)).color(t.sub)))
-            .child(chart::trend(look, &format!("trend-line-{key}"), values, color, width - 28.0, 90.0))
-    };
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64;
+    let gap = 44.0;
+    let wide = ((width - gap) * 2.0 / 3.0).floor();
+    let narrow = width - gap - wide;
+    let top = wpm.iter().copied().fold(0.0, f64::max);
+    let low = accuracy.iter().copied().fold(100.0, f64::min);
+    let floor = (low - 5.0).max(0.0);
     row()
         .key("trends")
         .w_full()
-        .gap(10.0)
-        .child(panel("wpm", &format!("wpm, last {} tests", wpm.len()), &wpm, t.accent, ""))
-        .child(panel("acc", "accuracy", &accuracy, t.text, "%"))
+        .gap(gap)
+        .child(
+            col()
+                .w(wide)
+                .child(look.section("Speed", &format!("last {} tests · average {:.0}", wpm.len(), mean(&wpm))))
+                .child(chart::bars(look, "trend-wpm", &wpm, top * 0.3, top * 1.08, mean(&wpm), true, wide, 110.0)),
+        )
+        .child(
+            col()
+                .w(narrow)
+                .child(look.section("Accuracy", &format!("{low:.0}% to {:.0}%", accuracy.iter().copied().fold(0.0, f64::max))))
+                .child(chart::bars(look, "trend-acc", &accuracy, floor, 100.0, mean(&accuracy), false, narrow, 110.0)),
+        )
 }
 
 fn heatmap(s: &State, look: &Look) -> El {
     let t = &look.t;
     let weakest = s.heatmap.weakest(5);
-    let weak_line = if weakest.is_empty() {
-        "no weak keys found yet: keep typing".to_owned()
+    let mut side = col().gap(4.0).child(text("Needs practice").font(look.ui(14.0)).color(t.sub));
+    side = if weakest.is_empty() {
+        side.child(text("No weak keys found yet: keep typing.").key("weak-keys").font(look.ui(16.0)).color(t.text))
     } else {
-        format!("needs practice: {}", weakest.iter().map(|(k, _)| k.to_string()).collect::<Vec<_>>().join("  "))
+        let keys = weakest.iter().map(|(k, _)| k.to_uppercase().to_string()).collect::<Vec<_>>().join(" ");
+        side.child(text(keys).key("weak-keys").font(look.numeral(44.0).tracking(3.0)).color(t.accent))
     };
-    col()
-        .key("heatmap")
-        .w_full()
-        .items_center()
-        .gap(12.0)
-        .padding(18.0)
-        .radius(10.0)
-        .fill(t.bg.mix(t.text, 0.025))
-        .child(keyboard::view(s, look, keyboard::Mode::Heatmap))
-        .child(keyboard::inspection(s, look))
-        .child(text(weak_line).key("weak-keys").font(look.mono(12.0)).color(t.text))
+    if !weakest.is_empty() {
+        // Turns on weak keys practice and goes to a test drawn towards these keys.
+        side = side.child(look.link("practise-keys", "Practise these keys").self_start().mt(8.0).on_press(|s: &mut State| {
+            s.update_settings(|x| x.weak_keys = true);
+            s.go(crate::state::Screen::Typing);
+        }));
+    }
+    side = side.child(keyboard::inspection(s, look).pt(10.0));
+    row().key("heatmap").w_full().pt(16.0).gap(56.0).items_center().child(keyboard::view(s, look, keyboard::Mode::Heatmap)).child(side)
 }
 
 fn history(s: &State, look: &Look) -> El {
-    let t = &look.t;
     let column = |id: &str, title: &str, width: f32| TableColumn::new(id, title).width(width).sortable().align(Align::End);
     let mut style = TableStyle::from_kit(&look.k);
-    style.font = look.mono(12.0);
-    style.header_font = look.mono(11.0);
+    style.font = look.ui(14.0).features("'tnum' 1");
+    style.header_font = look.ui(13.0);
+    style.rule = look.rule_color();
     let table = Table::new(
         |s: &State| &s.table,
         |s: &mut State| &mut s.table,
@@ -199,14 +194,14 @@ fn history(s: &State, look: &Look) -> El {
     )
     .name("Results")
     .style(style)
-    .column(TableColumn::new("date", "date").width(150.0).sortable())
-    .column(TableColumn::new("test", "test").flex(1.0).min(160.0).sortable())
-    .column(column("wpm", "wpm", 64.0))
-    .column(column("raw", "raw", 64.0))
-    .column(column("acc", "acc", 64.0))
-    .column(column("consistency", "consistency", 104.0))
-    .column(TableColumn::new("chars", "chars").width(120.0).align(Align::End))
-    .column(column("time", "time", 64.0))
+    .column(TableColumn::new("date", "Date").width(150.0).sortable())
+    .column(TableColumn::new("test", "Test").flex(1.0).min(160.0).sortable())
+    .column(column("wpm", "Words a minute", 124.0))
+    .column(column("raw", "Raw", 64.0))
+    .column(column("acc", "Accuracy", 84.0))
+    .column(column("consistency", "Consistency", 104.0))
+    .column(TableColumn::new("chars", "Characters").width(120.0).align(Align::End))
+    .column(column("time", "Time", 64.0))
     .cell(|s: &State, i: usize, column: &str| {
         let record = &s.history.results[s.table_rows[i]];
         let r = &record.result;
@@ -225,33 +220,44 @@ fn history(s: &State, look: &Look) -> El {
         s.table.set_sort(column, dir);
         s.resort_table();
     })
-    .zebra(true)
     .build(s, &look.k);
-    el().key("history").w_full().h(340.0).radius(10.0).border(1.0, t.line()).clip_rounded(10.0).child(table)
+    el().key("history").w_full().h(340.0).mt(6.0).child(table)
 }
 
-pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
+pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     let t = &look.t;
     if s.history.results.is_empty() {
-        return col().key("stage").w_full().grow(1.0).min_h(0.0).center().gap(8.0).child(
-            col().key("stats-empty").items_center().gap(8.0).child(text("no results yet").font(look.mono_bold(18.0)).color(t.text)).child(
-                text("finish a test and it will show up here, with your bests, trends and weak keys").font(look.mono(13.0)).color(t.sub),
-            ),
+        return col().key("stage").w_full().grow(1.0).min_h(0.0).px(MARGIN).justify_center().child(
+            col()
+                .key("stats-empty")
+                .gap(8.0)
+                .pl(14.0)
+                .border_sides([0.0, 0.0, 0.0, 2.0], t.text)
+                .child(text("No results yet").font(look.numeral(44.0)).color(t.text))
+                .child(
+                    text("Finish a test and it will show up here, with your bests, trends and weak keys.").font(look.ui(15.0)).color(t.sub),
+                ),
         );
     }
+    let width = (cx.layout_size("stage").map_or(960.0, |[w, _]| w) - 2.0 * MARGIN).max(480.0);
+    let lists: Vec<String> = {
+        let mut names: Vec<String> =
+            s.history.bests().iter().map(|r| WordList::display_name(&r.word_list)).filter(|n| !n.is_empty()).collect();
+        names.dedup();
+        names
+    };
     let body = col()
         .key("stats-body")
-        .w(WIDTH)
+        .w(width)
         .pb(32.0)
-        .child(heading(look, "overview"))
-        .child(summary(s, look))
-        .child(heading(look, "personal bests"))
-        .child(bests(s, look))
-        .child(heading(look, "trends"))
-        .child(trends(s, look))
-        .child(heading(look, "keys"))
+        .child(look.section("Overview", "").mt(0.0))
+        .child(summary(s, look, width))
+        .child(look.section("Personal bests", &lists.join(", ")))
+        .child(bests(s, look, width))
+        .child(trends(s, look, width))
+        .child(look.section("Keys", "highlighted keys need practice"))
         .child(heatmap(s, look))
-        .child(heading(look, "history"))
+        .child(look.section("History", &format!("{} tests", s.history.results.len())))
         .child(history(s, look));
     col().key("stage").w_full().grow(1.0).min_h(0.0).child(
         col()
@@ -261,7 +267,7 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             .min_h(0.0)
             .scroll(ScrollSpec { stick_bottom: false })
             .scroll_edge_fade(16.0)
-            .child(row().w_full().child(spacer()).child(body).child(spacer())),
+            .child(row().w_full().px(MARGIN).child(body)),
     )
 }
 
@@ -295,7 +301,7 @@ mod tests {
     fn test_labels_name_the_mode_list_and_decorations() {
         let mut s = State::ephemeral(5);
         s.update_settings(|x| {
-            x.set_mode(runetype_core::Mode::Words(10));
+            x.set_mode(typhra_core::Mode::Words(10));
             x.punctuation = true;
         });
         crate::demo::finish(&mut s, crate::demo::Typist::flawless(60.0));

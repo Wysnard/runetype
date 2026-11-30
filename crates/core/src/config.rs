@@ -185,8 +185,8 @@ impl Funbox {
 }
 
 pub const FONT_SIZE_RANGE: (f32, f32) = (16.0, 48.0);
-pub const DEFAULT_FONT: &str = "JetBrains Mono";
-pub const DEFAULT_THEME: &str = "slate";
+pub const DEFAULT_FONT: &str = "Sometype Mono";
+pub const DEFAULT_THEME: &str = "navy";
 pub const DEFAULT_WORD_LIST: &str = "english_200";
 
 /// Everything the user can change. Unknown fields are ignored and missing ones take their
@@ -242,12 +242,12 @@ impl Default for Settings {
             custom_text: String::new(),
             theme: DEFAULT_THEME.to_owned(),
             font_family: DEFAULT_FONT.to_owned(),
-            font_size: 26.0,
+            font_size: 28.0,
             effects: EffectsLevel::Subtle,
             caret: CaretStyle::Line,
             show_keyboard: false,
             keyboard_layout: KeyboardLayout::Qwerty,
-            show_live_wpm: true,
+            show_live_wpm: false,
             allow_skip: false,
             blind: false,
             stop_on_error: StopOnError::Off,
@@ -334,7 +334,7 @@ mod tests {
         let s = Settings::default();
         assert_eq!(s.mode, Mode::Time(30));
         assert_eq!(s.effects, EffectsLevel::Subtle);
-        assert_eq!(s.theme, "slate");
+        assert_eq!(s.theme, "navy");
         assert!(!s.show_keyboard, "the on-screen keyboard is off by default");
         assert_eq!(s.sound, SoundPack::Off);
     }

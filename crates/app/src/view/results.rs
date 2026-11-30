@@ -1,63 +1,57 @@
-//! The results screen: the big numbers, the WPM chart, the detail row and what to do next.
+//! The results screen: the word chart first, then the numbers in one ruled row, then what
+//! to do next as underlined text.
 
 use rune::tok::motion;
 use rune::{Cx, El, Spring, Transition, col, el, row, text};
 use rune_kit::RollingText;
-use runetype_core::{EffectsLevel, Mode, PbOutcome, WordList};
+use typhra_core::{EffectsLevel, Key, Mode, PbOutcome, WordList};
 
-use crate::state::{Outcome, Screen, State};
-use crate::ui::Look;
+use crate::state::{Outcome, State};
+use crate::ui::{Look, MARGIN};
 use crate::view::chart;
 
-/// One of the two headline numbers. It mounts showing zero and rolls up to its value when
-/// the outcome's stage advances, like an odometer.
-fn headline(look: &Look, key: &str, caption: &str, value: f64, suffix: &str, shown: bool, color: rune::Color) -> El {
-    let font = look.mono_bold(64.0).lh(70.0);
+/// A number that mounts showing zero and rolls up to its value when the outcome's stage
+/// advances, like an odometer.
+fn rolling(look: &Look, key: &str, value: f64, suffix: &str, shown: bool, size: f32) -> El {
+    let font = look.numeral(size);
     let now = if shown { value.round() } else { 0.0 };
     let label = format!("{now:.0}{suffix}");
-    let number = if look.effects == EffectsLevel::Off {
-        text(label).key(key.to_owned()).font(font).color(color)
+    if look.effects == EffectsLevel::Off {
+        text(label).key(key.to_owned()).font(font).color(look.t.text)
     } else {
-        RollingText::new(key, label).value(now).font(font).color(color).spring(Spring::new(0.55, 0.0)).stagger(0.03).build(&look.k)
-    };
-    col().gap(0.0).child(look.caption(caption)).child(number)
+        RollingText::new(key, label).value(now).font(font).color(look.t.text).spring(Spring::new(0.55, 0.0)).stagger(0.03).build(&look.k)
+    }
 }
 
-fn detail(look: &Look, key: &str, caption: &str, value: String, help: &str) -> El {
-    col()
-        .key(key.to_owned())
-        .gap(2.0)
-        .label(format!("{caption}: {value}. {help}"))
-        .child(look.caption(caption))
-        .child(text(value).font(look.mono(20.0)).color(look.t.text))
+/// One column of the ruled row: a caption over a big numeral, with a rule down its left.
+fn column(look: &Look, width: f32, caption: El, number: El) -> El {
+    col().w(width).gap(2.0).pl(14.0).border_sides([0.0, 0.0, 0.0, 2.0], look.t.text).child(caption).child(number)
 }
 
-/// What the result means next to the best of its kind: a celebrated badge for a new best, a
-/// quiet line otherwise.
+/// What the result means next to the best of its kind, said in a sentence beside the
+/// caption. A new best is in the accent colour (and in liquid gold at `Full` effects).
 fn standing(look: &Look, outcome: &Outcome) -> Option<El> {
     let t = &look.t;
+    let quiet = |line: String| Some(text(line).key("pb-line").font(look.ui(14.0)).color(t.sub));
     match outcome.pb {
-        PbOutcome::Improved { previous } => {
-            let gain = outcome.record.result.wpm - previous;
-            let mut badge = row().key("pb-badge").role("status").px(12.0).h(26.0).center_y().radius(13.0).self_start();
-            let mut ink = t.bg;
-            if look.effects >= EffectsLevel::Full {
-                // Liquid gold that flows for a moment and sets.
-                badge = badge
-                    .child(crate::gfx::metal(outcome.stage_at).key("pb-gold").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(13.0));
-                ink = rune::Color::BLACK.alpha(0.9);
-            } else {
-                badge = badge.fill(t.accent);
-            }
-            let badge = badge.child(text(format!("new best  +{gain:.1}")).font(look.mono_bold(12.0)).color(ink));
-            Some(if look.effects == EffectsLevel::Off {
-                badge
-            } else {
-                badge.transition(Transition::scale(0.6).combined(Transition::opacity())).transition_motion(motion::POP, motion::SNAP_EXIT)
-            })
+        PbOutcome::Improved { .. } if look.effects >= EffectsLevel::Full => {
+            // Liquid gold that flows for a moment and sets.
+            let badge = row()
+                .key("pb-badge")
+                .role("status")
+                .px(10.0)
+                .h(22.0)
+                .center_y()
+                .radius(11.0)
+                .child(crate::gfx::metal(outcome.stage_at).key("pb-gold").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(11.0))
+                .child(text("Your best for this test.").font(look.ui_strong(13.0)).color(rune::Color::BLACK.alpha(0.9)));
+            Some(badge.transition(Transition::scale(0.6).combined(Transition::opacity())).transition_motion(motion::POP, motion::SNAP_EXIT))
         }
-        PbOutcome::Below { best } => Some(text(format!("best {best:.0}")).key("pb-line").font(look.mono(12.0)).color(t.sub)),
-        PbOutcome::First => Some(text("first result for this test").key("pb-line").font(look.mono(12.0)).color(t.sub)),
+        PbOutcome::Improved { .. } => {
+            Some(text("Your best for this test.").key("pb-badge").role("status").font(look.ui(14.0)).color(t.accent))
+        }
+        PbOutcome::Below { best } => quiet(format!("Your best is {best:.0}.")),
+        PbOutcome::First => quiet("Your first result for this test.".to_owned()),
         PbOutcome::Unranked => None,
     }
 }
@@ -78,7 +72,7 @@ fn burst(look: &Look, stage: u8) -> Vec<El> {
         1 => (1.0, 1.0),
         _ => (1.15, 0.0),
     };
-    let centre = [86.0, 62.0];
+    let centre = [100.0, 84.0];
     let mut pieces = Vec::new();
     for i in 0..count {
         let angle = i as f32 / count as f32 * std::f32::consts::TAU + 0.3;
@@ -115,20 +109,23 @@ fn burst(look: &Look, stage: u8) -> Vec<El> {
 
 fn test_label(s: &State, outcome: &Outcome) -> String {
     let record = &outcome.record;
-    let mut label = record.result.mode.label();
+    let r = &record.result;
+    let mut parts = vec![r.mode.label()];
     if !record.word_list.is_empty() {
-        label.push_str(&format!("  {}", WordList::display_name(&record.word_list)));
+        parts.push(WordList::display_name(&record.word_list));
     }
     if record.punctuation {
-        label.push_str("  punctuation");
+        parts.push("punctuation".to_owned());
     }
     if record.numbers {
-        label.push_str("  numbers");
+        parts.push("numbers".to_owned());
     }
     if s.settings.blind {
-        label.push_str("  blind");
+        parts.push("blind".to_owned());
     }
-    label
+    parts.push(format!("raw {:.0}", r.raw_wpm));
+    parts.push(format!("{:.0}s", r.duration));
+    parts.join(" · ")
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
@@ -136,68 +133,76 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     let t = &look.t;
     let r = &outcome.record.result;
     let shown = outcome.stage >= 1;
-    let available = cx.layout_size("stage").map_or(960.0, |[w, _]| w);
-    let chart_width = (available - 64.0 - 220.0).clamp(280.0, 760.0);
+    let width = (cx.layout_size("stage").map_or(960.0, |[w, _]| w) - 2.0 * MARGIN).max(320.0);
+    let spans = r.word_spans(outcome.options);
+    let mistakes = r.keystrokes.iter().filter(|k| !k.correct && !matches!(k.key, Key::Backspace | Key::WordBackspace)).count();
 
-    let mut numbers = col().key("headlines").w(196.0).gap(14.0);
-    let mut wpm = headline(look, "result-wpm", "wpm", r.wpm, "", shown, t.accent);
+    // The ruled row: words a minute (largest), accuracy, consistency, mistakes.
+    let unit = width / 4.5;
+    let caption = |label: &str| text(label).font(look.ui(14.0)).color(t.sub);
+    let mut first_caption = row().gap(5.0).child(caption("Words a minute."));
+    if let Some(standing) = standing(look, outcome) {
+        first_caption = first_caption.child(standing);
+    }
+    let mut wpm = rolling(look, "result-wpm", r.wpm, "", shown, 104.0);
     if look.effects >= EffectsLevel::Full {
         // The live WPM readout flies here and grows into the result.
         wpm = wpm.matched("wpm-flight");
     }
-    numbers = numbers.child(wpm).child(headline(look, "result-acc", "acc", r.accuracy, "%", shown, t.accent));
-    if let Some(standing) = standing(look, outcome) {
-        numbers = numbers.child(standing);
-    }
+    let mut first = column(look, unit * 1.5, first_caption, wpm).key("headlines");
     if outcome.pb.is_new_best() {
-        numbers = numbers.children(burst(look, outcome.stage));
+        first = first.children(burst(look, outcome.stage));
         if look.effects >= EffectsLevel::Full && outcome.stage >= 1 {
             // GPU sparkles around the number, on top of the spring burst.
-            numbers =
-                numbers.child(crate::gfx::sparkles(t.accent, outcome.stage_at).key("pb-sparkles").absolute(0.0, 18.0).size(150.0, 76.0));
+            first =
+                first.child(crate::gfx::sparkles(t.accent, outcome.stage_at).key("pb-sparkles").absolute(10.0, 30.0).size(170.0, 110.0));
         }
     }
+    let plain = |key: &str, value: String| text(value).key(key.to_owned()).font(look.numeral(52.0)).color(t.text);
+    let numbers = row()
+        .key("numbers")
+        .w(width)
+        .items_start()
+        .child(first)
+        .child(column(look, unit, caption("Accuracy"), rolling(look, "result-acc", r.accuracy, "%", shown, 52.0)))
+        .child(column(look, unit, caption("Consistency"), plain("result-consistency", format!("{:.0}%", r.consistency))))
+        .child(column(look, unit, caption("Mistakes"), plain("result-mistakes", mistakes.to_string())));
 
-    let top = row().items_center().gap(28.0).child(numbers).child(chart::results(look, &r.samples, chart_width, 230.0));
-
-    let c = r.chars;
-    let details = row()
-        .key("details")
-        .gap(44.0)
-        .child(detail(look, "detail-test", "test", test_label(s, outcome), ""))
-        .child(detail(look, "detail-raw", "raw", format!("{:.0}", r.raw_wpm), "Speed counting every key, right or wrong."))
-        .child(detail(
-            look,
-            "detail-chars",
-            "characters",
-            format!("{}/{}/{}/{}", c.correct, c.incorrect, c.extra, c.missed),
-            "Correct, incorrect, extra and missed.",
-        ))
-        .child(detail(look, "detail-consistency", "consistency", format!("{:.0}%", r.consistency), "How even your speed was."))
-        .child(detail(look, "detail-time", "time", format!("{:.0}s", r.duration), ""));
-
-    let mut actions = row().key("actions").gap(8.0).pt(6.0);
+    // What to do next, as underlined text. Tab focuses the first; Enter presses it.
+    let mut actions = row().key("actions").w(width).items_center().gap(28.0);
     actions = actions
-        .child(look.chip("next-test", "next test", false).on_press(|s: &mut State| s.new_test()))
-        .child(look.chip("repeat-test", "repeat test", false).on_press(|s: &mut State| s.restart()));
+        .child(look.link("repeat-test", "Go again").on_press_tx(|s: &mut State, tx| {
+            s.restart();
+            tx.blur();
+        }))
+        .child(look.link("next-test", "New passage").on_press(|s: &mut State| s.new_test()));
+    if !spans.is_empty() {
+        actions = actions.child(look.link("practise-slow", "Practise the slow words").on_press(|s: &mut State| s.practise_slow_words()));
+    }
     if !r.keystrokes.is_empty() {
-        actions = actions.child(look.chip("watch-replay", "watch replay", false).on_press(|s: &mut State| crate::replay::start(s, 1.0)));
+        actions = actions.child(look.link("watch-replay", "Watch the replay").on_press(|s: &mut State| crate::replay::start(s, 1.0)));
         if cfg!(not(target_arch = "wasm32")) {
-            let label = if s.export.is_some() { "rendering video…" } else { "export video" };
-            actions = actions.child(look.chip("export-video", label, s.export.is_some()).on_press(crate::export::start));
+            let label = if s.export.is_some() { "Rendering the video…" } else { "Export a video" };
+            actions = actions.child(look.link("export-video", label).on_press(crate::export::start));
         }
     }
-    actions = actions.child(look.chip("see-stats", "all results", false).on_press(|s: &mut State| s.go(Screen::Stats)));
 
-    let mut column = col().key("results").items_start().gap(26.0).child(top).child(details);
+    // One quiet line: which test this was, and anything worth saying about it.
+    let mut notes = vec![test_label(s, outcome)];
     if let Some(source) = &outcome.source {
-        column = column.child(text(format!("— {source}")).key("quote-source").font(look.mono(12.0)).color(t.sub));
+        notes.push(format!("— {source}"));
     }
-    if r.mode == Mode::Zen || !outcome.kept {
-        let note =
-            if outcome.kept { "zen tests are saved but have no personal best" } else { "too short to count: this result was not saved" };
-        column = column.child(text(note).key("result-note").font(look.mono(12.0)).color(t.sub));
+    if !outcome.kept {
+        notes.push("Too short to count: this result was not saved.".to_owned());
+    } else if r.mode == Mode::Zen {
+        notes.push("Zen tests are saved but have no personal best.".to_owned());
     }
-    column = column.child(actions);
-    col().key("stage").w_full().grow(1.0).min_h(0.0).center().child(column)
+    let notes = text(notes.join("   ")).key("result-note").font(look.ui(13.0)).color(t.sub);
+
+    let mut column = col().key("results").w_full().px(MARGIN).gap(30.0).pb(16.0);
+    if !spans.is_empty() {
+        column = column.child(chart::words(look, &spans, r.wpm, width, 220.0));
+    }
+    column = column.child(numbers).child(col().gap(14.0).child(actions).child(notes));
+    col().key("stage").w_full().grow(1.0).min_h(0.0).justify_center().child(column)
 }

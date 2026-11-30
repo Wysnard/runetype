@@ -1,4 +1,4 @@
-//! runetype's typing engine: the test state machine, the stats, the word generators and the
+//! typhra's typing engine: the test state machine, the stats, the word generators and the
 //! settings and history models. There is no UI dependency here, so everything is unit- and
 //! property-tested, and the same code could drive a TUI or validate results on a server.
 //!
@@ -21,5 +21,5 @@ pub use engine::{CharCell, CharState, Cursor, Key, Keystroke, Mode, Phase, Quote
 pub use heatmap::{Heatmap, KeyStat};
 pub use history::{History, PbOutcome, Record, pb_key_for};
 pub use rng::Rng;
-pub use stats::{CharCounts, Sample, TestResult};
+pub use stats::{CharCounts, Sample, TestResult, WordSpan};
 pub use words::{GenOptions, Generator, Quote, WordList};

@@ -1,16 +1,26 @@
-//! Shared look and small controls. The typing and results screens draw their own controls
-//! from plain elements rather than focusable kit components: nothing there may take keyboard
-//! focus, or keys would stop reaching the test. Every setting is still reachable from the
-//! keyboard through the command palette.
+//! Shared look and small controls. Controls are plain elements that take focus from the
+//! keyboard only (Tab moves through them, Enter presses one): a click never leaves focus on
+//! a control, and typing drops it, so keys always reach the test. Every setting is also
+//! reachable through the command palette.
 
 use std::cell::RefCell;
 
-use rune::{Color, Cursor, El, Spring, TextStyle, el, row, text};
+use rune::{Color, Cursor, El, Icon, Spring, TextStyle, el, row, text};
 use rune_kit::Kit;
-use runetype_core::EffectsLevel;
+use typhra_core::EffectsLevel;
 
 use crate::state::State;
 use crate::theme::Theme;
+
+/// The page's side margin: everything hangs off this left edge (IDENTITY.md §3).
+pub const MARGIN: f32 = 56.0;
+
+/// A circular arrow, for "restart".
+pub static RESTART: Icon = Icon {
+    name: "restart",
+    view: 256.0,
+    body: r#"<path d="M224,128a96,96,0,0,1-94.71,96H128A95.38,95.38,0,0,1,62.1,197.8a8,8,0,0,1,11-11.63A80,80,0,1,0,71.43,71.39a3.07,3.07,0,0,1-.26.25L44.59,96H72a8,8,0,0,1,0,16H24a8,8,0,0,1-8-8V56a8,8,0,0,1,16,0V85.8L60.25,60A96,96,0,0,1,224,128Z" fill="currentColor"/>"#,
+};
 
 /// Everything a view needs to draw in the current theme, built once per view run.
 pub struct Look {
@@ -39,7 +49,32 @@ impl Look {
             }
         });
         let size = s.settings.font_size;
-        Look { t, k, effects: s.effects(), test: TextStyle::new(size, 400.0).mono().lh((size * 1.5).round()) }
+        Look { t, k, effects: s.effects(), test: TextStyle::new(size, 400.0).mono().lh((size * 1.8).round()) }
+    }
+
+    /// Interface text: the sans slot (Archivo).
+    pub fn ui(&self, size: f32) -> TextStyle {
+        TextStyle::new(size, 400.0)
+    }
+
+    pub fn ui_strong(&self, size: f32) -> TextStyle {
+        TextStyle::new(size, 600.0)
+    }
+
+    /// A big numeral: heavy, tight, and tabular so it doesn't jitter as it counts.
+    pub fn numeral(&self, size: f32) -> TextStyle {
+        TextStyle::new(size, 800.0).tracking(-0.03 * size).features("'tnum' 1").lh((size * 1.05).round())
+    }
+
+    /// The colour of a thin ruled line.
+    pub fn rule_color(&self) -> Color {
+        self.t.bg.mix(self.t.sub, 0.38)
+    }
+
+    /// Makes a control a Tab stop: focus comes from the keyboard only, and shows as an
+    /// outline in the text colour.
+    pub fn tab_stop(&self, e: El) -> El {
+        e.focusable(true).keyboard_focus_only().press_on_return().focus_ring(2.0, 2.0, self.t.text)
     }
 
     /// UI text in the mono slot, so the chrome matches the test text. Tabular by nature.
@@ -56,27 +91,70 @@ impl Look {
         if self.effects == EffectsLevel::Off { Spring::new(0.001, 0.0) } else { spring }
     }
 
-    /// A text button: quiet until hovered, accent when selected. Not focusable.
+    /// A section heading on a ruled page: a strong rule, the name under it, and a quiet note
+    /// at the right.
+    pub fn section(&self, title: &str, note: &str) -> El {
+        row()
+            .w_full()
+            .mt(26.0)
+            .pt(8.0)
+            .border_sides([2.0, 0.0, 0.0, 0.0], self.t.text)
+            .child(text(title).font(self.ui_strong(14.0)).color(self.t.text))
+            .child(rune::spacer())
+            .child(text(note).font(self.ui(14.0)).color(self.t.sub))
+    }
+
+    /// A big numeral in a ruled row: a caption, the number, and a line under it if there is
+    /// more to say, with a rule down the left.
+    pub fn figure(&self, key: &str, width: f32, caption: &str, value: String, size: f32, foot: Option<String>) -> El {
+        let mut figure = rune::col()
+            .key(key.to_owned())
+            .w(width)
+            .gap(1.0)
+            .pl(14.0)
+            .border_sides([0.0, 0.0, 0.0, 2.0], self.t.text)
+            .child(text(caption).font(self.ui(14.0)).color(self.t.sub))
+            .child(text(value).font(self.numeral(size)).color(self.t.text));
+        if let Some(foot) = foot {
+            figure = figure.child(text(foot).font(self.ui(13.0)).color(self.t.sub));
+        }
+        figure
+    }
+
+    /// An action as underlined text (IDENTITY.md §3): "Go again", "New passage".
+    pub fn link(&self, key: impl Into<String>, label: &str) -> El {
+        self.tab_stop(row())
+            .key(key)
+            .role("button")
+            .label(label)
+            .pb(3.0)
+            .border_sides([0.0, 0.0, 2.0, 0.0], self.t.text)
+            .cursor(Cursor::Pointer)
+            .hover_fill(self.t.text.alpha(0.06))
+            .child(text(label).font(self.ui(16.0)).color(self.t.text))
+    }
+
+    /// A text button: quiet until hovered, accent when selected.
     pub fn chip(&self, key: impl Into<String>, label: &str, selected: bool) -> El {
         self.chip_frame(key, label).child(self.chip_label(label, selected))
     }
 
     fn chip_frame(&self, key: impl Into<String>, label: &str) -> El {
-        row()
+        self.tab_stop(row())
             .key(key)
             .role("button")
             .label(label)
-            .px(8.0)
-            .h(28.0)
+            .px(10.0)
+            .h(30.0)
             .center_y()
-            .radius(6.0)
+            .radius(7.0)
             .cursor(Cursor::Pointer)
             .hover_fill(self.t.text.alpha(0.06))
             .press_fill(self.t.text.alpha(0.10))
     }
 
     fn chip_label(&self, label: &str, selected: bool) -> El {
-        text(label).font(self.mono(13.0)).color(if selected { self.t.accent } else { self.t.sub })
+        text(label).font(self.mono(14.0)).color(if selected { self.t.accent } else { self.t.sub })
     }
 
     /// A chip that is one choice of a group: the selected one sits on a tinted pill, and when
@@ -89,8 +167,8 @@ impl Look {
             let mut pill = el()
                 .key(format!("{group}-selected"))
                 .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                .radius(6.0)
-                .fill(self.t.accent.alpha(0.13))
+                .radius(7.0)
+                .fill(self.t.accent.alpha(0.18))
                 .inert();
             if self.effects != EffectsLevel::Off {
                 pill = pill.matched(format!("{group}-selected")).matched_in_place().matched_motion(Spring::new(0.26, 0.14));
@@ -102,7 +180,8 @@ impl Look {
 
     /// A chip that names what is checked (a toggle in a pill): selected reads as "on".
     pub fn toggle_chip(&self, key: impl Into<String>, label: &str, on: bool) -> El {
-        self.chip(key, label, on).checked(on)
+        let chip = self.chip(key, label, on).checked(on);
+        if on { chip.fill(self.t.accent.alpha(0.18)) } else { chip }
     }
 
     /// A thin vertical rule between groups of chips.
@@ -112,7 +191,7 @@ impl Look {
 
     /// A pill holding a row of chips.
     pub fn pill(&self) -> El {
-        let pill = row().center_y().px(6.0).h(40.0).radius(10.0).gap(2.0);
+        let pill = row().center_y().px(7.0).h(44.0).radius(11.0).gap(3.0);
         if self.glass() {
             // Frosted glass over a moving background: blur what is behind, tint it lightly.
             pill.backdrop_blur(18.0).fill(self.t.raised().alpha(0.5)).border(1.0, self.t.text.alpha(0.10))
@@ -127,36 +206,18 @@ impl Look {
         self.effects >= EffectsLevel::Full && self.t.surface == crate::theme::Surface::Gradient
     }
 
-    /// A keycap for shortcut hints.
-    pub fn keycap(&self, label: &str) -> El {
-        row()
-            .px(6.0)
-            .h(20.0)
-            .center_y()
-            .radius(4.0)
-            .fill(self.t.text.alpha(0.08))
-            .child(text(label).font(self.mono(11.0)).color(self.t.sub))
-    }
-
-    /// "<keys> label" as used in the footer.
+    /// "<keys> label" as used in the shortcut line: the keys in ink, what they do muted.
     pub fn hint(&self, keys: &[&str], label: &str) -> El {
-        let mut r = row().center_y().gap(4.0);
-        for (i, key) in keys.iter().enumerate() {
-            if i > 0 {
-                r = r.child(text("+").font(self.mono(11.0)).color(self.t.sub));
-            }
-            r = r.child(self.keycap(key));
-        }
-        r.child(text(label).font(self.mono(11.0)).color(self.t.sub).ml(4.0))
+        row()
+            .center_y()
+            .gap(7.0)
+            .child(text(keys.join(" ")).font(self.ui_strong(14.0)).color(self.t.text))
+            .child(text(label).font(self.ui(14.0)).color(self.t.sub))
     }
 
-    /// Like [`Look::hint`] for alternatives rather than a chord: the keys sit side by side.
+    /// Like [`Look::hint`] for alternatives rather than a chord.
     pub fn keys(&self, keys: &[&str], label: &str) -> El {
-        let mut r = row().center_y().gap(4.0);
-        for key in keys {
-            r = r.child(self.keycap(key));
-        }
-        r.child(text(label).font(self.mono(11.0)).color(self.t.sub).ml(4.0))
+        self.hint(keys, label)
     }
 
     /// A small heading for a group of stats or settings.
@@ -183,7 +244,13 @@ impl Look {
     }
 }
 
-/// The modifier glyph for shortcut hints on this platform.
-pub fn mod_key() -> &'static str {
-    if cfg!(target_os = "macos") { "cmd" } else { "ctrl" }
+/// The keys of the "command" chord for shortcut hints on this platform, then `key`.
+pub fn chord(shift: bool, key: &'static str) -> Vec<&'static str> {
+    let mac = cfg!(target_os = "macos");
+    let mut keys = vec![if mac { "⌘" } else { "Ctrl" }];
+    if shift {
+        keys.push(if mac { "⇧" } else { "Shift" });
+    }
+    keys.push(key);
+    keys
 }

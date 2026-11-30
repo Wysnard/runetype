@@ -8,7 +8,7 @@
 use std::time::Duration;
 
 use rune::{Key, KeyEvent, Tx};
-use runetype_core::{EffectsLevel, Key as TestKey, Mode, Phase};
+use typhra_core::{EffectsLevel, Key as TestKey, Mode, Phase};
 
 use crate::sound::Tap;
 use crate::state::{Overlay, Screen, Shake, State};
@@ -33,6 +33,30 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     let was_tab_armed = std::mem::take(&mut s.tab_armed);
+    if was_tab_armed && ev.key == Key::Enter && s.screen == Screen::Typing && !tx.key_repeat() {
+        // Enter came before focus had landed on the restart button: it means the same.
+        s.restart();
+        tx.blur();
+        return true;
+    }
+    // Tab moves through the controls. With nothing focused, the first Tab goes to the
+    // restart button (or "Go again" on the results), so restarting is always Tab, Enter.
+    // After that Rune's own traversal takes over: Tab on, Shift+Tab back, Enter to press.
+    if ev.key == Key::Tab && s.overlay == Overlay::None && s.replay.is_none() && !s.has_focus {
+        match s.screen {
+            Screen::Typing => {
+                // The button hides while a test runs: bring it up, then focus it.
+                s.tab_armed = true;
+                tx.focus_when_shown("restart", true);
+                return true;
+            }
+            Screen::Results => {
+                tx.focus("repeat-test", true);
+                return true;
+            }
+            Screen::Stats | Screen::Settings => {}
+        }
+    }
 
     if s.overlay != Overlay::None {
         return overlay_key(s, ev, tx);
@@ -52,14 +76,10 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     match s.screen {
-        Screen::Typing => typing_key(s, ev, tx, was_tab_armed),
+        Screen::Typing => typing_key(s, ev, tx),
         Screen::Results => match ev.key {
-            Key::Tab if !tx.key_repeat() => {
-                s.restart();
-                s.tab_armed = true;
-                true
-            }
             Key::Enter | Key::Escape if !tx.key_repeat() => {
+                tx.blur();
                 s.new_test();
                 true
             }
@@ -75,8 +95,12 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-fn typing_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx, was_tab_armed: bool) -> bool {
+fn typing_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let now = s.clock;
+    if s.has_focus && matches!(ev.key, Key::Text(_) | Key::Backspace | Key::Escape) && !ev.is_command_chord() {
+        // Typing takes the keyboard back from whatever Tab had reached.
+        tx.blur();
+    }
     match &ev.key {
         // Text typed with ⌘/Ctrl (or Alt alone off macOS) is a shortcut, not typing.
         Key::Text(_) if ev.is_command_chord() => return false,
@@ -90,19 +114,10 @@ fn typing_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx, was_tab_armed: bool) ->
             let key = if ev.mods.alt || ev.mods.ctrl { TestKey::WordBackspace } else { TestKey::Backspace };
             feed(s, key, now, tx);
         }
-        Key::Tab => {
-            if !tx.key_repeat() {
-                s.restart();
-                s.tab_armed = true;
-            }
-            return true;
-        }
+        // With a control focused, Tab belongs to Rune's traversal.
+        Key::Tab => return false,
         Key::Enter => {
             if tx.key_repeat() {
-                return true;
-            }
-            if was_tab_armed {
-                s.new_test();
                 return true;
             }
             // Zen has no end of its own: Enter (or Shift+Enter, as on Monkeytype) finishes it.
@@ -213,7 +228,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
 
     if s.fonts_dirty {
-        tx.set_font_families(fonts::SANS_FAMILY, fonts::mono_stack(&s.settings.font_family));
+        tx.set_font_families(fonts::UI_FAMILIES, fonts::mono_stack(&s.settings.font_family));
         s.fonts_dirty = false;
         changed = true;
     }
@@ -225,8 +240,9 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         } else {
             s.refresh_live(false);
             tx.wake_after(TICK);
-            // The ghost moves with the clock, not with keys: the view places it each tick.
-            changed |= s.ghost_wpm().is_some();
+            // The ghost and a time test's line along the top move with the clock, not with
+            // keys: the view places them each tick.
+            changed |= s.ghost_wpm().is_some() || matches!(s.session.mode, Mode::Time(_));
         }
     }
 

@@ -61,7 +61,7 @@ jobs:
       # Installs the toolchain rust-toolchain.toml pins.
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build -p runetype --locked
+      - run: cargo build -p typhra --locked
       # Renders every scene and replays a recorded typing session through to the results
       # screen, on the same renderer the window uses.
       - name: Render scenes

@@ -3463,44 +3463,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "runetype"
-version = "0.1.1"
-dependencies = [
- "cpal",
- "js-sys",
- "rune",
- "rune-fx",
- "rune-kit",
- "rune-light",
- "runetype-core",
- "runetype-storage",
- "serde",
- "serde_json",
- "wasm-bindgen",
- "web-sys",
- "wgpu",
-]
-
-[[package]]
-name = "runetype-core"
-version = "0.1.1"
-dependencies = [
- "proptest",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "runetype-storage"
-version = "0.1.1"
-dependencies = [
- "runetype-core",
- "serde",
- "serde_json",
- "web-sys",
-]
-
-[[package]]
 name = "rustc-demangle"
 version = "0.1.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4247,6 +4209,44 @@ name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
+
+[[package]]
+name = "typhra"
+version = "0.1.1"
+dependencies = [
+ "cpal",
+ "js-sys",
+ "rune",
+ "rune-fx",
+ "rune-kit",
+ "rune-light",
+ "serde",
+ "serde_json",
+ "typhra-core",
+ "typhra-storage",
+ "wasm-bindgen",
+ "web-sys",
+ "wgpu",
+]
+
+[[package]]
+name = "typhra-core"
+version = "0.1.1"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "typhra-storage"
+version = "0.1.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "typhra-core",
+ "web-sys",
+]
 
 [[package]]
 name = "uds_windows"
