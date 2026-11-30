@@ -4,12 +4,12 @@
 #
 #   scripts/snapshots.sh [OUT_DIR]      (default: target/snapshots)
 #
-# Needs a debug build (`cargo build -p runetype`); set RUNETYPE_BIN to use another binary.
+# Needs a debug build (`cargo build -p typhra`); set TYPHRA_BIN to use another binary.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=${1:-target/snapshots}
-bin=${RUNETYPE_BIN:-target/debug/runetype}
-[[ -x $bin ]] || cargo build -p runetype
+bin=${TYPHRA_BIN:-target/debug/typhra}
+[[ -x $bin ]] || cargo build -p typhra
 mkdir -p "$out"
 
 "$bin" --snap "$out/home.png" --scale 2

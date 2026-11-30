@@ -1,6 +1,6 @@
 [package]
-name = "runetype-core"
-description = "runetype's typing engine, stats and word lists. No UI dependency."
+name = "typhra-core"
+description = "typhra's typing engine, stats and word lists. No UI dependency."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

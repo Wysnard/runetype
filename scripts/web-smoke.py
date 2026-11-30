@@ -114,7 +114,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_address[1]}/"
 
 debug_port = free_port()
-profile = tempfile.mkdtemp(prefix="runetype-smoke-")
+profile = tempfile.mkdtemp(prefix="typhra-smoke-")
 chrome = subprocess.Popen(
     [find_chrome(), "--headless=new", "--no-first-run", "--no-sandbox", "--disable-extensions", "--enable-unsafe-webgpu",
      f"--user-data-dir={profile}", "--window-size=1100,720", f"--remote-debugging-port={debug_port}", "about:blank"],
@@ -179,7 +179,7 @@ try:
             ws.call("Input.dispatchKeyEvent", type="rawKeyDown", key="Enter", code="Enter", windowsVirtualKeyCode=13)
             ws.call("Input.dispatchKeyEvent", type="keyUp", key="Enter", code="Enter", windowsVirtualKeyCode=13)
             time.sleep(1.5)
-            theme = ws.evaluate("JSON.parse(localStorage.getItem('runetype.settings') || '{}').theme ?? null")
+            theme = ws.evaluate("JSON.parse(localStorage.getItem('typhra.settings') || '{}').theme ?? null")
             if not failed and theme != "paper":
                 failed = f"keys did not reach the app: the stored theme is {theme!r}, not 'paper'"
     if failed:

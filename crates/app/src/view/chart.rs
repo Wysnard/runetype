@@ -1,265 +1,161 @@
-//! Line charts drawn with Rune's vector shapes: the results screen's WPM-over-time chart with
-//! error markers, and the stats screen's trend lines.
+//! Bar charts drawn from plain elements: the results screen's word chart (one block per
+//! word) and the stats screen's test-by-test trends.
 
-use rune::tok::motion;
-use rune::{Color, El, LineCap, Shape, Transition, canvas, el, text};
-use runetype_core::{EffectsLevel, Sample};
+use rune::{El, LineCap, Shape, canvas, el, text};
+use typhra_core::WordSpan;
 
 use crate::ui::Look;
 
-/// Space around the plot for the axis labels.
-const LEFT: f32 = 38.0;
-const RIGHT: f32 = 26.0;
-const TOP: f32 = 10.0;
-const BOTTOM: f32 = 24.0;
+/// Room under the word chart for the labels of the words worth a look.
+pub const WORD_LABELS: f32 = 26.0;
+/// Room to the right of the bars for the average line's label.
+const AVERAGE_ROOM: f32 = 130.0;
 
-/// The largest axis value at or above `max`: a round number of `step`s, at least two.
-pub fn nice_ceil(max: f64, step: f64) -> f64 {
-    ((max / step).ceil().max(2.0)) * step
+/// Where each bar of the word chart goes: `[x, width, height]` per word, in points, for
+/// bars standing on a baseline `height` tall and `width` wide in all. A bar's width is the
+/// word's share of the time; its height is its speed against the fastest (or the average,
+/// when that is higher).
+pub fn word_bars(spans: &[WordSpan], average: f64, width: f32, height: f32) -> Vec<[f32; 3]> {
+    let gap = match spans.len() {
+        0..=60 => 3.0,
+        61..=120 => 2.0,
+        _ => 1.0,
+    };
+    let total: f64 = spans.iter().map(|w| w.secs).sum();
+    let top = spans.iter().fold(average, |m, w| m.max(w.wpm)).max(1.0);
+    let room = (width - gap * spans.len().saturating_sub(1) as f32).max(1.0);
+    let mut x = 0.0;
+    let mut bars = Vec::with_capacity(spans.len());
+    for span in spans {
+        let w = (room * (span.secs / total.max(1e-9)) as f32).max(1.0);
+        let h = (height * (span.wpm / top) as f32).clamp(2.0, height);
+        bars.push([x, w, h]);
+        x += w + gap;
+    }
+    bars
 }
 
-/// A step for axis ticks that gives at most about `target` labels over `span`.
-pub fn tick_step(span: f64, target: usize) -> f64 {
-    const STEPS: [f64; 12] = [1.0, 2.0, 5.0, 10.0, 15.0, 20.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1200.0];
-    let wanted = span / target.max(1) as f64;
-    STEPS.iter().copied().find(|step| *step >= wanted).unwrap_or(span.max(1.0))
-}
-
-/// Where everything in a results chart goes, in the chart element's own points.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Geometry {
-    pub width: f32,
-    pub height: f32,
-    /// The top of the speed axis, in WPM.
-    pub y_max: f64,
-    /// The end of the time axis, in seconds.
-    pub x_max: f64,
-    pub wpm: Vec<[f32; 2]>,
-    pub raw: Vec<[f32; 2]>,
-    /// One marker per sample that had mistakes: its position and how many.
-    pub errors: Vec<([f32; 2], u32)>,
-    /// The top of the error axis.
-    pub error_max: u32,
-}
-
-impl Geometry {
-    pub fn new(samples: &[Sample], width: f32, height: f32) -> Geometry {
-        let x_max = samples.last().map_or(1.0, |s| s.t).max(1.0);
-        let peak = samples.iter().fold(0.0f64, |m, s| m.max(s.wpm).max(s.raw));
-        let y_max = nice_ceil(peak, 20.0);
-        let error_max = samples.iter().map(|s| s.errors).max().unwrap_or(0).max(1);
-        let mut g = Geometry { width, height, y_max, x_max, wpm: Vec::new(), raw: Vec::new(), errors: Vec::new(), error_max };
-        for s in samples {
-            let x = g.x(s.t);
-            g.wpm.push([x, g.y(s.wpm)]);
-            g.raw.push([x, g.y(s.raw)]);
-            if s.errors > 0 {
-                let share = s.errors as f32 / error_max as f32;
-                g.errors.push(([x, g.bottom() - share * g.plot_height()], s.errors));
-            }
-        }
-        g
-    }
-
-    pub fn plot_width(&self) -> f32 {
-        (self.width - LEFT - RIGHT).max(1.0)
-    }
-
-    pub fn plot_height(&self) -> f32 {
-        (self.height - TOP - BOTTOM).max(1.0)
-    }
-
-    pub fn bottom(&self) -> f32 {
-        TOP + self.plot_height()
-    }
-
-    /// The x of a time. The first sample closes at one second, so the axis starts there:
-    /// the chart uses its whole width instead of leaving an empty first second.
-    pub fn x(&self, t: f64) -> f32 {
-        let start = if self.x_max > 1.0 { 1.0 } else { 0.0 };
-        let share = ((t - start) / (self.x_max - start).max(1e-9)).clamp(0.0, 1.0);
-        LEFT + share as f32 * self.plot_width()
-    }
-
-    pub fn y(&self, value: f64) -> f32 {
-        let share = (value / self.y_max).clamp(0.0, 1.0);
-        self.bottom() - share as f32 * self.plot_height()
-    }
-
-    /// Speed-axis gridlines: value and y.
-    pub fn y_ticks(&self) -> Vec<(f64, f32)> {
-        let step = self.y_max / 4.0;
-        (0..=4).map(|i| (step * f64::from(i), self.y(step * f64::from(i)))).collect()
-    }
-
-    /// Time-axis labels: second and x.
-    pub fn x_ticks(&self) -> Vec<(f64, f32)> {
-        let step = tick_step(self.x_max, 8);
-        let mut ticks = Vec::new();
-        let mut t = if self.x_max > 1.0 { 1.0 } else { 0.0 };
-        if step > 1.0 {
-            ticks.push((t, self.x(t)));
-            t = step;
-        }
-        while t <= self.x_max + 1e-9 {
-            ticks.push((t, self.x(t)));
-            t += step;
-        }
-        ticks
-    }
-}
-
-fn line(points: &[[f32; 2]], width: f32, color: Color) -> Shape {
-    match points {
-        [] => Shape::new(),
-        // A single sample has no line to draw; a dot shows it was measured.
-        [p] => Shape::new().line(*p, *p, width * 2.0, LineCap::Round, color),
-        _ => Shape::new().stroke(points.to_vec(), width, color),
-    }
-}
-
-/// The results chart: WPM (accent) and per-second raw speed (quiet) over time, with a marker
-/// for each second that had mistakes, read against the axis on the right.
-pub fn results(look: &Look, samples: &[Sample], width: f32, height: f32) -> El {
+/// The word chart: the run as one block for each word. Wide is slow, tall is fast, and the
+/// accent colour marks a word with a mistake in it. A dashed line sits at the run's average.
+pub fn words(look: &Look, spans: &[WordSpan], average: f64, width: f32, height: f32) -> El {
     let t = &look.t;
-    let g = Geometry::new(samples, width, height);
-    let label = look.mono(10.0);
-    let mut chart = el().key("chart").role("img").label("Words per minute over time").size(width, height);
-
-    let mut grid = Shape::new();
-    for (value, y) in g.y_ticks() {
-        grid = grid.line([LEFT, y], [width - RIGHT, y], 1.0, LineCap::Butt, t.text.alpha(if value == 0.0 { 0.16 } else { 0.07 }));
-        chart =
-            chart.child(text(format!("{value:.0}")).font(label).color(t.sub).absolute(0.0, y - 7.0).w(LEFT - 8.0).align(rune::Align::End));
+    let plot = (width - AVERAGE_ROOM).max(120.0);
+    let bars = word_bars(spans, average, plot, height);
+    let top = spans.iter().fold(average, |m, w| m.max(w.wpm)).max(1.0);
+    let mut chart = el()
+        .key("chart")
+        .role("img")
+        .label("Each word of the run: wide is slow, tall is fast, the accent colour marks a mistake")
+        .size(width, height + WORD_LABELS);
+    for (i, (span, [x, w, h])) in spans.iter().zip(&bars).enumerate() {
+        let fill = if span.mistakes > 0 { t.accent } else { t.text };
+        chart = chart.child(el().key(format!("bar{i}")).absolute(*x, height - h).size(*w, *h).fill(fill));
     }
-    chart = chart.child(canvas(grid).key("chart-grid").size(width, height).absolute(0.0, 0.0));
-    for (second, x) in g.x_ticks() {
-        chart = chart.child(
-            text(format!("{second:.0}")).font(label).color(t.sub).absolute(x - 14.0, g.bottom() + 6.0).w(28.0).align(rune::Align::Center),
-        );
+    chart = chart.child(el().key("chart-base").absolute(0.0, height).size(plot, 2.0).fill(t.text));
+
+    // Name the words worth a look: every slip, and the slowest word. A label that would run
+    // into the one before it is left out.
+    let slowest = spans.iter().enumerate().min_by(|a, b| a.1.wpm.total_cmp(&b.1.wpm)).map(|(i, _)| i);
+    let font = look.mono(12.0);
+    let mut free_from = 0.0;
+    for (i, (span, [x, _, _])) in spans.iter().zip(&bars).enumerate() {
+        if span.mistakes == 0 && slowest != Some(i) {
+            continue;
+        }
+        let room = span.word.chars().count() as f32 * 7.4;
+        if *x < free_from || x + room > width {
+            continue;
+        }
+        let color = if span.mistakes > 0 { t.accent } else { t.text };
+        chart = chart.child(text(span.word.clone()).key(format!("bar-label{i}")).font(font).color(color).absolute(*x, height + 8.0));
+        free_from = x + room + 12.0;
     }
 
-    // At `Off` the chart is simply there; otherwise the lines draw themselves in.
-    let draws = look.effects != EffectsLevel::Off;
-    let traced = |e: El| if draws { e.transition(Transition::draw()).transition_motion(motion::DRIFT, motion::SNAP_EXIT) } else { e };
-    chart = chart.child(traced(canvas(line(&g.raw, 1.5, t.sub.alpha(0.9))).key("chart-raw").size(width, height).absolute(0.0, 0.0)));
-    chart = chart.child(traced(canvas(line(&g.wpm, 2.5, t.accent)).key("chart-wpm").size(width, height).absolute(0.0, 0.0)));
+    // The average: dashes across the bars and on to its label at the right edge.
+    let y = (height - height * (average / top) as f32).round();
+    let mut dashes = Shape::new();
+    let mut x = 0.0;
+    while x < width {
+        dashes = dashes.line([x, y], [(x + 6.0).min(width), y], 2.0, LineCap::Butt, t.sub);
+        x += 11.0;
+    }
+    chart.child(canvas(dashes).key("chart-average").size(width, height).absolute(0.0, 0.0)).child(
+        text(format!("your average, {average:.0}"))
+            .font(look.ui(12.0))
+            .color(t.sub)
+            .absolute(width - AVERAGE_ROOM, y - 20.0)
+            .w(AVERAGE_ROOM)
+            .align(rune::Align::End),
+    )
+}
 
-    if !g.errors.is_empty() {
-        let mut marks = Shape::new();
-        for ([x, y], _) in &g.errors {
-            let r = 3.0;
-            marks = marks.line([x - r, y - r], [x + r, y + r], 1.6, LineCap::Round, t.error).line(
-                [x - r, y + r],
-                [x + r, y - r],
-                1.6,
-                LineCap::Round,
-                t.error,
+/// The stats screen's trends: one bar per test, oldest first, between `lo` and `hi`, with
+/// a dashed line at `average`. With `mark_best` the tallest bar is in the accent colour and
+/// named.
+#[allow(clippy::too_many_arguments)]
+pub fn bars(look: &Look, key: &str, values: &[f64], lo: f64, hi: f64, average: f64, mark_best: bool, width: f32, height: f32) -> El {
+    let t = &look.t;
+    let gap = if values.len() > 40 { 2.0 } else { 4.0 };
+    let n = values.len().max(1) as f32;
+    let w = ((width - gap * (n - 1.0)) / n).max(1.0);
+    let span = (hi - lo).max(1e-9);
+    let rise = |v: f64| (height * ((v - lo) / span).clamp(0.02, 1.0) as f32).round();
+    let best = values.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map(|(i, _)| i).filter(|_| mark_best);
+    // Room above the bars for the best one's label.
+    let head = 20.0;
+    let mut chart = el().key(key.to_owned()).size(width, height + head + 2.0);
+    for (i, v) in values.iter().enumerate() {
+        let (x, h) = (i as f32 * (w + gap), rise(*v));
+        let fill = if best == Some(i) { t.accent } else { t.text };
+        chart = chart.child(el().key(format!("{key}-bar{i}")).absolute(x, head + height - h).size(w, h).fill(fill));
+        if best == Some(i) {
+            let label = format!("your best, {v:.0}");
+            let room = 110.0;
+            chart = chart.child(
+                text(label)
+                    .font(look.ui(12.0))
+                    .color(t.accent)
+                    .absolute((x + w - room).max(0.0), head + height - h - 19.0)
+                    .w(room)
+                    .align(if x + w >= room { rune::Align::End } else { rune::Align::Start }),
             );
         }
-        chart = chart.child(canvas(marks).key("chart-errors").size(width, height).absolute(0.0, 0.0));
-        // The error axis: its top value at the plot's top right, zero at the bottom.
-        chart = chart
-            .child(text(g.error_max.to_string()).font(label).color(t.error).absolute(width - RIGHT + 8.0, TOP - 7.0))
-            .child(text("0").font(label).color(t.error).absolute(width - RIGHT + 8.0, g.bottom() - 7.0));
+    }
+    let y = head + height - rise(average);
+    let mut dashes = Shape::new();
+    let mut x = 0.0;
+    while x < width {
+        dashes = dashes.line([x, y], [(x + 6.0).min(width), y], 2.0, LineCap::Butt, t.sub);
+        x += 11.0;
     }
     chart
-}
-
-/// A small trend line for the stats screen: `values` in order, oldest first.
-pub fn trend(look: &Look, key: &str, values: &[f64], color: Color, width: f32, height: f32) -> El {
-    let t = &look.t;
-    let pad = 6.0;
-    let (lo, hi) = values.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
-    let span = (hi - lo).max(1.0);
-    let n = values.len().max(2) as f32 - 1.0;
-    let points: Vec<[f32; 2]> = values
-        .iter()
-        .enumerate()
-        .map(|(i, v)| {
-            let x = pad + (width - 2.0 * pad) * i as f32 / n;
-            let y = height - pad - (height - 2.0 * pad) * ((v - lo) / span) as f32;
-            [x, y]
-        })
-        .collect();
-    let baseline = Shape::new().line([pad, height - pad], [width - pad, height - pad], 1.0, LineCap::Butt, t.text.alpha(0.10));
-    el().key(key.to_owned())
-        .size(width, height)
-        .child(canvas(baseline).size(width, height).absolute(0.0, 0.0))
-        .child(canvas(line(&points, 2.0, color)).size(width, height).absolute(0.0, 0.0))
+        .child(el().absolute(0.0, head + height).size(width, 2.0).fill(t.text))
+        .child(canvas(dashes).size(width, head + height).absolute(0.0, 0.0))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn samples(points: &[(f64, f64, f64, u32)]) -> Vec<Sample> {
-        points.iter().map(|&(t, wpm, raw, errors)| Sample { t, wpm, raw, errors }).collect()
+    fn span(secs: f64, wpm: f64, mistakes: u32) -> WordSpan {
+        WordSpan { word: "word".into(), secs, wpm, mistakes }
     }
 
     #[test]
-    fn the_axis_tops_out_at_a_round_number_above_the_peak() {
-        assert_eq!(nice_ceil(97.0, 20.0), 100.0);
-        assert_eq!(nice_ceil(100.0, 20.0), 100.0);
-        assert_eq!(nice_ceil(101.0, 20.0), 120.0);
-        assert_eq!(nice_ceil(0.0, 20.0), 40.0, "an empty chart still has an axis");
+    fn a_slow_word_is_wide_and_a_fast_word_is_tall() {
+        let bars = word_bars(&[span(1.0, 60.0, 0), span(3.0, 20.0, 1)], 40.0, 403.0, 100.0);
+        // 400 points of bars and a 3-point gap: a quarter and three quarters of the time.
+        assert_eq!(bars[0], [0.0, 100.0, 100.0]);
+        assert_eq!(bars[1][0], 103.0);
+        assert!((bars[1][1] - 300.0).abs() < 0.01);
+        assert!((bars[1][2] - 100.0 / 3.0).abs() < 0.01);
     }
 
     #[test]
-    fn tick_steps_keep_the_labels_few() {
-        assert_eq!(tick_step(15.0, 8), 2.0);
-        assert_eq!(tick_step(30.0, 8), 5.0);
-        assert_eq!(tick_step(120.0, 8), 15.0);
-        assert_eq!(tick_step(4.0, 8), 1.0);
-    }
-
-    #[test]
-    fn points_stay_inside_the_plot_and_run_left_to_right() {
-        let g = Geometry::new(
-            &samples(&[(1.0, 40.0, 60.0, 0), (2.0, 55.0, 72.0, 2), (3.0, 61.0, 48.0, 0), (3.6, 63.0, 80.0, 1)]),
-            600.0,
-            200.0,
-        );
-        assert_eq!(g.y_max, 80.0);
-        assert_eq!(g.x_max, 3.6);
-        for p in g.wpm.iter().chain(&g.raw) {
-            assert!(p[0] >= LEFT - 0.01 && p[0] <= 600.0 - RIGHT + 0.01, "{p:?}");
-            assert!(p[1] >= TOP - 0.01 && p[1] <= g.bottom() + 0.01, "{p:?}");
-        }
-        assert!(g.wpm.windows(2).all(|w| w[0][0] < w[1][0]));
-        assert_eq!(g.wpm[0][0], LEFT, "the first second sits on the left edge");
-        assert!((g.wpm[3][0] - (600.0 - RIGHT)).abs() < 0.01, "the last sample sits on the right edge");
-        // Faster is higher on screen: a smaller y.
-        assert!(g.wpm[3][1] < g.wpm[0][1]);
-    }
-
-    #[test]
-    fn errors_mark_only_the_seconds_that_had_them() {
-        let g = Geometry::new(&samples(&[(1.0, 40.0, 60.0, 0), (2.0, 55.0, 72.0, 2), (3.0, 61.0, 48.0, 1)]), 600.0, 200.0);
-        assert_eq!(g.errors.len(), 2);
-        assert_eq!(g.error_max, 2);
-        assert_eq!(g.errors[0].1, 2);
-        // The second with the most mistakes reaches the top of the plot.
-        assert!((g.errors[0].0[1] - TOP).abs() < 0.01);
-        assert!(g.errors[1].0[1] > g.errors[0].0[1]);
-    }
-
-    #[test]
-    fn a_chart_with_no_samples_is_still_well_formed() {
-        let g = Geometry::new(&[], 400.0, 160.0);
-        assert!(g.wpm.is_empty() && g.errors.is_empty());
-        assert_eq!(g.y_ticks().len(), 5);
-        assert!(g.x_ticks().iter().all(|(_, x)| x.is_finite()));
-    }
-
-    #[test]
-    fn time_ticks_are_in_range_and_ascending() {
-        for duration in [0.6, 1.0, 4.5, 15.0, 30.0, 60.0, 120.0, 600.0] {
-            let g = Geometry::new(&samples(&[(duration, 50.0, 50.0, 0)]), 700.0, 220.0);
-            let ticks = g.x_ticks();
-            assert!(!ticks.is_empty() && ticks.len() <= 16, "{duration}: {}", ticks.len());
-            assert!(ticks.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 <= w[1].1), "{duration}: {ticks:?}");
-            assert!(ticks.iter().all(|(t, _)| *t <= duration.max(1.0) + 1e-9));
-        }
+    fn bars_never_vanish_or_overshoot() {
+        // The average can be higher than every word; a very slow word still shows.
+        let bars = word_bars(&[span(1.0, 1.0, 0), span(1.0, 50.0, 0)], 100.0, 200.0, 80.0);
+        assert!(bars.iter().all(|[_, w, h]| *w >= 1.0 && *h >= 2.0 && *h <= 80.0), "{bars:?}");
+        assert!(word_bars(&[], 60.0, 200.0, 80.0).is_empty());
     }
 }

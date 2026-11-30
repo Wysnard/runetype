@@ -1,3 +1,3 @@
 fn main() {
-    runetype::start();
+    typhra::start();
 }

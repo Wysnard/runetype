@@ -2,7 +2,7 @@
 //! pace, so headless snapshots (`--scene results`) and UI tests show real results rather
 //! than hand-made fixtures.
 
-use runetype_core::{Mode, Phase, Rng};
+use typhra_core::{Mode, Phase, Rng};
 
 use crate::state::{Screen, State};
 

@@ -2,7 +2,7 @@
 
 use rune::{El, TextEdit, Tx, col, el, row, spacer, text};
 use rune_kit::TextArea;
-use runetype_core::Mode;
+use typhra_core::Mode;
 
 use crate::state::{Overlay, State};
 use crate::ui::Look;
@@ -67,7 +67,7 @@ fn save_custom_text(s: &mut State, tx: &mut Tx) {
         x.set_mode(Mode::Custom);
     });
     // Saving the same text again is no settings change, but it should still start the test.
-    if s.session.mode != Mode::Custom || s.session.phase != runetype_core::Phase::Idle {
+    if s.session.mode != Mode::Custom || s.session.phase != typhra_core::Phase::Idle {
         s.new_test();
     }
 }

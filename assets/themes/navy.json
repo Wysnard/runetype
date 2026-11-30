@@ -1,0 +1,20 @@
+{
+  "name": "Navy",
+  "id": "navy",
+  "appearance": "dark",
+  "vibe": "navy page, cream ink, one yellow",
+  "dark": {
+    "bg": "#0F1B3D",
+    "text": "#F4EFD8",
+    "sub": "#6878AD",
+    "accent": "#FFD23F",
+    "error": "#FFD23F",
+    "error-extra": "#B8983A"
+  },
+  "effects": {
+    "ignition": "plain",
+    "error": "shake",
+    "surface": "flat"
+  },
+  "sound": "thock"
+}

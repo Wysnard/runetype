@@ -59,12 +59,13 @@ pub struct Theme {
     pub error_fx: ErrorFx,
     pub surface: Surface,
     /// The key sound that suits it, used when the sound setting is "theme".
-    pub sound: runetype_core::SoundPack,
+    pub sound: typhra_core::SoundPack,
     /// Whether the user imported it (and so can remove it).
     pub custom: bool,
 }
 
-const BUILTIN: [&str; 7] = [
+const BUILTIN: [&str; 8] = [
+    include_str!("../../../assets/themes/navy.json"),
     include_str!("../../../assets/themes/slate.json"),
     include_str!("../../../assets/themes/paper.json"),
     include_str!("../../../assets/themes/rune.json"),
@@ -136,18 +137,18 @@ impl Theme {
                 "gradient" => Surface::Gradient,
                 _ => Surface::Flat,
             },
-            sound: runetype_core::SoundPack::named(v.get("sound").and_then(Value::as_str).unwrap_or("")),
+            sound: typhra_core::SoundPack::named(v.get("sound").and_then(Value::as_str).unwrap_or("")),
             custom: false,
         })
     }
 
-    /// The themes that ship with the app. Slate, the default, comes first.
+    /// The themes that ship with the app. Navy, the default, comes first.
     pub fn builtin() -> Vec<Theme> {
         BUILTIN.iter().map(|src| Theme::from_json(src).expect("the bundled themes are valid")).collect()
     }
 
     /// The default theme.
-    pub fn slate() -> Theme {
+    pub fn default_theme() -> Theme {
         Theme::from_json(BUILTIN[0]).expect("the bundled themes are valid")
     }
 
@@ -176,7 +177,9 @@ impl Theme {
 
     /// A slightly raised surface on this theme: panels, pills, keycaps.
     pub fn raised(&self) -> Color {
-        self.bg.mix(self.text, if self.dark { 0.06 } else { 0.05 })
+        // Mixed towards the muted colour, not the text: it keeps the background's hue (navy
+        // stays navy) where a mix with cream would turn grey.
+        self.bg.mix(self.sub, if self.dark { 0.2 } else { 0.14 })
     }
 
     /// A hairline that reads on this theme's background.
@@ -190,16 +193,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_bundled_themes_load_with_slate_first_and_paper_light() {
+    fn the_bundled_themes_load_with_navy_first_and_paper_light() {
         let themes = Theme::builtin();
         assert_eq!(
             themes.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
-            ["slate", "paper", "rune", "neon", "glass", "chrome", "terminal"]
+            ["navy", "slate", "paper", "rune", "neon", "glass", "chrome", "terminal"]
         );
-        assert!(themes[0].dark && !themes[1].dark);
+        assert!(themes[0].dark && !themes[2].dark);
         assert_eq!(themes[0].ignition, Ignition::Plain, "the default theme is the quiet one");
-        assert_eq!(themes[2].ignition, Ignition::Glow);
-        assert_eq!(themes[2].error_fx, ErrorFx::Flare);
+        assert_eq!(themes[3].ignition, Ignition::Glow);
+        assert_eq!(themes[3].error_fx, ErrorFx::Flare);
     }
 
     #[test]
@@ -219,7 +222,7 @@ mod tests {
 
     #[test]
     fn each_bundled_theme_names_a_sound() {
-        use runetype_core::SoundPack;
+        use typhra_core::SoundPack;
         let sound = |id: &str| Theme::builtin().into_iter().find(|t| t.id == id).unwrap().sound;
         assert_eq!(sound("rune"), SoundPack::Stone);
         assert_eq!(sound("neon"), SoundPack::Synth);

@@ -1,15 +1,16 @@
-//! The typing screen: the mode bar, the live numbers, three lines of words and the caret.
+//! The typing screen: the mode bar, three lines of words, the caret and the reset button,
+//! plus the countdown and the line along the top that the page shows while a test runs.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 
 use rune::tok::motion;
 use rune::{Cx, El, Spring, TextStyle, col, el, row, text};
-use runetype_core::{CaretStyle, CharState, EffectsLevel, Funbox, Mode, Phase, QuoteLen, TestSession};
+use typhra_core::{CaretStyle, CharState, EffectsLevel, Funbox, Mode, Phase, QuoteLen, TestSession};
 
 use crate::state::State;
 use crate::theme::{ErrorFx, Ignition, Surface};
-use crate::ui::Look;
+use crate::ui::{Look, MARGIN, RESTART};
 use crate::view::keyboard;
 
 /// Lines of text shown at once; the active line is the middle one once past the first.
@@ -173,21 +174,21 @@ fn replay_bar(s: &State, look: &Look) -> El {
     bar.child(look.rule()).child(look.chip("replay-stop", "back to result", false).on_press(crate::replay::stop))
 }
 
-/// The timer (or word counter) and live WPM above the text. They are `LiveText`s: `poll`
-/// updates them every frame of a running test without the view rebuilding.
-fn live_stats(s: &State, look: &Look) -> El {
+/// The countdown, top left: seconds left in a time test, words left otherwise, words typed
+/// in zen. The only number on the typing screen, unless live speed is switched on. They are
+/// `LiveText`s: `poll` updates them every frame of a running test without the view rebuilding.
+pub fn clock(s: &State, look: &Look) -> El {
     let running = s.session.phase != Phase::Idle;
-    let big = look.mono(look.test.size);
-    let mut stats = row().key("live").h(look.test.line_px()).center_y().gap(28.0).px(INSET).opacity(if running { 1.0 } else { 0.0 });
+    let big = look.numeral(56.0);
+    let mut stats = row().key("live").items_end().gap(20.0).opacity(if running { 1.0 } else { 0.0 });
     // The placeholder reserves the widest value, so the numbers never shift their neighbours.
     let timer_room = match s.session.mode {
-        Mode::Time(_) => "000".to_owned(),
         Mode::Zen => "0000".to_owned(),
-        _ => format!("{0}/{0}", s.session.words.len()),
+        _ => "000".to_owned(),
     };
-    stats = stats.child(text(timer_room).key("timer").label("Timer").font(big).color(look.t.accent).live_text(&s.timer_text));
+    stats = stats.child(text(timer_room).key("timer").label("Timer").font(big).color(look.t.text).live_text(&s.timer_text));
     if s.settings.show_live_wpm {
-        let mut wpm = text("000").key("live-wpm").label("Words per minute").font(big).color(look.t.accent).live_text(&s.wpm_text);
+        let mut wpm = text("000").key("live-wpm").label("Words per minute").font(big).color(look.t.sub).live_text(&s.wpm_text);
         if look.effects >= EffectsLevel::Full {
             // When the test ends, this readout flies to the results and grows into the headline.
             wpm = wpm.matched("wpm-flight");
@@ -195,6 +196,47 @@ fn live_stats(s: &State, look: &Look) -> El {
         stats = stats.child(wpm);
     }
     stats
+}
+
+/// The thin line along the top edge: time used in a time test, text done otherwise. Zen has
+/// no end, so it has no line.
+pub fn time_line(s: &State, look: &Look) -> El {
+    let session = &s.session;
+    let shown = s.screen == crate::state::Screen::Typing && session.phase == Phase::Running && session.mode != Mode::Zen;
+    let now = s.replay.as_ref().map_or(s.clock, |replay| replay.time(s.clock));
+    let done = if shown { session.progress(now).clamp(0.0, 1.0) as f32 } else { 0.0 };
+    el().key("time-line")
+        .absolute(0.0, 0.0)
+        .w_frac(done)
+        .h(4.0)
+        .fill(look.t.accent)
+        .opacity(if shown { 1.0 } else { 0.0 })
+        .motion(look.spring(Spring::new(0.12, 0.0)))
+        .inert()
+}
+
+/// The reset button under the passage: it starts the next test (new words). The first Tab
+/// focuses it and Enter presses it.
+/// While a test runs it is hidden until Tab brings it up.
+fn restart_button(s: &State, look: &Look) -> El {
+    let focused = s.has_focus;
+    let shown = s.tab_armed || focused || !s.chrome_hidden;
+    let button = look
+        .tab_stop(row())
+        .key("reset")
+        .role("button")
+        .label("Next test")
+        .size(40.0, 40.0)
+        .center()
+        .radius(8.0)
+        .cursor(rune::Cursor::Pointer)
+        .hover_fill(look.t.text.alpha(0.06))
+        .on_press_tx(|s: &mut State, tx| {
+            s.new_test();
+            tx.blur();
+        })
+        .child(rune::icon(&RESTART, 20.0).color(look.t.sub));
+    if shown { button.opacity(1.0) } else { button.opacity(0.0).inert() }
 }
 
 fn cell_color(state: CharState, look: &Look, blind: bool) -> rune::Color {
@@ -326,6 +368,10 @@ fn word(s: &State, look: &Look, w: usize, hide: bool) -> El {
     }
     for (j, cell) in session.char_states(w).enumerate() {
         let mut glyph = text(cell.ch.to_string()).key(format!("{w}:{j}")).font(look.test).color(cell_color(cell.state, look, blind));
+        if cell.state == CharState::Incorrect && !blind {
+            // A mistake is underlined as well as coloured, so it never rests on colour alone.
+            glyph = glyph.border_sides([0.0, 0.0, 2.0, 0.0], look.t.error);
+        }
         if cell.state == CharState::Correct && look.effects == EffectsLevel::Unhinged {
             // Under the lamp, typed letters light the page around them.
             glyph = glyph.mark(crate::gfx::TYPED);
@@ -481,21 +527,22 @@ pub fn surface(s: &State, look: &Look) -> El {
 
 pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     let hidden = s.chrome_hidden;
-    let available = cx.layout_size("stage").map_or(960.0, |[w, _]| w);
-    let fade = |e: El| e.opacity(if hidden { 0.0 } else { 1.0 });
+    let available = cx.layout_size("stage").map_or(960.0, |[w, _]| w) - 2.0 * (MARGIN - INSET);
+    let fade = |e: El| if hidden { e.opacity(0.0).inert() } else { e.opacity(1.0) };
 
-    let mut column = col().key("typing").w_full().grow(1.0).center().gap(18.0);
-    column = column.child(if s.replay.is_some() { replay_bar(s, look) } else { fade(mode_bar(s, look)) });
-    let mut text_block = col().gap(6.0).child(live_stats(s, look)).child(words(s, cx, look, available));
-    if let Some(source) = s.quote_source.as_deref().filter(|_| s.session.phase == Phase::Idle) {
-        text_block = text_block.child(text(format!("— {source}")).font(look.mono(12.0)).color(look.t.sub).px(INSET).pt(6.0));
+    // The mode bar is centred; the passage hangs off the left margin.
+    let mut column = col().key("typing").w_full().grow(1.0).justify_center().gap(40.0).pb(48.0);
+    column = column.child((if s.replay.is_some() { replay_bar(s, look) } else { fade(mode_bar(s, look)) }).self_center());
+    let mut text_block = col().gap(6.0).px(MARGIN - INSET).child(words(s, cx, look, available));
+    if let Some(source) = s.quote_source.as_deref() {
+        text_block = text_block.child(text(format!("— {source}")).font(look.ui(14.0)).color(look.t.sub).px(INSET).pt(6.0));
     }
     column = column.child(text_block);
-    if s.settings.show_keyboard {
-        column = column.child(keyboard::view(s, look, keyboard::Mode::Typing));
+    if s.replay.is_none() {
+        column = column.child(restart_button(s, look).self_center());
     }
-    if s.session.mode == Mode::Zen {
-        column = column.child(fade(look.hint(&["enter"], "finish")));
+    if s.settings.show_keyboard {
+        column = column.child(keyboard::view(s, look, keyboard::Mode::Typing).self_center());
     }
     col().key("stage").w_full().grow(1.0).min_h(0.0).child(column)
 }
@@ -525,7 +572,7 @@ mod tests {
 
     #[test]
     fn the_ghost_advances_five_characters_a_second_at_sixty_wpm() {
-        let session = TestSession::text(runetype_core::Mode::Custom, "abc de fghij", Default::default());
+        let session = TestSession::text(typhra_core::Mode::Custom, "abc de fghij", Default::default());
         let at = |secs: f64| ghost_position(&session, 60.0, secs, 3);
         assert_eq!(at(0.0), (0, 0.0));
         assert_eq!(at(0.4), (0, 2.0));

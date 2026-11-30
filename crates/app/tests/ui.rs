@@ -3,15 +3,15 @@
 //! engine, the letter changes colour, the caret moves to the measured glyph position.
 
 use rune::{Color, ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
-use runetype::state::{Screen, State};
-use runetype::theme::Theme;
-use runetype_core::{EffectsLevel, Mode, Phase};
+use typhra::state::{Screen, State};
+use typhra::theme::Theme;
+use typhra_core::{EffectsLevel, Mode, Phase};
 
 const SIZE: (f32, f32) = (1100.0, 720.0);
 const FRAME: f64 = 1.0 / 60.0;
 
 fn app_with(setup: impl FnOnce(&mut State) + 'static) -> Runtime<State> {
-    let mut rt = runetype::app()
+    let mut rt = typhra::app()
         .init(|| {
             let mut state = State::ephemeral(42);
             setup(&mut state);
@@ -83,7 +83,7 @@ fn caret_x(rt: &Runtime<State>) -> f32 {
 #[test]
 fn a_typed_letter_lights_up_and_the_caret_moves_past_it() {
     let mut rt = app();
-    let theme = Theme::slate();
+    let theme = Theme::default_theme();
     assert!(close(ink(&rt, "0:0"), theme.sub), "untyped text is quiet");
     let start = caret_x(&rt);
 
@@ -103,7 +103,7 @@ fn a_typed_letter_lights_up_and_the_caret_moves_past_it() {
 #[test]
 fn a_wrong_key_turns_the_letter_red_and_backspace_takes_it_back() {
     let mut rt = app();
-    let theme = Theme::slate();
+    let theme = Theme::default_theme();
     type_text(&mut rt, "tx");
     settle(&mut rt, 0.5);
     assert!(close(ink(&rt, "0:1"), theme.error), "a wrong letter is red");
@@ -122,7 +122,7 @@ fn extra_letters_appear_after_the_word_and_push_the_next_one_along() {
     type_text(&mut rt, "thexx");
     settle(&mut rt, 0.6);
     assert_eq!(element(&rt, "0:4").text.as_deref(), Some("x"));
-    assert!(close(ink(&rt, "0:4"), Theme::slate().error_extra));
+    assert!(close(ink(&rt, "0:4"), Theme::default_theme().error_extra));
     assert!(element(&rt, "w1").target[0] > before + 10.0, "the next word made room");
 }
 
@@ -162,23 +162,32 @@ fn the_chrome_hides_while_typing_and_returns_after_a_pause() {
 }
 
 #[test]
-fn tab_restarts_the_same_words_and_tab_enter_or_escape_gives_new_ones() {
+fn tab_then_enter_starts_the_next_test_and_so_does_escape() {
     let mut rt = app_with(|_| {});
     let words: Vec<String> = rt.state.session.words.iter().take(10).map(|w| w.text()).collect();
     let first = words[0].clone();
     type_text(&mut rt, &first);
+    settle(&mut rt, 0.6);
+    assert!(element(&rt, "reset").opacity < 0.05, "the reset button is hidden while typing");
     key(&mut rt, Key::Tab);
-    assert_eq!(rt.state.session.phase, Phase::Idle, "tab restarts");
-    let again: Vec<String> = rt.state.session.words.iter().take(10).map(|w| w.text()).collect();
-    assert_eq!(again, words, "with the same words");
+    settle(&mut rt, 0.6);
+    assert_eq!(rt.state.session.phase, Phase::Running, "tab alone only focuses the reset button");
+    assert!(element(&rt, "reset").opacity > 0.95, "which it brings up");
 
+    // Any other key drops the focus and is typed.
+    type_text(&mut rt, " ");
     key(&mut rt, Key::Enter);
-    let fresh: Vec<String> = rt.state.session.words.iter().take(10).map(|w| w.text()).collect();
-    assert_ne!(fresh, words, "tab then enter starts a new test");
+    assert_eq!(rt.state.session.phase, Phase::Running);
+
+    key(&mut rt, Key::Tab);
+    key(&mut rt, Key::Enter);
+    assert_eq!(rt.state.session.phase, Phase::Idle, "tab then enter starts a test");
+    let next: Vec<String> = rt.state.session.words.iter().take(10).map(|w| w.text()).collect();
+    assert_ne!(next, words, "with new words");
 
     key(&mut rt, Key::Escape);
     let newer: Vec<String> = rt.state.session.words.iter().take(10).map(|w| w.text()).collect();
-    assert_ne!(newer, fresh, "escape starts a new test too");
+    assert_ne!(newer, next, "escape starts a new test too");
 
     // Enter on its own, with no tab before it, does nothing to a word test.
     key(&mut rt, Key::Enter);
@@ -199,15 +208,20 @@ fn finishing_the_words_shows_the_result() {
     let outcome = rt.state.outcome.as_ref().expect("a finished test has an outcome");
     assert_eq!(outcome.record.result.accuracy, 100.0);
     assert_eq!(outcome.record.result.chars.correct, 35);
-    assert!(has(&rt, "chart") && has(&rt, "chart-wpm"));
+    assert!(has(&rt, "chart") && has(&rt, "bar0") && has(&rt, "chart-average"), "the word chart is there");
     // The headline rolls up from zero to the real number.
     let shown = element(&rt, "result-wpm").text.unwrap_or_default();
     assert_eq!(shown, format!("{:.0}", outcome.record.result.wpm.round()));
-    assert!(has(&rt, "detail-chars"));
+    assert_eq!(element(&rt, "result-mistakes").text.as_deref(), Some("0"));
     assert_eq!(rt.state.history.results.len(), 1, "and it is in the history");
 
     key(&mut rt, Key::Tab);
-    assert_eq!(rt.state.screen, Screen::Typing, "tab on the results repeats the test");
+    settle(&mut rt, 0.1);
+    assert_eq!(rt.state.screen, Screen::Results, "tab on the results focuses \"go again\"");
+    assert!(element(&rt, "next-test").focused);
+    key(&mut rt, Key::Enter);
+    assert_eq!(rt.state.screen, Screen::Typing, "and enter starts the next test");
+    assert_eq!(rt.state.session.phase, Phase::Idle);
 }
 
 #[test]
@@ -340,7 +354,7 @@ fn settings_change_the_theme_and_persist() {
     rt.update(|_, tx| tx.scroll_into_view("set-font-size"));
     settle(&mut rt, 1.0);
     press(&mut rt, "font-larger");
-    assert_eq!(rt.state.settings.font_size, 28.0);
+    assert_eq!(rt.state.settings.font_size, 30.0);
     press(&mut rt, "effects-off");
     assert_eq!(rt.state.settings.effects, EffectsLevel::Off);
 
@@ -360,7 +374,7 @@ fn the_on_screen_keyboard_is_off_by_default_and_follows_the_keys() {
         })
     });
     assert!(has(&rt, "keyboard"));
-    let accent = Theme::slate().accent;
+    let accent = Theme::default_theme().accent;
     // The next key is hinted before anything is typed.
     assert!(element(&rt, "key-t").border_color.is_some_and(|c| close(c, accent)));
     key(&mut rt, Key::Text("t".into()));
@@ -376,9 +390,9 @@ fn the_on_screen_keyboard_is_off_by_default_and_follows_the_keys() {
 fn a_new_best_is_announced() {
     let mut rt = app_with(|s| {
         s.update_settings(|x| x.set_mode(Mode::Words(10)));
-        runetype::demo::finish(s, runetype::demo::Typist::flawless(50.0));
+        typhra::demo::finish(s, typhra::demo::Typist::flawless(50.0));
         s.new_test();
-        runetype::demo::finish(s, runetype::demo::Typist::flawless(90.0));
+        typhra::demo::finish(s, typhra::demo::Typist::flawless(90.0));
     });
     settle(&mut rt, 0.2);
     assert!(rt.state.outcome.as_ref().unwrap().pb.is_new_best());
@@ -461,6 +475,8 @@ fn a_theme_can_be_imported_from_json_and_bad_json_says_why() {
     let mut rt = app();
     press(&mut rt, "nav-settings");
     settle(&mut rt, 0.3);
+    rt.update(|_, tx| tx.scroll_into_view("theme-import"));
+    settle(&mut rt, 1.0);
     press(&mut rt, "theme-import");
     settle(&mut rt, 0.3);
     type_text(&mut rt, "{ nope");
@@ -481,13 +497,13 @@ fn a_theme_can_be_imported_from_json_and_bad_json_says_why() {
 
     press(&mut rt, "theme-remove-mint");
     settle(&mut rt, 0.5);
-    assert_eq!(rt.state.settings.theme, "slate", "removing the active theme falls back to the default");
+    assert_eq!(rt.state.settings.theme, "navy", "removing the active theme falls back to the default");
     assert!(!has(&rt, "theme-mint"));
 }
 
 #[test]
 fn the_stats_screen_shows_history_bests_and_the_heatmap() {
-    let mut rt = app_with(|s| runetype::demo::seed_history(s, 12));
+    let mut rt = app_with(|s| typhra::demo::seed_history(s, 12));
     press(&mut rt, "nav-stats");
     settle(&mut rt, 0.5);
     assert_eq!(rt.state.screen, Screen::Stats);
@@ -569,7 +585,7 @@ fn the_pace_ghost_races_at_the_personal_best() {
             x.set_mode(Mode::Words(25));
             x.pace_ghost = true;
         });
-        runetype::demo::finish(s, runetype::demo::Typist::flawless(60.0));
+        typhra::demo::finish(s, typhra::demo::Typist::flawless(60.0));
         s.new_test();
     });
     assert!(!has(&rt, "ghost"), "nothing moves before the test starts");
@@ -721,7 +737,7 @@ fn a_new_best_at_full_effects_gets_a_gold_badge_and_the_wpm_flies_in() {
             x.set_mode(Mode::Words(10));
             x.effects = EffectsLevel::Full;
         });
-        runetype::demo::finish(s, runetype::demo::Typist::flawless(50.0));
+        typhra::demo::finish(s, typhra::demo::Typist::flawless(50.0));
         s.new_test();
     });
     // Type the second test by hand, faster, so the finish happens in the running app.
@@ -742,7 +758,7 @@ fn a_new_best_at_full_effects_gets_a_gold_badge_and_the_wpm_flies_in() {
 
 #[test]
 fn the_theme_sound_setting_follows_the_theme() {
-    use runetype_core::SoundPack;
+    use typhra_core::SoundPack;
     let mut s = State::ephemeral(3);
     assert_eq!(s.sound_pack(), SoundPack::Off, "sound is off by default");
     s.update_settings(|x| x.sound = SoundPack::Theme);
@@ -754,4 +770,59 @@ fn the_theme_sound_setting_follows_the_theme() {
     // A pack chosen by name wins over the theme.
     s.update_settings(|x| x.sound = SoundPack::Typewriter);
     assert_eq!(s.sound_pack(), SoundPack::Typewriter);
+}
+
+#[test]
+fn practise_the_slow_words_starts_a_drill_from_the_last_result() {
+    let mut rt = app();
+    for c in "the quick brown fox jumps over the lazy dog".chars() {
+        key(&mut rt, Key::Text(c.to_string()));
+        settle(&mut rt, 0.05);
+    }
+    settle(&mut rt, 2.0);
+    press(&mut rt, "practise-slow");
+    assert_eq!(rt.state.screen, Screen::Typing);
+    assert_eq!(rt.state.session.mode, Mode::Custom, "a drill never counts towards a best");
+    let drill: Vec<String> = rt.state.session.words.iter().map(|w| w.text()).collect();
+    assert_eq!(drill.len(), 24, "six words, four times each: {drill:?}");
+    assert!(drill.iter().all(|w| "the quick brown fox jumps over the lazy dog".split(' ').any(|x| x == w)));
+    assert!(drill.windows(2).all(|pair| pair[0] != pair[1]), "no word twice in a row: {drill:?}");
+}
+
+#[test]
+fn tab_moves_through_the_controls_and_enter_presses_the_focused_one() {
+    let mut rt = app();
+    assert!(!rt.state.has_focus);
+    key(&mut rt, Key::Tab);
+    settle(&mut rt, 0.2);
+    assert!(rt.state.has_focus, "the first tab focuses the reset button");
+
+    // On from the reset button: the menu (Practice, Stats, Settings), then the mode bar.
+    for _ in 0..4 {
+        key(&mut rt, Key::Tab);
+        settle(&mut rt, 0.1);
+    }
+    assert!(!rt.state.settings.punctuation);
+    key(&mut rt, Key::Enter);
+    settle(&mut rt, 0.2);
+    assert!(rt.state.settings.punctuation, "enter pressed the punctuation toggle");
+
+    // Shift+Tab goes back to the menu; Enter on Settings opens it.
+    key_with(&mut rt, Key::Tab, Mods { shift: true, ..Mods::default() });
+    settle(&mut rt, 0.1);
+    key(&mut rt, Key::Enter);
+    settle(&mut rt, 0.2);
+    assert_eq!(rt.state.screen, Screen::Settings);
+}
+
+#[test]
+fn typing_takes_the_keyboard_back_from_a_focused_control() {
+    let mut rt = app();
+    key(&mut rt, Key::Tab);
+    settle(&mut rt, 0.2);
+    assert!(rt.state.has_focus);
+    type_text(&mut rt, "t");
+    settle(&mut rt, 0.2);
+    assert_eq!(rt.state.session.phase, Phase::Running);
+    assert!(!rt.state.has_focus, "the first letter drops the focus");
 }

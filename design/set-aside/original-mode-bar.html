@@ -1,0 +1,46 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Original mode bar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&family=Sometype+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  .cap { font-size: 14px; margin: 18px 0 8px; }
+  .cap:first-child { margin-top: 0; }
+  .cap span { color: var(--muted-foreground); }
+  .frame { width: 100%; aspect-ratio: 1200 / 620; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--border); }
+  .stage { width: 1200px; height: 620px; position: relative; overflow: hidden; box-sizing: border-box; font-family: "Archivo", sans-serif;
+           --bg:#0F1B3D; --ink:#F4EFD8; --mute:#6878AD; --accent-c:#FFD23F; --raise:#1A2A5E; --rule:#2A3A70;
+           background: var(--bg); color: var(--ink); }
+  .stage * { box-sizing: border-box; }
+  .nav { position: absolute; right: 64px; top: 46px; display: flex; gap: 28px; font-size: 17px; color: var(--mute); }
+  .nav b { color: var(--ink); font-weight: 600; }
+  .pass { position: absolute; left: 64px; top: 262px; font-family: "Sometype Mono", monospace; font-size: 32.5px; line-height: 1.85; white-space: nowrap; color: var(--mute); }
+  .pass::before { content: ""; position: absolute; left: -2px; top: 14px; width: 4px; height: 40px; background: var(--accent-c); }
+  .keys { position: absolute; left: 64px; right: 64px; bottom: 36px; display: flex; gap: 40px; font-size: 17px; color: var(--mute); border-top: 2px solid var(--rule); padding-top: 14px; }
+  .keys b { color: var(--ink); font-weight: 600; margin-right: 8px; }
+  .bar { position: absolute; top: 120px; display: flex; align-items: center; gap: 4px; background: var(--raise); border-radius: 12px; padding: 7px 10px; font-family: "Sometype Mono", monospace; font-size: 19px; color: var(--mute); }
+  .bar span { padding: 7px 12px; border-radius: 8px; }
+  .bar .on { background: color-mix(in srgb, var(--accent-c) 18%, transparent); color: var(--accent-c); font-weight: 500; }
+  .bar .sep { padding: 0 4px; opacity: .6; }
+  .mid .bar { left: 50%; transform: translateX(-50%); }
+  .left .bar { left: 54px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const PASS = "the river kept its slow pace through the valley while<br>people on the bridge stopped to watch small boats drift<br>under them and nobody said a word for a long time";
+const s = (t, on) => `<span class="${on ? "on" : ""}">${t}</span>`;
+const BAR = `<div class="bar">${s("punctuation")}${s("numbers")}<span class="sep">|</span>${["time", "words", "quote", "zen", "custom"].map(m => s(m, m === "time")).join("")}<span class="sep">|</span>${["15", "30", "60", "120"].map(n => s(n, n === "30")).join("")}</div>`;
+const body = `<div class="nav"><b>Practice</b><span>Stats</span><span>Settings</span></div>${BAR}<div class="pass">${PASS}</div>
+  <div class="keys"><div><b>Tab</b>restart</div><div><b>Esc</b>new passage</div><div><b>⌘ ⇧ P</b>commands</div><div><b>⌘ ,</b>settings</div></div>`;
+document.getElementById("root").innerHTML = `
+  <div class="cap">Centred, as it is today <span>(only the colours change)</span></div><div class="frame"><div class="stage mid">${body}</div></div>
+  <div class="cap">Moved to the left edge <span>(lines up with the passage and the rest of the grid)</span></div><div class="frame"><div class="stage left">${body}</div></div>`;
+function fit() { document.querySelectorAll(".frame").forEach(f => { f.firstElementChild.style.zoom = f.clientWidth / 1200; }); }
+fit(); addEventListener("resize", fit);
+</script>
+</body>
+</html>

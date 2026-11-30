@@ -1,0 +1,253 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Identity directions, round two</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&family=Barlow:wght@200;300;400;500&family=Bricolage+Grotesque:wght@400;500;700;800&family=DM+Mono:wght@400;500&family=Hanken+Grotesk:wght@400;500;700&family=Martian+Mono:wght@400;500&family=Sometype+Mono:wght@400;500&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  .dir { margin: 0 0 24px; }
+  .dir h3 { font-size: 20px; margin: 0 0 4px; }
+  .dir > p { margin: 0 0 14px; color: var(--muted-foreground); font-size: 14px; line-height: 1.5; max-width: 62ch; }
+  .cap { font-size: 13px; color: var(--muted-foreground); margin: 14px 0 8px; }
+  .frame { width: 100%; aspect-ratio: 1200 / 750; overflow: hidden; border-radius: var(--radius); margin-bottom: 10px; border: 1px solid var(--border); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stage { width: 1200px; height: 750px; position: relative; overflow: hidden; box-sizing: border-box; }
+  .stage * { box-sizing: border-box; }
+  .stage u { text-decoration-thickness: 3px; text-underline-offset: 6px; }
+  .caret { display: inline-block; width: 0; position: relative; }
+  .caret::after { content: ""; position: absolute; left: -2px; top: -1.0em; width: 4px; height: 1.25em; background: var(--accent-c); }
+  .todo { color: var(--mute); }
+  .err { color: var(--accent-c); text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+
+  /* ---------- 5. Ruled grid ---------- */
+  .d5 { font-family: "Archivo", sans-serif; background: var(--ink); color: var(--ink); display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; }
+  .d5.A { --bg:#F4F4F1; --ink:#101113; --mute:#A3A6AA; --accent-c:#1E3BE0; --on:#F4F4F1; }
+  .d5.B { --bg:#17140F; --ink:#EFE7D6; --mute:#7A7263; --accent-c:#FF6A3D; --on:#17140F; }
+  .d5.typing { grid-template-rows: 150px 1fr 170px; }
+  .d5.results { grid-template-rows: repeat(3, 1fr) 172px; }
+  .d5 .c { background: var(--bg); padding: 18px 22px; display: flex; flex-direction: column; min-width: 0; }
+  .d5 .c.hot { background: var(--accent-c); color: var(--on); }
+  .d5 .lab { font-size: 15px; font-weight: 500; }
+  .d5 .num { font-size: 66px; font-weight: 800; letter-spacing: -0.03em; line-height: .9; margin-top: auto; font-variant-numeric: tabular-nums; }
+  .d5 .sent { font-size: 27px; line-height: 1.36; font-weight: 500; letter-spacing: -0.01em; margin: auto 0; }
+  .d5 .nav { font-size: 17px; line-height: 1.7; color: var(--mute); margin: auto 0; }
+  .d5 .nav b { color: var(--ink); display: block; font-weight: 600; }
+  .d5 .pass { font-family: "Sometype Mono", monospace; font-size: 32px; line-height: 1.85; white-space: nowrap; margin: auto 0; }
+  .d5 .kb { margin: auto; display: flex; flex-direction: column; gap: 4px; align-items: center; }
+  .d5 .kr { display: flex; gap: 4px; }
+  .d5 .k { width: 27px; height: 24px; border: 1.5px solid var(--mute); font-size: 11px; display: grid; place-items: center; color: var(--mute); }
+  .d5 .k.next { background: var(--accent-c); border-color: var(--accent-c); color: var(--on); }
+  .d5 .add { align-items: center; justify-content: center; color: var(--mute); font-size: 15px; text-align: center; }
+  .d5 .add b { font-size: 40px; font-weight: 400; color: var(--ink); line-height: 1; }
+  .d5 .rowc { flex-direction: row; justify-content: space-between; align-items: flex-end; }
+  .d5 .rowc .num { font-size: 84px; margin: 0; }
+  .d5 .bars { flex: 1; display: flex; gap: 4px; align-items: flex-end; margin-top: 10px; min-height: 0; }
+  .d5 .bars i { flex: 1; background: var(--ink); }
+  .d5 .bars i.x { background: var(--accent-c); }
+  .d5 .act { font-size: 26px; font-weight: 600; margin-top: auto; line-height: 1.1; }
+
+  /* ---------- 6. Colour fields ---------- */
+  .d6 { font-family: "Bricolage Grotesque", sans-serif; background: var(--paper); color: var(--ink); display: flex; }
+  .d6.A { --paper:#EDEBE4; --ink:#17181A; --mute:#A19E94; --accent-c:#F0502F; --f1:#F0502F; --f1t:#17181A; --f2:#A9CBE8; --f2t:#17181A; --f3:#1F5B45; --f3t:#EDEBE4; }
+  .d6.B { --paper:#121317; --ink:#ECEBF2; --mute:#5F6278; --accent-c:#D7F36B; --f1:#D7F36B; --f1t:#121317; --f2:#3A3FB8; --f2t:#ECEBF2; --f3:#F1B9D2; --f3t:#121317; }
+  .d6.typing { flex-direction: column; }
+  .d6 .top { height: 92px; display: flex; align-items: center; padding: 0 44px; font-size: 22px; font-weight: 500; }
+  .d6 .top span { margin-left: auto; font-size: 17px; color: var(--mute); word-spacing: 18px; }
+  .d6 .top span b { color: var(--ink); font-weight: 500; }
+  .d6 .mid { flex: 1; display: flex; align-items: center; padding: 0 44px; }
+  .d6 .pass { font-family: "DM Mono", monospace; font-size: 33px; line-height: 1.8; white-space: nowrap; }
+  .d6 .bot { height: 236px; display: flex; }
+  .d6 .f { padding: 22px 30px; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .d6 .f1 { background: var(--f1); color: var(--f1t); }
+  .d6 .f2 { background: var(--f2); color: var(--f2t); }
+  .d6 .f3 { background: var(--f3); color: var(--f3t); }
+  .d6 .f4 { background: var(--ink); color: var(--paper); }
+  .d6 .lab { font-size: 18px; font-weight: 500; }
+  .d6 .num { font-size: 150px; font-weight: 800; letter-spacing: -0.05em; line-height: .8; margin-top: auto; font-variant-numeric: tabular-nums; }
+  .d6 .big { font-size: 380px; }
+  .d6 .say { font-size: 24px; font-weight: 500; margin-top: 18px; }
+  .d6 .bars { height: 74px; display: flex; gap: 4px; align-items: flex-end; margin-top: 22px; }
+  .d6 .bars i { flex: 1; background: var(--f1t); }
+  .d6 .bars i.x { background: var(--paper); }
+  .d6 .col { flex: 1; display: flex; flex-direction: column; }
+  .d6 .acts { font-size: 26px; font-weight: 700; flex-direction: row; gap: 34px; align-items: center; height: 120px; }
+
+  /* ---------- 7. Measured ---------- */
+  .d7 { font-family: "Barlow", sans-serif; background-color: var(--bg); color: var(--ink);
+        background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; background-position: 15px 15px; }
+  .d7.A { --bg:#EEF1F4; --ink:#0E2A7A; --mute:#93A0C6; --grid:rgba(14,42,122,.07); --accent-c:#FF5A36; }
+  .d7.B { --bg:#0C2A6A; --ink:#E6EEFF; --mute:#6B88CF; --grid:rgba(230,238,255,.07); --accent-c:#FFD84A; }
+  .d7 .spec { position: absolute; left: 64px; top: 46px; display: flex; gap: 46px; }
+  .d7 .spec div, .d7 .cols div { font-size: 14px; color: var(--mute); }
+  .d7 .spec b { display: block; font-size: 21px; font-weight: 500; color: var(--ink); border-bottom: 1.5px solid var(--ink); padding-bottom: 3px; }
+  .d7 .nav { position: absolute; right: 64px; top: 62px; font-size: 17px; color: var(--mute); word-spacing: 20px; }
+  .d7 .nav b { color: var(--ink); font-weight: 500; }
+  .d7 svg { position: absolute; overflow: visible; }
+  .d7 svg text { font-family: "Barlow", sans-serif; font-size: 14px; fill: var(--mute); }
+  .d7 svg text.s { fill: var(--ink); font-size: 16px; font-weight: 500; }
+  .d7 svg text.a { fill: var(--accent-c); font-size: 16px; font-weight: 500; }
+  .d7 .pass { position: absolute; left: 64px; top: 292px; font-family: "Spline Sans Mono", monospace; font-size: 31px; line-height: 1.85; white-space: nowrap; }
+  .d7 .rn { position: absolute; left: 56px; top: 44px; font-size: 330px; font-weight: 200; letter-spacing: -0.04em; line-height: 1; }
+  .d7 .cols { position: absolute; left: 64px; right: 64px; bottom: 118px; display: flex; }
+  .d7 .cols div { flex: 1; border-left: 1.5px solid var(--ink); padding-left: 14px; }
+  .d7 .cols b { display: block; font-size: 52px; font-weight: 300; color: var(--ink); line-height: 1.1; }
+  .d7 .foot { position: absolute; left: 64px; bottom: 50px; font-size: 20px; font-weight: 500; display: flex; gap: 34px; }
+  .d7 .foot span { color: var(--mute); font-weight: 400; margin-left: 8px; }
+
+  /* ---------- 8. Tape ---------- */
+  .d8 { font-family: "Hanken Grotesk", sans-serif; background: var(--bg); color: var(--ink); }
+  .d8.A { --bg:#0F3D2E; --ink:#F3EEDD; --mute:#6C9482; --accent-c:#FFB23E; }
+  .d8.B { --bg:#F3EEDD; --ink:#1B1B1B; --mute:#ABA493; --accent-c:#D9381E; }
+  .d8 .sent { position: absolute; left: 56px; top: 48px; font-size: 22px; font-weight: 500; }
+  .d8 .nav { position: absolute; right: 56px; top: 50px; font-size: 17px; color: var(--mute); word-spacing: 20px; }
+  .d8 .nav b { color: var(--ink); font-weight: 500; }
+  .d8 .axis { position: absolute; left: 600px; top: 190px; height: 380px; width: 2px; background: var(--accent-c); }
+  .d8 .tl, .d8 .tr { position: absolute; top: 318px; font-family: "Martian Mono", monospace; font-size: 54px; line-height: 1.3; white-space: nowrap; }
+  .d8 .tl { right: 606px; }
+  .d8 .tr { left: 606px; color: var(--mute); }
+  .d8 .above { position: absolute; left: 618px; top: 186px; font-size: 18px; line-height: 1.15; }
+  .d8 .above b, .d8 .below b { font-size: 64px; font-weight: 700; letter-spacing: -0.03em; display: block; font-variant-numeric: tabular-nums; }
+  .d8 .below { position: absolute; right: 618px; top: 468px; font-size: 18px; text-align: right; line-height: 1.15; }
+  .d8 .strip { position: absolute; right: 602px; top: 420px; display: flex; gap: 3px; }
+  .d8 .strip i { height: 12px; background: var(--ink); }
+  .d8 .strip i.x, .d8 .sky i.x { background: var(--accent-c); }
+  .d8 .rn { position: absolute; left: 50px; top: 26px; font-size: 220px; font-weight: 700; letter-spacing: -0.05em; line-height: 1; }
+  .d8 .rl { position: absolute; left: 318px; top: 150px; font-size: 24px; font-weight: 500; line-height: 1.3; }
+  .d8 .rl span { color: var(--accent-c); }
+  .d8 .rs { position: absolute; right: 56px; top: 128px; display: flex; gap: 44px; font-size: 17px; text-align: right; }
+  .d8 .rs b { font-size: 46px; font-weight: 700; display: block; letter-spacing: -0.02em; line-height: 1.1; }
+  .d8 .sky { position: absolute; left: 56px; right: 56px; top: 300px; height: 250px; display: flex; gap: 4px; align-items: flex-end; border-bottom: 2px solid var(--ink); }
+  .d8 .sky i { background: var(--ink); position: relative; }
+  .d8 .sky em { position: absolute; bottom: 214px; left: 0; padding-left: 8px; border-left: 2px solid var(--ink); height: 214px; margin-bottom: -196px; z-index: -1; font-style: normal; font-family: "Martian Mono", monospace; font-size: 14px; white-space: nowrap; color: var(--ink); }
+  .d8 .note { position: absolute; left: 56px; top: 566px; font-size: 17px; color: var(--mute); }
+  .d8 .foot { position: absolute; left: 56px; bottom: 50px; font-size: 21px; font-weight: 500; display: flex; gap: 34px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const LINES = ["the river kept its slow pace through the valley while",
+               "people on the bridge stopped to watch small boats drift",
+               "under them and nobody said a word for a long time"];
+const TYPED = LINES[0].length + 1 + 27, ERR = [42];
+const ch = (c, i) => `<span class="${ERR.includes(i) ? "err" : i < TYPED ? "ok" : "todo"}">${c}</span>`;
+function passage() {
+  let i = 0;
+  return LINES.map(line => { let h = ""; for (const c of line) { if (i === TYPED) h += '<span class="caret"></span>'; h += ch(c, i++); } i++; return h; }).join("<br>");
+}
+const W = [68,70,74,71,66,69,75,78,72,70,64,69,73,76,74,71,73,77,75,70,72,74,79,76,73,71,74,76,73,72];
+const XS = [4, 10, 19];
+const bars = (min = 50) => W.map((v, i) => `<i class="${XS.includes(i) ? "x" : ""}" style="height:${(v - min) / (82 - min) * 100}%"></i>`).join("");
+const ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+const kb = () => ROWS.map(r => `<div class="kr">${[...r].map(c => `<div class="k ${c === "p" ? "next" : ""}">${c}</div>`).join("")}</div>`).join("");
+const rnd = i => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); };
+// One entry per word of the run: how long it took and how fast it was typed.
+const WORDS = LINES.join(" ").split(" ").map((w, i) => {
+  const slow = w === "through" ? 1.9 : w === "valley" ? 1.6 : 1, dur = (w.length + 1) * (0.75 + rnd(i) * 0.5) * slow;
+  return { w, dur, wpm: (w.length + 1) / dur, x: w === "valley" || w === "bridge" || w === "nobody" };
+});
+const NAV = "<b>Practice</b> History Setup";
+
+const D = {
+  d5: {
+    name: "5. Ruled grid",
+    blurb: "Swiss and Modular combined. The screen is a sheet divided by ruled lines, and each cell is a module you can add, remove or resize. No cards or shadows: the lines are the layout, and one cell at a time carries the colour.",
+    typing: () => `
+      <div class="c" style="grid-column:span 7"><div class="sent">Type for <u>30 seconds</u> of <u>common English</u>, <u>without punctuation</u> or <u>numbers</u>.</div></div>
+      <div class="c hot" style="grid-column:span 3"><div class="lab">Seconds left</div><div class="num" style="font-size:104px">18</div></div>
+      <div class="c" style="grid-column:span 2"><div class="nav"><b>Practice</b>History<br>Setup</div></div>
+      <div class="c" style="grid-column:span 12"><div class="pass">${passage()}</div></div>
+      <div class="c" style="grid-column:span 3"><div class="lab">Words a minute</div><div class="num">74</div></div>
+      <div class="c" style="grid-column:span 3"><div class="lab">Accuracy</div><div class="num">98%</div></div>
+      <div class="c" style="grid-column:span 4"><div class="lab">Keyboard</div><div class="kb">${kb()}</div></div>
+      <div class="c add" style="grid-column:span 2"><b>+</b>Add a module</div>`,
+    results: () => `
+      <div class="c" style="grid-column:span 7;grid-row:span 3"><div class="lab">Words a minute. Your best for this test.</div><div class="num" style="font-size:430px;letter-spacing:-0.06em;line-height:.82">72</div></div>
+      <div class="c rowc" style="grid-column:span 5"><div class="lab">Accuracy</div><div class="num">98%</div></div>
+      <div class="c rowc" style="grid-column:span 5"><div class="lab">Consistency</div><div class="num">87%</div></div>
+      <div class="c rowc" style="grid-column:span 5"><div class="lab">Mistakes</div><div class="num">3</div></div>
+      <div class="c" style="grid-column:span 7"><div class="lab">Speed, one bar a second</div><div class="bars">${bars()}</div></div>
+      <div class="c hot" style="grid-column:span 3"><div class="lab">Tab</div><div class="act">Go again</div></div>
+      <div class="c" style="grid-column:span 2"><div class="lab">Esc</div><div class="act">New passage</div></div>`,
+  },
+  d6: {
+    name: "6. Colour fields",
+    blurb: "Flat fields of colour that change size with what they measure. While you type, the time-left field shrinks as the clock runs down. Afterwards the screen is a poster where the biggest field is your speed. A theme is a set of four colours.",
+    typing: () => `
+      <div class="top"><div><u>30 seconds</u> of <u>common English</u>, <u>no punctuation</u></div><span>${NAV}</span></div>
+      <div class="mid"><div class="pass">${passage()}</div></div>
+      <div class="bot"><div class="f f1" style="width:40%"><div class="lab">Words a minute</div><div class="num">74</div></div>
+        <div class="f f2" style="width:60%"><div class="lab">Seconds left</div><div class="num">18</div></div></div>`,
+    results: () => `
+      <div class="f f1" style="width:58%"><div class="lab">Words a minute</div><div class="num big">72</div><div class="say">Your best for this test.</div><div class="bars">${bars()}</div></div>
+      <div class="col"><div class="f f2" style="flex:1.25"><div class="lab">Accurate, with 3 mistakes</div><div class="num">98%</div></div>
+        <div class="f f3" style="flex:1"><div class="lab">Steady</div><div class="num" style="font-size:120px">87%</div></div>
+        <div class="f f4 acts"><u>Go again</u><u>New passage</u></div></div>`,
+  },
+  d7: {
+    name: "7. Measured",
+    blurb: "A technical drawing. Time and speed are read off rulers, results are annotated like a plan, and everything is drawn in one ink on graph paper. Thin, precise and quiet where Swiss is bold.",
+    typing: () => {
+      const x = s => s / 30 * 1072, sx = v => v / 120 * 1072;
+      let t = "", s = "";
+      for (let i = 0; i <= 30; i++) t += `<line x1="${x(i)}" x2="${x(i)}" y1="40" y2="${i % 5 ? 49 : 58}" stroke="var(--ink)" stroke-width="1.5"/>` + (i % 5 ? "" : `<text x="${x(i)}" y="78" text-anchor="middle">${i}</text>`);
+      for (let v = 0; v <= 120; v += 5) s += `<line x1="${sx(v)}" x2="${sx(v)}" y1="40" y2="${v % 20 ? 33 : 24}" stroke="var(--ink)" stroke-width="1.5"/>` + (v % 20 ? "" : `<text x="${sx(v)}" y="14" text-anchor="middle">${v}</text>`);
+      return `
+      <div class="spec"><div>Duration<b>30 seconds</b></div><div>Text<b>Common English</b></div><div>Punctuation<b>Off</b></div><div>Numbers<b>Off</b></div></div>
+      <div class="nav">${NAV}</div>
+      <svg style="left:64px;top:162px" width="1072" height="84"><line x1="0" x2="1072" y1="40" y2="40" stroke="var(--ink)" stroke-width="1.5"/>${t}
+        <line x1="0" x2="${x(12)}" y1="40" y2="40" stroke="var(--accent-c)" stroke-width="5"/><path d="M${x(12)} 34l-7-12h14z" fill="var(--accent-c)"/><text class="a" x="${x(12) + 12}" y="24">12 seconds in</text></svg>
+      <div class="pass">${passage()}</div>
+      <svg style="left:64px;top:560px" width="1072" height="110"><line x1="0" x2="1072" y1="40" y2="40" stroke="var(--ink)" stroke-width="1.5"/>${s}
+        <line x1="0" x2="${sx(74)}" y1="40" y2="40" stroke="var(--accent-c)" stroke-width="5"/><path d="M${sx(74)} 46l-7 12h14z" fill="var(--accent-c)"/><text class="a" x="${sx(74) - 12}" y="64" text-anchor="end">74 words a minute</text>
+        <line x1="${sx(82)}" x2="${sx(82)}" y1="40" y2="76" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 4"/><text class="s" x="${sx(82) + 10}" y="76">your best, 82</text></svg>`; },
+    results: () => {
+      const px = i => 44 + i / 29 * 540, py = v => 262 - (v - 60) / 22 * 230;
+      const path = W.map((v, i) => `${i ? "L" : "M"}${px(i).toFixed(1)} ${py(v).toFixed(1)}`).join(" ");
+      const marks = XS.map(i => `<circle cx="${px(i)}" cy="${py(W[i])}" r="7" fill="var(--bg)" stroke="var(--accent-c)" stroke-width="2.5"/><line x1="${px(i)}" x2="${px(i)}" y1="${py(W[i]) + 9}" y2="296" stroke="var(--accent-c)" stroke-width="1.5" stroke-dasharray="3 4"/><text class="a" x="${px(i) + 8}" y="296">slip, ${i + 1} s</text>`).join("");
+      const yt = [60, 70, 80].map(v => `<line x1="38" x2="44" y1="${py(v)}" y2="${py(v)}" stroke="var(--ink)" stroke-width="1.5"/><text x="30" y="${py(v) + 5}" text-anchor="end">${v}</text>`).join("");
+      return `
+      <div class="rn">72</div>
+      <svg style="left:72px;top:398px" width="400" height="50"><path d="M0 0v16M0 8h372M372 0v16" fill="none" stroke="var(--ink)" stroke-width="1.5"/><text class="s" x="0" y="42">words a minute, your best for this test</text></svg>
+      <svg style="left:552px;top:60px" width="590" height="310"><path d="M44 20V262H588" fill="none" stroke="var(--ink)" stroke-width="1.5"/>${yt}<path d="${path}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round"/>${marks}</svg>
+      <div class="cols"><div>Accuracy<b>98%</b></div><div>Consistency<b>87%</b></div><div>Raw speed<b>74</b></div><div>Mistakes<b>3</b></div></div>
+      <div class="foot"><div><u>Go again</u><span>Tab</span></div><div><u>New passage</u><span>Esc</span></div><div><u>Watch the replay</u></div></div>`; },
+  },
+  d8: {
+    name: "8. Tape",
+    blurb: "The passage is one line that slides past a fixed mark, so your eyes never move. Each finished word leaves a block behind, and the result is your whole run laid out as that tape, which makes the weak words obvious.",
+    typing: () => {
+      const all = LINES.join(" "); let l = "", r = "";
+      [...all].forEach((c, i) => { if (i < TYPED) l += ch(c, i); else r += c; });
+      const done = WORDS.slice(0, 14).map(w => `<i class="${w.x ? "x" : ""}" style="width:${w.dur * 9}px"></i>`).join("");
+      return `
+      <div class="sent"><u>30 seconds</u> of <u>common English</u>, <u>no punctuation</u></div><div class="nav">${NAV}</div>
+      <div class="axis"></div><div class="tl">${l}</div><div class="tr">${r}</div>
+      <div class="above"><b>18</b>seconds left</div>
+      <div class="strip">${done}</div>
+      <div class="below"><b>74</b>words a minute</div>`; },
+    results: () => {
+      const max = Math.max(...WORDS.map(w => w.wpm)), lab = { through: "through, your slowest word", nobody: "nobody, a slip" };
+      const sky = WORDS.map(w => `<i class="${w.x ? "x" : ""}" style="flex:${w.dur};height:${w.wpm / max * 78}%">${lab[w.w] ? `<em>${lab[w.w]}</em>` : ""}</i>`).join("");
+      return `
+      <div class="rn">72</div><div class="rl">words a minute.<br><span>Your best for this test.</span></div>
+      <div class="rs"><div><b>98%</b>accurate</div><div><b>87%</b>steady</div><div><b>3</b>mistakes</div></div>
+      <div class="sky">${sky}</div>
+      <div class="note">One block for each word. Wide is slow, tall is fast, colour marks a mistake.</div>
+      <div class="foot"><u>Go again</u><u>New passage</u><u>Practise the slow words</u></div>`; },
+  },
+};
+const ONLY = null;
+const frame = (d, kind, theme) => `<div class="frame"><div class="stage ${d} ${kind} ${theme}">${D[d][kind]()}</div></div>`;
+document.getElementById("root").innerHTML = Object.keys(D).filter(d => !ONLY || d === ONLY).map(d => `
+  <section class="dir"><h3>${D[d].name}</h3><p>${D[d].blurb}</p>
+    ${frame(d, "typing", "A")}${frame(d, "results", "A")}
+    <div class="cap">The same design in a second colour theme</div>
+    <div class="pair">${frame(d, "typing", "B")}${frame(d, "results", "B")}</div>
+  </section>`).join("");
+function fit() { document.querySelectorAll(".frame").forEach(f => { f.firstElementChild.style.zoom = f.clientWidth / 1200; }); }
+fit(); addEventListener("resize", fit);
+</script>
+</body>
+</html>

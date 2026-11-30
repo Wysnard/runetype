@@ -45,9 +45,9 @@ else
 fi
 
 start=$SECONDS
-cargo build -p runetype --lib --target wasm32-unknown-unknown ${build[@]+"${build[@]}"}
+cargo build -p typhra --lib --target wasm32-unknown-unknown ${build[@]+"${build[@]}"}
 target=$(cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
-artifact="$target/wasm32-unknown-unknown/$dir/runetype.wasm"
+artifact="$target/wasm32-unknown-unknown/$dir/typhra.wasm"
 
 # Stage beside the output and move into place, so a page loading mid-build never gets
 # app.js and app_bg.wasm from different builds.

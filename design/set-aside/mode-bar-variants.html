@@ -1,0 +1,80 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Mode bar variants</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&family=Sometype+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  h3 { font-size: 19px; margin: 30px 0 4px; }
+  h3:first-child { margin-top: 0; }
+  .intro { margin: 0 0 12px; color: var(--muted-foreground); font-size: 14px; line-height: 1.5; max-width: 64ch; }
+  .frame { width: 100%; aspect-ratio: 1200 / 560; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--border); }
+  .stage { width: 1200px; height: 560px; position: relative; overflow: hidden; box-sizing: border-box; font-family: "Archivo", sans-serif;
+           --bg:#0F1B3D; --ink:#F4EFD8; --mute:#6878AD; --accent-c:#FFD23F; --raise:#16244F; --rule:#2A3A70;
+           background: var(--bg); color: var(--ink); }
+  .stage * { box-sizing: border-box; }
+  .nav { position: absolute; right: 64px; top: 50px; display: flex; gap: 28px; font-size: 17px; color: var(--mute); }
+  .nav b { color: var(--ink); font-weight: 600; }
+  .pass { position: absolute; left: 64px; top: 230px; font-family: "Sometype Mono", monospace; font-size: 32.5px; line-height: 1.85; white-space: nowrap; color: var(--mute); }
+  .pass::before { content: ""; position: absolute; left: -2px; top: 14px; width: 4px; height: 40px; background: var(--accent-c); }
+  .keys { position: absolute; left: 64px; right: 64px; bottom: 36px; display: flex; gap: 40px; font-size: 17px; color: var(--mute); border-top: 2px solid var(--rule); padding-top: 14px; }
+  .keys b { color: var(--ink); font-weight: 600; margin-right: 8px; }
+  .bar { position: absolute; left: 64px; top: 112px; display: flex; align-items: center; font-size: 19px; color: var(--mute); }
+  .bar .sep { width: 2px; height: 22px; background: var(--rule); margin: 0 22px; }
+  .bar span { margin-right: 22px; }
+  .bar span:last-child { margin-right: 0; }
+  .bar .tg::before { content: ""; display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; margin-right: 8px; }
+  .bar .tg.on { color: var(--ink); }
+  .bar .tg.on::before { background: var(--accent-c); border-color: var(--accent-c); }
+
+  /* A: plain text, current choice in accent and underlined */
+  .A .on:not(.tg) { color: var(--accent-c); font-weight: 600; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 8px; }
+
+  /* B: square segmented control, current choice filled */
+  .B .bar { border: 2px solid var(--rule); padding: 0 6px; height: 50px; }
+  .B .bar span { margin: 0; padding: 7px 14px; }
+  .B .bar .sep { margin: 0 10px; }
+  .B .on:not(.tg) { background: var(--accent-c); color: var(--bg); font-weight: 600; }
+
+  /* C: ink on a ruled line; current choice sits on a thick accent bar */
+  .C .bar { border-bottom: 2px solid var(--rule); padding-bottom: 0; align-items: stretch; height: 46px; }
+  .C .bar span { margin: 0; padding: 0 14px; display: flex; align-items: center; border-bottom: 4px solid transparent; margin-bottom: -2px; }
+  .C .bar .sep { align-self: center; margin: 0 8px; }
+  .C .on:not(.tg) { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent-c) !important; }
+  .C .bar .tg { padding-left: 0; }
+
+  /* D: two weights; the mode group is larger */
+  .D .bar { align-items: baseline; }
+  .D .bar .big { font-size: 30px; font-weight: 600; letter-spacing: -0.01em; }
+  .D .on:not(.tg) { color: var(--ink); }
+  .D .on.big { color: var(--ink); }
+  .D .on.len { color: var(--accent-c); font-weight: 600; }
+  .D .bar .sep { align-self: center; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const PASS = "the river kept its slow pace through the valley while<br>people on the bridge stopped to watch small boats drift<br>under them and nobody said a word for a long time";
+const NAV = `<div class="nav"><b>Practice</b><span>Stats</span><span>Settings</span></div>`;
+const KEYS = `<div class="keys"><div><b>Tab</b>restart</div><div><b>Esc</b>new passage</div><div><b>⌘ ⇧ P</b>commands</div><div><b>⌘ ,</b>settings</div></div>`;
+function bar(big) {
+  const s = (t, on, cls = "") => `<span class="${cls} ${on ? "on" : ""}">${t}</span>`;
+  return `<div class="bar">${s("punctuation", false, "tg")}${s("numbers", true, "tg")}<div class="sep"></div>` +
+    ["time", "words", "quote", "zen", "custom"].map(m => s(m, m === "time", big ? "big" : "")).join("") +
+    `<div class="sep"></div>` + ["15", "30", "60", "120"].map(n => s(n, n === "30", "len")).join("") + `</div>`;
+}
+const V = [
+  ["A", "A. Plain text", "The same single row as Monkeytype (toggles, modes, lengths), but with no grey container. The current choice is in the accent colour and underlined, which matches the underlined-choice style elsewhere.", bar()],
+  ["B", "B. Square segmented control", "The row sits in a thin square outline and the current choice is a solid accent block. The most obviously clickable; closest to Monkeytype in structure but not in shape.", bar()],
+  ["C", "C. Tabs on a rule", "The row sits on a ruled line and the current choice stands on a thick accent bar, like tabs. Clear without adding a box.", bar()],
+  ["D", "D. Modes larger than options", "Same row, but the modes are set larger so the hierarchy is visible: pick a mode, then a length.", bar(true)],
+];
+document.getElementById("root").innerHTML = V.map(([k, t, d, b]) => `<h3>${t}</h3><p class="intro">${d}</p>
+  <div class="frame"><div class="stage ${k}">${NAV}${b}<div class="pass">${PASS}</div>${KEYS}</div></div>`).join("");
+function fit() { document.querySelectorAll(".frame").forEach(f => { f.firstElementChild.style.zoom = f.clientWidth / 1200; }); }
+fit(); addEventListener("resize", fit);
+</script>
+</body>
+</html>

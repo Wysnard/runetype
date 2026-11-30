@@ -1,4 +1,9 @@
-# runetype — Project Plan
+# Typhra — Project Plan
+
+> This plan was written when the app was called runetype and modelled on Monkeytype's look.
+> The look has since been redesigned: [IDENTITY.md](IDENTITY.md) is the reference for how the
+> app looks and behaves, and wins where this plan disagrees (the default theme, restart keys,
+> the results screen). The architecture and the milestones below still hold.
 
 A minimalist typing-practice app in the spirit of [Monkeytype](https://monkeytype.com/), built
 natively in Rust with the [Rune](https://github.com/anomalyco/rune) GPU-rendered UI framework.
@@ -40,7 +45,7 @@ One codebase targets desktop (macOS / Windows / Linux) and the browser (wasm + W
 | Caret | Smooth spring-animated caret (Rune `Spring`), optional block / line / underline |
 | Live stats | Live WPM, timer or word counter shown above text; hidden UI while typing |
 | Results screen | WPM, raw WPM, accuracy, consistency, chars (correct/incorrect/extra/missed), time; WPM-over-time line chart with error markers |
-| Restart | `Tab` → restart, `Tab+Enter` / `Esc` → new test |
+| Next test | `Tab` then `Enter` or `Esc` → a new test with new words |
 | Theming | Themes via Rune `Kit::from_palette`: Slate (default, dark) and Paper (light); more material themes in v0.2 |
 | Font | Monospace default, choosable font family (bundled + system fonts) and size |
 | Effects | Effects level `Off / Subtle / Full / Unhinged`, default **Subtle** (see CONCEPT.md) |
@@ -94,17 +99,17 @@ All of this lives in a pure-Rust, UI-free crate so it is exhaustively unit-teste
 ### Workspace layout
 
 ```
-runetype/
+typhra/
 ├── Cargo.toml              # workspace + [patch.crates-io] block required by Rune
 ├── rune.toml               # rune dev config (hot-patch paths)
 ├── crates/
-│   ├── core/               # runetype-core: NO Rune dependency
+│   ├── core/               # typhra-core: NO Rune dependency
 │   │   ├── engine.rs       #   test state machine, keystroke handling
 │   │   ├── stats.rs        #   WPM / accuracy / consistency
 │   │   ├── words.rs        #   word lists, generators, quotes
 │   │   └── config.rs       #   settings model (serde)
-│   ├── storage/            # runetype-storage: trait + native (file) and web (localStorage) impls
-│   └── app/                # runetype: Rune views, theming, input wiring, entry points
+│   ├── storage/            # typhra-storage: trait + native (file) and web (localStorage) impls
+│   └── app/                # typhra: Rune views, theming, input wiring, entry points
 │       ├── src/main.rs     #   desktop entry (rune::run)
 │       ├── src/lib.rs      #   shared App + wasm entry (cdylib)
 │       └── src/view/       #   typing, results, stats, settings views
@@ -180,7 +185,7 @@ Keeping the engine free of UI means: fast unit tests, property tests (e.g. "accu
    Ignite-on-type glow, error zap, spring caret via `rune-fx` + compositor; measure frame time on
    desktop and web; try a hand-wired `rune-light` lamp caret. See CONCEPT.md §7.
 4. **M2 — Core engine** (2 days)
-   `runetype-core` with time + words modes, stats, full unit/property tests.
+   `typhra-core` with time + words modes, stats, full unit/property tests.
 5. **M3 — Typing screen** (2–3 days)
    Words view, line scrolling, spring caret, live stats, restart shortcuts, mode bar.
 6. **M4 — Results screen** (1–2 days)
@@ -207,7 +212,7 @@ Keeping the engine free of UI means: fast unit tests, property tests (e.g. "accu
 
 Decisions (2026-11-29):
 
-- **Name:** `runetype`. `runetype.io` and `runetype.com` were unregistered as of 2026-11-29 (WHOIS) —
+- **Name:** Typhra (renamed from runetype on 2026-11-30). `typhra.com`, `typhra.app` and `typhra.dev` were unregistered as of 2026-11-30 (RDAP) —
   register before going public with the site.
 - **Font:** monospace by default (e.g. JetBrains Mono / Roboto Mono, bundled), **user-selectable** in
   settings: bundled font list + installed system fonts (`rune::text::installed_families`,
@@ -223,7 +228,7 @@ Decisions (2026-11-29):
 
 ## 7. Testing strategy
 
-- `runetype-core`: unit tests + `proptest` for the engine and stats.
+- `typhra-core`: unit tests + `proptest` for the engine and stats.
 - UI: Rune headless runtime tests (`Runtime::new`, `rt.find("caret")`) and `--script` replay of
   a recorded typing session, snapshotting the results screen with `--snap`.
 - CI: GitHub Actions matrix (macOS, Linux, Windows) + wasm build job.
@@ -301,5 +306,5 @@ Not built: hover-raised keycaps with per-key stat popovers (the heatmap shows a 
 line below instead), a separate "learning mode" (the next-key hint is always on when the
 keyboard is shown), motion blur on the pace ghost, and a caret whose colour shifts with heat.
 
-Outside the code: the reminder in §6 to register `runetype.io` / `runetype.com` before going
+Outside the code: the reminder in §6 to register `typhra.com` / `typhra.app` before going
 public is still open, and the site is public now.

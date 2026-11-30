@@ -9,11 +9,11 @@
 //! It needs Rune's headless tooling in the binary (debug builds have it; release builds need
 //! the `tooling` feature, which the published binaries are built with) and `ffmpeg` on PATH.
 
-use runetype_core::{Record, SessionOptions, Settings};
 use serde::{Deserialize, Serialize};
+use typhra_core::{Record, SessionOptions, Settings};
 
 /// The environment variable that points a headless copy of the app at a job file.
-pub const JOB_ENV: &str = "RUNETYPE_REPLAY_JOB";
+pub const JOB_ENV: &str = "TYPHRA_REPLAY_JOB";
 /// Seconds the video runs before the first key and after the results return.
 const LEAD_IN: f64 = 0.8;
 const TAIL: f64 = 2.5;
@@ -35,9 +35,9 @@ impl Job {
         LEAD_IN + self.record.result.duration + TAIL
     }
 
-    /// `runetype-72wpm-time-30.mp4`: readable in a folder of them.
+    /// `typhra-72wpm-time-30.mp4`: readable in a folder of them.
     pub fn file_name(&self) -> String {
-        format!("runetype-{:.0}wpm-{}.mp4", self.record.result.wpm, self.record.result.mode.key())
+        format!("typhra-{:.0}wpm-{}.mp4", self.record.result.wpm, self.record.result.mode.key())
     }
 }
 
@@ -81,7 +81,7 @@ mod run {
     }
 
     fn videos_dir() -> PathBuf {
-        runetype_storage::data_dir().unwrap_or_else(std::env::temp_dir).join("replays")
+        typhra_storage::data_dir().unwrap_or_else(std::env::temp_dir).join("replays")
     }
 
     /// Starts rendering the last result's replay to a video. Returns at once; [`poll`] reports
@@ -100,7 +100,7 @@ mod run {
             Job { settings: s.settings.clone(), record: outcome.record.clone(), options: outcome.options, source: outcome.source.clone() };
         let dir = videos_dir();
         let output = dir.join(job.file_name());
-        let job_file = std::env::temp_dir().join(format!("runetype-replay-{}.json", job.record.id));
+        let job_file = std::env::temp_dir().join(format!("typhra-replay-{}.json", job.record.id));
         let spawned = std::fs::create_dir_all(&dir)
             .and_then(|()| std::fs::write(&job_file, serde_json::to_string(&job).expect("a job is plain data")))
             .and_then(|()| std::env::current_exe())
@@ -191,7 +191,7 @@ mod tests {
 
     fn job() -> Job {
         let mut s = State::ephemeral(4);
-        s.update_settings(|x| x.set_mode(runetype_core::Mode::Words(10)));
+        s.update_settings(|x| x.set_mode(typhra_core::Mode::Words(10)));
         finish(&mut s, Typist::flawless(72.0));
         let outcome = s.outcome.unwrap();
         Job { settings: s.settings, record: outcome.record, options: outcome.options, source: None }
@@ -213,7 +213,7 @@ mod tests {
         let seconds = job.video_seconds();
         assert!(seconds > job.record.result.duration + 3.0 && seconds < job.record.result.duration + 4.0, "{seconds}");
         let name = job.file_name();
-        assert!(name.starts_with("runetype-") && name.ends_with("wpm-words-10.mp4"), "{name}");
+        assert!(name.starts_with("typhra-") && name.ends_with("wpm-words-10.mp4"), "{name}");
     }
 
     #[test]

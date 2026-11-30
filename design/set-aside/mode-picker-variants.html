@@ -1,0 +1,114 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Mode picker variants</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&family=Sometype+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  h3 { font-size: 19px; margin: 34px 0 4px; }
+  h3:first-child { margin-top: 0; }
+  .intro { margin: 0 0 12px; color: var(--muted-foreground); font-size: 14px; line-height: 1.5; max-width: 64ch; }
+  .cap { font-size: 13px; color: var(--muted-foreground); margin: 0 0 6px; }
+  .frame { width: 100%; aspect-ratio: 1200 / 750; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--border); }
+  .pair { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  .pair > div { min-width: 0; }
+  .stage { width: 1200px; height: 750px; position: relative; overflow: hidden; box-sizing: border-box; font-family: "Archivo", sans-serif;
+           --bg:#0F1B3D; --ink:#F4EFD8; --mute:#6878AD; --accent-c:#FFD23F; --raise:#16244F; --rule:#2A3A70;
+           background: var(--bg); color: var(--ink); }
+  .stage * { box-sizing: border-box; }
+  .nav { position: absolute; right: 64px; top: 56px; text-align: right; font-size: 17px; line-height: 1.7; color: var(--mute); }
+  .nav b { color: var(--ink); font-weight: 600; display: block; }
+  .pass { position: absolute; left: 64px; top: 300px; font-family: "Sometype Mono", monospace; font-size: 32.5px; line-height: 1.85; white-space: nowrap; color: var(--mute); }
+  .pass.dim { opacity: .3; }
+  .pass::before { content: ""; position: absolute; left: -2px; top: 14px; width: 4px; height: 40px; background: var(--accent-c); }
+  .keys { position: absolute; left: 64px; right: 64px; bottom: 44px; display: flex; gap: 40px; font-size: 17px; color: var(--mute); border-top: 2px solid var(--rule); padding-top: 16px; }
+  .keys b { color: var(--ink); font-weight: 600; margin-right: 8px; }
+  .pointer { position: absolute; width: 22px; height: 30px; }
+
+  /* V1: sentence, choices shown as fields */
+  .s1 { position: absolute; left: 64px; top: 56px; width: 820px; font-size: 31px; line-height: 1.75; font-weight: 500; }
+  .fld { color: var(--accent-c); border-bottom: 2px solid var(--accent-c); padding: 0 2px 2px; white-space: nowrap; }
+  .fld::after { content: ""; display: inline-block; width: 10px; height: 10px; margin-left: 10px; border-right: 3px solid currentColor; border-bottom: 3px solid currentColor; transform: translateY(-7px) rotate(45deg); }
+  .fld.hov { background: color-mix(in srgb, var(--accent-c) 16%, transparent); }
+  .tip { position: absolute; font-size: 16px; color: var(--ink); background: var(--raise); padding: 8px 12px; border-top: 2px solid var(--accent-c); }
+  .menu { position: absolute; background: var(--raise); border-top: 3px solid var(--accent-c); padding: 8px 0 12px; font-size: 21px; }
+  .grp { display: flex; align-items: baseline; padding: 9px 22px; gap: 22px; }
+  .grp > span { width: 88px; color: var(--mute); font-size: 17px; }
+  .grp i { font-style: normal; margin-right: 18px; }
+  .grp i.sel { color: var(--accent-c); text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+  .grp.hl { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+
+  /* V2: mode row + options row */
+  .modes { position: absolute; left: 64px; top: 58px; display: flex; gap: 38px; font-size: 32px; font-weight: 600; letter-spacing: -0.01em; }
+  .modes span { color: var(--mute); padding-bottom: 8px; }
+  .modes span.on { color: var(--ink); border-bottom: 4px solid var(--accent-c); }
+  .opts { position: absolute; left: 64px; top: 140px; display: flex; gap: 30px; font-size: 21px; color: var(--mute); align-items: baseline; }
+  .opts .on { color: var(--accent-c); font-weight: 600; }
+  .opts .sep { width: 2px; height: 20px; background: var(--rule); align-self: center; }
+  .opts .tg::before { content: ""; display: inline-block; width: 14px; height: 14px; border: 2px solid var(--mute); margin-right: 9px; transform: translateY(1px); }
+  .opts .tg.on::before { background: var(--accent-c); border-color: var(--accent-c); }
+
+  /* V3: ruled table */
+  .tbl { position: absolute; left: 64px; top: 40px; width: 860px; font-size: 20px; }
+  .tr { display: flex; align-items: baseline; border-bottom: 2px solid var(--rule); padding: 12px 0; }
+  .tr:first-child { border-top: 2px solid var(--rule); }
+  .tr > span { width: 120px; color: var(--mute); font-size: 16px; }
+  .tr i { font-style: normal; color: var(--mute); margin-right: 26px; }
+  .tr i.on { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--accent-c); text-decoration-thickness: 3px; text-underline-offset: 7px; }
+  .tr.hl { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  .tr.hl > span { color: var(--accent-c); }
+
+  /* V4: summary + button */
+  .sum { position: absolute; left: 64px; top: 58px; font-size: 31px; font-weight: 500; }
+  .sum em { font-style: normal; color: var(--mute); }
+  .btn { position: absolute; left: 64px; top: 118px; display: flex; gap: 12px; align-items: center; font-size: 19px; font-weight: 600; color: var(--bg); background: var(--accent-c); padding: 10px 16px; }
+  .btn small { font-weight: 500; font-size: 15px; opacity: .7; }
+  .panel { position: absolute; left: 64px; top: 40px; width: 900px; background: var(--raise); border-top: 3px solid var(--accent-c); padding: 14px 26px 18px; }
+  .panel .tr { border-color: var(--rule); }
+  .panel .tr:first-child { border-top: none; }
+  .panel .h { font-size: 22px; font-weight: 600; margin-bottom: 8px; display: flex; justify-content: space-between; }
+  .panel .h span { font-size: 16px; color: var(--mute); font-weight: 400; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const PASS = "the river kept its slow pace through the valley while<br>people on the bridge stopped to watch small boats drift<br>under them and nobody said a word for a long time";
+const NAV = `<div class="nav"><b>Practice</b>Stats<br>Settings</div>`;
+const keys = items => `<div class="keys">${items.map(([k, a]) => `<div><b>${k}</b>${a}</div>`).join("")}</div>`;
+const IDLE = keys([["Tab", "restart"], ["Esc", "new passage"], ["⇧ Tab", "change the test"], ["⌘ ⇧ P", "commands"]]);
+const PTR = (x, y) => `<svg class="pointer" style="left:${x}px;top:${y}px" viewBox="0 0 22 30"><path d="M2 2v22l6-6 4 9 4-2-4-9h8z" fill="#fff" stroke="#000" stroke-width="1.5"/></svg>`;
+const grp = (n, o, sel, hl) => `<div class="grp ${hl ? "hl" : ""}"><span>${n}</span><div>${o.map(x => `<i class="${x === sel ? "sel" : ""}">${x}</i>`).join("")}</div></div>`;
+const MENU = (x, y) => `<div class="menu" style="left:${x}px;top:${y}px;width:560px">${grp("Time", ["15 s", "30 s", "60 s", "120 s"], "30 s", true)}${grp("Words", ["10", "25", "50", "100"])}${grp("Quote", ["short", "medium", "long"])}${grp("Zen", ["type freely"])}${grp("Custom", ["your own text"])}</div>`;
+const row = (lab, items, on, hl) => `<div class="tr ${hl ? "hl" : ""}"><span>${lab}</span>${items.map(x => `<i class="${on.includes(x) ? "on" : ""}">${x}</i>`).join("")}</div>`;
+const TABLE = (hl) => row("Mode", ["Time", "Words", "Quote", "Zen", "Custom"], ["Time"], hl === 0) + row("Length", ["15 s", "30 s", "60 s", "120 s"], ["30 s"], hl === 1) + row("Text", ["Common English", "English 1k", "Your word list"], ["Common English"], hl === 2) + row("Extras", ["Punctuation", "Numbers"], [], hl === 3);
+const S1 = `Type for <span class="fld">30 seconds</span> of <span class="fld">common English</span>,<br><span class="fld">no punctuation</span> or <span class="fld">numbers</span>`;
+const V = [
+  ["1. Sentence with visible fields",
+   "Keeps the sentence, but every choice is coloured, boxed by a rule and has an arrow, like a dropdown. Hovering highlights it. Clicking opens the full list.",
+   `<div class="s1">${S1}</div>${NAV}<div class="pass">${PASS}</div>${IDLE}`,
+   `<div class="s1">${S1.replace('class="fld">30', 'class="fld hov">30')}</div>${NAV}<div class="pass dim">${PASS}</div>${MENU(140, 128)}${PTR(250, 92)}${keys([["↑ ↓", "mode"], ["← →", "length"], ["Enter", "use it"], ["Esc", "close"]])}`],
+  ["2. Mode row and options row",
+   "The five modes are always visible as large words; the current one is underlined. The row below shows the options for that mode. Nothing is hidden behind a click.",
+   `<div class="modes"><span class="on">Time</span><span>Words</span><span>Quote</span><span>Zen</span><span>Custom</span></div>
+    <div class="opts"><span>15</span><span class="on">30</span><span>60</span><span>120</span><span>seconds</span><div class="sep"></div><span class="tg">punctuation</span><span class="tg">numbers</span><div class="sep"></div><span>common English</span></div>${NAV}<div class="pass">${PASS}</div>${IDLE}`,
+   `<div class="modes"><span>Time</span><span class="on">Words</span><span>Quote</span><span>Zen</span><span>Custom</span></div>
+    <div class="opts"><span>10</span><span class="on">25</span><span>50</span><span>100</span><span>words</span><div class="sep"></div><span class="tg on">punctuation</span><span class="tg">numbers</span><div class="sep"></div><span>common English</span></div>${NAV}<div class="pass">${PASS}</div>${PTR(196, 80)}${keys([["⇧ Tab", "then ← → mode"], ["↑ ↓", "length"], ["Esc", "back to typing"]])}`],
+  ["3. A small settings table",
+   "Each setting is a labelled row with its choices spelled out. It is the most explicit, and in keeping with the ruled Swiss look. It takes the most room, but it hides once you type.",
+   `<div class="tbl">${TABLE()}</div>${NAV}<div class="pass" style="top:360px">${PASS}</div>${IDLE}`,
+   `<div class="tbl">${TABLE(1)}</div>${NAV}<div class="pass dim" style="top:360px">${PASS}</div>${keys([["↑ ↓", "row"], ["← →", "choice"], ["Esc", "back to typing"]])}`],
+  ["4. Summary with a button",
+   "The current test is one quiet line, with a clear button under it. The button opens the same table as variant 3 as a panel over the passage.",
+   `<div class="sum">30 seconds of common English <em>· no punctuation or numbers</em></div><div class="btn">Change the test <small>⇧ Tab</small></div>${NAV}<div class="pass">${PASS}</div>${IDLE}`,
+   `<div class="panel"><div class="h">Change the test<span>Esc to close</span></div>${TABLE(0)}</div>${NAV}<div class="pass dim">${PASS}</div>${keys([["↑ ↓", "row"], ["← →", "choice"], ["Enter", "start"], ["Esc", "close"]])}`],
+];
+document.getElementById("root").innerHTML = V.map(([t, d, a, b]) => `<h3>${t}</h3><p class="intro">${d}</p>
+  <div class="pair"><div><div class="cap">Before you start</div><div class="frame"><div class="stage">${a}</div></div></div>
+  <div><div class="cap">Changing the mode</div><div class="frame"><div class="stage">${b}</div></div></div></div>`).join("");
+function fit() { document.querySelectorAll(".frame").forEach(f => { f.firstElementChild.style.zoom = f.clientWidth / 1200; }); }
+fit(); addEventListener("resize", fit);
+</script>
+</body>
+</html>

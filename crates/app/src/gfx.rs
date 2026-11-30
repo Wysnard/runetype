@@ -230,11 +230,11 @@ fn fs(in: V) -> @location(0) vec4f {
 
 fn copy_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat, lit: &wgpu::TextureView) -> (wgpu::RenderPipeline, wgpu::BindGroup) {
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("runetype lit copy"),
+        label: Some("typhra lit copy"),
         source: wgpu::ShaderSource::Wgsl(COPY_WGSL.into()),
     });
     let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("runetype lit copy"),
+        label: Some("typhra lit copy"),
         entries: &[wgpu::BindGroupLayoutEntry {
             binding: 0,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -247,12 +247,12 @@ fn copy_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat, lit: &wgpu:
         }],
     });
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("runetype lit copy"),
+        label: Some("typhra lit copy"),
         bind_group_layouts: &[Some(&layout)],
         immediate_size: 0,
     });
     let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("runetype lit copy"),
+        label: Some("typhra lit copy"),
         layout: Some(&pipeline_layout),
         vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
         primitive: Default::default(),
@@ -268,7 +268,7 @@ fn copy_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat, lit: &wgpu:
         cache: None,
     });
     let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("runetype lit copy"),
+        label: Some("typhra lit copy"),
         layout: &layout,
         entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(lit) }],
     });
@@ -293,7 +293,7 @@ fn target(device: &wgpu::Device, label: &str, size: (u32, u32)) -> wgpu::Texture
 fn pass<'e>(encoder: &'e mut wgpu::CommandEncoder, view: &'e wgpu::TextureView, clear: [f32; 4]) -> wgpu::RenderPass<'e> {
     let [r, g, b, a] = clear.map(f64::from);
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some("runetype lit"),
+        label: Some("typhra lit"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
             view,
             depth_slice: None,
@@ -354,15 +354,15 @@ impl Gfx {
         let device_key = f.device_key();
         if self.lit.as_ref().is_none_or(|l| l.device_key != device_key || l.size != f.size || l.format != f.format) {
             f.ui.add_format(device, HDR);
-            let lit = target(device, "runetype lit frame", f.size);
+            let lit = target(device, "typhra lit frame", f.size);
             let (copy, copy_bind) = copy_pipeline(device, f.format, &lit);
             self.lit = Some(Lit {
                 device_key,
                 size: f.size,
                 format: f.format,
-                base: target(device, "runetype lit base", f.size),
-                text: target(device, "runetype lit text", f.size),
-                emission: target(device, "runetype lit emission", f.size),
+                base: target(device, "typhra lit base", f.size),
+                text: target(device, "typhra lit text", f.size),
+                emission: target(device, "typhra lit emission", f.size),
                 lit,
                 light: LightRenderer::new(device, queue, f.size.0, f.size.1, HDR),
                 copy,

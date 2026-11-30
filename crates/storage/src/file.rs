@@ -6,15 +6,15 @@ use std::path::{Path, PathBuf};
 
 use crate::{Storage, StorageError};
 
-/// Where runetype's files live. `RUNETYPE_DATA_DIR` overrides it (for tests and portable
+/// Where Typhra's files live. `TYPHRA_DATA_DIR` overrides it (for tests and portable
 /// installs); otherwise it follows each platform's convention:
 ///
-/// - macOS: `~/Library/Application Support/runetype`
-/// - Windows: `%APPDATA%\runetype`
-/// - elsewhere: `$XDG_DATA_HOME/runetype`, or `~/.local/share/runetype`
+/// - macOS: `~/Library/Application Support/typhra`
+/// - Windows: `%APPDATA%\typhra`
+/// - elsewhere: `$XDG_DATA_HOME/typhra`, or `~/.local/share/typhra`
 pub fn data_dir() -> Option<PathBuf> {
     let env = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
-    if let Some(dir) = env("RUNETYPE_DATA_DIR") {
+    if let Some(dir) = env("TYPHRA_DATA_DIR") {
         return Some(dir);
     }
     let base = if cfg!(target_os = "macos") {
@@ -24,7 +24,13 @@ pub fn data_dir() -> Option<PathBuf> {
     } else {
         env("XDG_DATA_HOME").or_else(|| env("HOME").map(|home| home.join(".local").join("share")))?
     };
-    Some(base.join("runetype"))
+    let dir = base.join("typhra");
+    // The app was called runetype before: carry its folder over the first time.
+    let old = base.join("runetype");
+    if !dir.exists() && old.is_dir() {
+        let _ = fs::rename(&old, &dir);
+    }
+    Some(dir)
 }
 
 /// Documents as `<dir>/<key>.json`.
@@ -128,7 +134,7 @@ mod tests {
 
     impl TempDir {
         fn new(name: &str) -> TempDir {
-            let dir = std::env::temp_dir().join(format!("runetype-test-{name}-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("typhra-test-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             TempDir(dir)
         }
@@ -207,7 +213,7 @@ mod tests {
 
     #[test]
     fn the_store_persists_across_instances() {
-        use runetype_core::{Mode, Settings};
+        use typhra_core::{Mode, Settings};
         let tmp = TempDir::new("store");
         let mut settings = Settings::default();
         settings.set_mode(Mode::Time(120));

@@ -1,0 +1,124 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Changing the test</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&family=Sometype+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  .cap { font-size: 14px; margin: 18px 0 8px; line-height: 1.45; max-width: 70ch; }
+  .cap:first-child { margin-top: 0; }
+  .cap span { color: var(--muted-foreground); }
+  .frame { width: 100%; aspect-ratio: 1200 / 750; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--border); }
+  .stage { width: 1200px; height: 750px; position: relative; overflow: hidden; box-sizing: border-box; font-family: "Archivo", sans-serif;
+           --bg:#0F1B3D; --ink:#F4EFD8; --mute:#6878AD; --accent-c:#FFD23F; --raise:#16244F; --rule:#2A3A70;
+           background: var(--bg); color: var(--ink); }
+  .stage * { box-sizing: border-box; }
+  .stage u { text-decoration-thickness: 3px; text-underline-offset: 6px; }
+  .sent { position: absolute; left: 64px; top: 52px; width: 780px; font-size: 31px; line-height: 1.38; font-weight: 500; letter-spacing: -0.01em; }
+  .sent .on { color: var(--accent-c); }
+  .sent .dim { opacity: .35; }
+  .nav { position: absolute; right: 64px; top: 56px; text-align: right; font-size: 17px; line-height: 1.7; color: var(--mute); }
+  .nav b { color: var(--ink); font-weight: 600; display: block; }
+  .pass { position: absolute; left: 64px; top: 262px; font-family: "Sometype Mono", monospace; font-size: 32.5px; line-height: 1.85; white-space: nowrap; }
+  .pass.dim { opacity: .25; }
+  .todo { color: var(--mute); }
+  .err { color: var(--accent-c); text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+  .caret { display: inline-block; width: 0; position: relative; }
+  .caret::after { content: ""; position: absolute; left: -2px; top: -1.0em; width: 4px; height: 1.25em; background: var(--accent-c); }
+  .clock { position: absolute; left: 64px; top: 46px; font-size: 64px; font-weight: 800; letter-spacing: -0.03em; }
+  .line { position: absolute; left: 0; top: 0; height: 5px; width: 40%; background: var(--accent-c); }
+
+  /* Shortcut hints: plain text, key names in the text colour, actions muted. */
+  .keys { position: absolute; left: 64px; right: 64px; bottom: 44px; display: flex; gap: 40px; font-size: 17px; color: var(--mute); border-top: 2px solid var(--rule); padding-top: 16px; }
+  .keys b { color: var(--ink); font-weight: 600; margin-right: 8px; }
+  .keys .r { margin-left: auto; }
+
+  /* The list that opens from the setup sentence. */
+  .menu { position: absolute; left: 132px; top: 102px; width: 560px; background: var(--raise); border-top: 3px solid var(--accent-c); padding: 8px 0 12px; font-size: 21px; }
+  .grp { display: flex; align-items: baseline; padding: 9px 22px; gap: 22px; }
+  .grp > span { width: 88px; color: var(--mute); font-size: 17px; }
+  .grp i { font-style: normal; margin-right: 18px; }
+  .grp i.sel { color: var(--accent-c); text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+  .grp.hl { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+
+  /* Command bar. */
+  .bar { position: absolute; left: 260px; top: 110px; width: 680px; background: var(--raise); border-top: 3px solid var(--accent-c); }
+  .q { font-size: 26px; padding: 20px 26px; border-bottom: 2px solid var(--rule); }
+  .q .cur { display: inline-block; width: 3px; height: 28px; background: var(--accent-c); vertical-align: -4px; margin-left: 2px; }
+  .res { padding: 8px 0 10px; }
+  .it { display: flex; justify-content: space-between; padding: 11px 26px; font-size: 20px; }
+  .it span { color: var(--mute); font-size: 16px; }
+  .it.hl { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+  .it.hl::before { content: ""; position: absolute; left: 0; width: 4px; height: 26px; background: var(--accent-c); }
+  .rn { position: absolute; left: 52px; top: 22px; font-size: 250px; font-weight: 800; letter-spacing: -0.06em; line-height: 1; }
+  .rl { position: absolute; left: 366px; top: 166px; font-size: 26px; font-weight: 500; line-height: 1.3; }
+  .rl span { color: var(--accent-c); }
+  .tbl { position: absolute; right: 64px; top: 60px; width: 300px; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; border-top: 2px solid var(--ink); padding: 7px 0 11px; font-size: 16px; }
+  .row b { font-size: 27px; font-weight: 600; }
+  .sky { position: absolute; left: 64px; right: 64px; top: 318px; height: 200px; display: flex; gap: 4px; align-items: flex-end; border-bottom: 2px solid var(--ink); }
+  .sky i { background: var(--ink); }
+  .sky i.x { background: var(--accent-c); }
+  .foot { position: absolute; left: 64px; top: 560px; font-size: 20px; font-weight: 500; display: flex; gap: 36px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const LINES = ["the river kept its slow pace through the valley while",
+               "people on the bridge stopped to watch small boats drift",
+               "under them and nobody said a word for a long time"];
+function passage(typed, errs = []) {
+  let i = 0;
+  return LINES.map(line => { let h = ""; for (const c of line) { if (i === typed) h += '<span class="caret"></span>'; h += `<span class="${errs.includes(i) ? "err" : i < typed ? "ok" : "todo"}">${c}</span>`; i++; } i++; return h; }).join("<br>");
+}
+const rnd = i => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); };
+const SLIPS = ["valley", "bridge", "nobody"];
+const WORDS = LINES.join(" ").split(" ").map((w, i) => { const slow = w === "through" ? 1.9 : SLIPS.includes(w) ? 1.5 : 1, dur = (w.length + 1) * (0.75 + rnd(i) * 0.5) * slow; return { dur, wpm: (w.length + 1) / dur, x: SLIPS.includes(w) }; });
+const max = Math.max(...WORDS.map(w => w.wpm));
+const sky = WORDS.map(w => `<i class="${w.x ? "x" : ""}" style="flex:${w.dur};height:${w.wpm / max * 100}%"></i>`).join("");
+const NAV = `<div class="nav"><b>Practice</b>Stats<br>Settings</div>`;
+const keys = (items, right = "") => `<div class="keys">${items.map(([k, a]) => `<div><b>${k}</b>${a}</div>`).join("")}${right ? `<div class="r">${right}</div>` : ""}</div>`;
+const IDLE_KEYS = keys([["Tab", "restart"], ["Esc", "new passage"], ["⇧ Tab", "change the test"], ["⌘ ⇧ P", "commands"]], "<b>⌘ ,</b>settings");
+const sentence = (cls = ["", "", "", ""]) => `<div class="sent">Type for <u class="${cls[0]}">30 seconds</u> of <u class="${cls[1]}">common English</u>, <u class="${cls[2]}">without punctuation</u> or <u class="${cls[3]}">numbers</u>.</div>`;
+const grp = (name, opts, sel, hl) => `<div class="grp ${hl ? "hl" : ""}"><span>${name}</span><div>${opts.map(o => `<i class="${o === sel ? "sel" : ""}">${o}</i>`).join("")}</div></div>`;
+const MENU = `<div class="menu">
+  ${grp("Time", ["15 s", "30 s", "60 s", "120 s"], "30 s", true)}
+  ${grp("Words", ["10", "25", "50", "100"])}
+  ${grp("Quote", ["short", "medium", "long"])}
+  ${grp("Zen", ["type freely"])}
+  ${grp("Custom", ["your own text"])}</div>`;
+const S = [
+  ["1. Before you start",
+   "The shortcut line sits along the bottom whenever you are not typing. It names every way to act without the mouse.",
+   `${sentence()}${NAV}<div class="pass">${passage(0)}</div>${IDLE_KEYS}`],
+  ["2. With the mouse: click an underlined part",
+   "Clicking \"30 seconds\" opens one list with every mode and every length. Picking one closes it and the sentence rewrites itself, for example to \"Type 50 words of common English\".",
+   `${sentence()}${NAV}<div class="pass dim">${passage(0)}</div>${MENU}${keys([["↑ ↓", "move"], ["← →", "choose a length"], ["Enter", "use it"], ["Esc", "close"]])}`],
+  ["3. With the keyboard: Shift Tab steps into the sentence",
+   "Shift Tab lights up the first choice. Left and right move between the choices, up and down cycle the highlighted one in place (15, 30, 60, 120 seconds, then words, quote…). Any letter key starts typing again.",
+   `${sentence(["on", "", "", ""])}${NAV}<div class="pass dim">${passage(0)}</div>${keys([["← →", "next choice"], ["↑ ↓", "change it"], ["Enter", "open the list"], ["Esc", "done"]])}`],
+  ["4. With the command bar: ⌘ ⇧ P",
+   "Everything in the sentence, and every setting, is also a command. Type a few letters and press Enter.",
+   `${sentence()}${NAV}<div class="pass dim">${passage(0)}</div>
+    <div class="bar"><div class="q">words 5<span class="cur"></span></div><div class="res">
+      <div class="it hl">Words: 50<span>mode</span></div><div class="it">Words: 25<span>mode</span></div>
+      <div class="it">Words: 100<span>mode</span></div><div class="it">Word list: English 1k<span>setting</span></div></div></div>
+    ${keys([["↑ ↓", "move"], ["Enter", "run"], ["Esc", "close"]])}`],
+  ["5. While typing",
+   "The shortcut line hides on the first keystroke, like the sentence and the menu. It comes back when you stop or finish.",
+   `<div class="line"></div><div class="clock">18</div><div class="pass">${passage(LINES[0].length + 28, [42])}</div>`],
+  ["6. Results",
+   "The same line returns, with the keys for this screen.",
+   `<div class="rn">72</div><div class="rl">words a minute.<br><span>Your best for this test.</span></div>
+    <div class="tbl"><div class="row">Accuracy<b>98%</b></div><div class="row">Consistency<b>87%</b></div><div class="row">Mistakes<b>3</b></div></div>
+    <div class="sky">${sky}</div><div class="foot"><u>Go again</u><u>New passage</u><u>Practise the slow words</u></div>
+    ${keys([["Tab", "go again"], ["Enter", "new passage"], ["P", "practise the slow words"], ["R", "replay"]], "<b>⌘ ⇧ P</b>commands")}`],
+];
+document.getElementById("root").innerHTML = S.map(([t, d, h]) => `<div class="cap">${t}<br><span>${d}</span></div><div class="frame"><div class="stage">${h}</div></div>`).join("");
+function fit() { document.querySelectorAll(".frame").forEach(f => { f.firstElementChild.style.zoom = f.clientWidth / 1200; }); }
+fit(); addEventListener("resize", fit);
+</script>
+</body>
+</html>

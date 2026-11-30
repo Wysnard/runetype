@@ -139,6 +139,60 @@ pub struct TestResult {
     pub keystrokes: Vec<Keystroke>,
 }
 
+/// One word of a finished test, for the results screen's word chart.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WordSpan {
+    pub word: String,
+    /// Seconds spent on the word and the space after it, corrections included.
+    pub secs: f64,
+    /// The speed over that span, in words a minute.
+    pub wpm: f64,
+    /// Wrong keys pressed while on the word.
+    pub mistakes: u32,
+}
+
+impl TestResult {
+    /// The run word by word, rebuilt by replaying the keystroke log under the rules the test
+    /// ran with. Each key's time since the key before it is charged to the word the cursor
+    /// was on. Empty when the log was not kept.
+    pub fn word_spans(&self, options: crate::SessionOptions) -> Vec<WordSpan> {
+        let mut session = match self.mode {
+            Mode::Zen => TestSession::zen(options),
+            mode => TestSession::text(mode, &self.text, options),
+        };
+        // Per word: seconds, keys that typed something, wrong keys.
+        let mut per: Vec<(f64, u32, u32)> = Vec::new();
+        let mut before = 0.0;
+        for stroke in &self.keystrokes {
+            let at = f64::from(stroke.t_ms) / 1000.0;
+            let w = session.cursor.word;
+            if per.len() <= w {
+                per.resize(w + 1, (0.0, 0, 0));
+            }
+            per[w].0 += (at - before).max(0.0);
+            if matches!(stroke.key, crate::Key::Char(_) | crate::Key::Space) {
+                per[w].1 += 1;
+                per[w].2 += u32::from(!stroke.correct);
+            }
+            before = at;
+            session.apply(stroke.key, at);
+        }
+        let mut spans = Vec::new();
+        for (w, (secs, keys, mistakes)) in per.into_iter().enumerate() {
+            if secs <= 0.0 || keys == 0 || w >= session.words.len() {
+                continue;
+            }
+            // Zen has no target: the word is what was typed.
+            let word: String =
+                if self.mode == Mode::Zen { session.char_states(w).map(|cell| cell.ch).collect() } else { session.words[w].text() };
+            // The word and its space, or fewer when the test ended part-way through it.
+            let chars = (word.chars().count() as u32 + 1).min(keys);
+            spans.push(WordSpan { word, secs, wpm: wpm_for(chars, secs), mistakes });
+        }
+        spans
+    }
+}
+
 impl TestSession {
     /// WPM right now, for the live readout.
     pub fn live_wpm(&self, now: f64) -> f64 {
@@ -241,6 +295,28 @@ mod tests {
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-6
+    }
+
+    #[test]
+    fn word_spans_charge_time_and_mistakes_to_the_word_being_typed() {
+        let mut s = fixed("ab cd ef");
+        // Five keys a second, with one wrong key in the second word, fixed before moving on.
+        let mut at = 0.0;
+        for key in ["a", "b", " ", "c", "x", "<", "d", " ", "e", "f"] {
+            let key = match key {
+                " " => Key::Space,
+                "<" => Key::Backspace,
+                c => Key::Char(c.chars().next().unwrap()),
+            };
+            s.apply(key, at);
+            at += 0.2;
+        }
+        let spans = s.result().unwrap().word_spans(SessionOptions::default());
+        assert_eq!(spans.iter().map(|w| w.word.as_str()).collect::<Vec<_>>(), ["ab", "cd", "ef"]);
+        assert_eq!(spans.iter().map(|w| w.mistakes).collect::<Vec<_>>(), [0, 1, 0]);
+        // The slip cost the second word two extra keys' worth of time.
+        assert!(close(spans[1].secs, 1.0), "{}", spans[1].secs);
+        assert!(spans[1].wpm < spans[2].wpm);
     }
 
     #[test]

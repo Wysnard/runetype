@@ -1,0 +1,149 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Stats and Settings</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&family=Sometype+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  .cap { font-size: 14px; margin: 18px 0 8px; }
+  .cap:first-child { margin-top: 0; }
+  .cap span { color: var(--muted-foreground); }
+  .frame { width: 100%; aspect-ratio: 1200 / 750; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--border); }
+  .stage { width: 1200px; height: 750px; position: relative; overflow: hidden; box-sizing: border-box; font-family: "Archivo", sans-serif;
+           --bg:#0F1B3D; --ink:#F4EFD8; --mute:#6878AD; --accent-c:#FFD23F; --raise:#1A2A5E; --rule:#2A3A70;
+           background: var(--bg); color: var(--ink); padding: 0 64px; }
+  .stage * { box-sizing: border-box; }
+  .mono { font-family: "Sometype Mono", monospace; }
+  .nav { position: absolute; right: 64px; top: 40px; display: flex; gap: 28px; font-size: 17px; color: var(--mute); }
+  .nav b { color: var(--ink); font-weight: 600; }
+  .keys { position: absolute; left: 64px; right: 64px; bottom: 34px; display: flex; gap: 40px; font-size: 17px; color: var(--mute); border-top: 2px solid var(--rule); padding-top: 14px; background: var(--bg); }
+  .keys b { color: var(--ink); font-weight: 600; margin-right: 8px; }
+  h1 { margin: 0; padding-top: 26px; font-size: 44px; font-weight: 800; letter-spacing: -0.03em; }
+  .more { position: absolute; left: 0; right: 0; bottom: 0; height: 124px; background: linear-gradient(transparent, var(--bg) 40px); }
+
+  /* Stats */
+  .sec { margin-top: 26px; border-top: 2px solid var(--ink); padding-top: 8px; font-size: 16px; font-weight: 600; display: flex; justify-content: space-between; }
+  .sec span { color: var(--mute); font-weight: 400; }
+  .cols { display: flex; margin-top: 12px; }
+  .cols div { flex: 1; border-left: 2px solid var(--ink); padding: 0 0 0 14px; font-size: 15px; color: var(--mute); }
+  .cols b { display: block; color: var(--ink); font-size: 50px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .cols.small b { font-size: 40px; }
+  .charts { display: flex; gap: 48px; }
+  .charts > div { flex: 1; }
+  .charts > div:first-child { flex: 2; }
+  .bars { position: relative; height: 120px; margin-top: 14px; display: flex; gap: 4px; align-items: flex-end; border-bottom: 2px solid var(--ink); }
+  .bars i { flex: 1; background: var(--ink); position: relative; }
+  .bars i.x { background: var(--accent-c); }
+  .bars i em { position: absolute; bottom: calc(100% + 6px); right: 0; font-style: normal; font-size: 14px; color: var(--accent-c); white-space: nowrap; }
+  .bars .avg { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--mute); }
+  .kb { display: flex; gap: 56px; margin-top: 16px; align-items: center; }
+  .kb .rows { display: flex; flex-direction: column; gap: 5px; }
+  .kb .r { display: flex; gap: 5px; }
+  .kb .k { width: 44px; height: 44px; display: grid; place-items: center; font-family: "Sometype Mono", monospace; font-size: 17px; color: var(--bg); }
+  .kb .k.x { background: var(--accent-c) !important; }
+  .weak { font-size: 15px; color: var(--mute); }
+  .weak b { display: block; font-size: 50px; font-weight: 800; letter-spacing: 0.08em; color: var(--accent-c); line-height: 1.1; }
+  .weak u { color: var(--ink); font-size: 18px; font-weight: 500; text-decoration-thickness: 3px; text-underline-offset: 6px; display: inline-block; margin-top: 12px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 16px; font-variant-numeric: tabular-nums; }
+  th { text-align: right; font-weight: 400; color: var(--mute); font-size: 14px; padding: 7px 0; }
+  td { text-align: right; padding: 8px 0; border-top: 1px solid var(--rule); }
+  th:nth-child(-n+2), td:nth-child(-n+2) { text-align: left; }
+  td.m { color: var(--mute); }
+  td.w { font-weight: 800; }
+
+  /* Settings */
+  .group { display: grid; grid-template-columns: 220px 1fr; border-top: 2px solid var(--ink); margin-top: 22px; }
+  .group > .name { padding-top: 12px; font-size: 16px; font-weight: 600; }
+  .set { display: flex; align-items: center; gap: 24px; min-height: 55px; padding: 6px 0; border-top: 1px solid var(--rule); }
+  .set:first-child { border-top: 0; }
+  .set .t { flex: 1; font-size: 18px; font-weight: 500; }
+  .set .t span { display: block; font-size: 14px; font-weight: 400; color: var(--mute); margin-top: 1px; }
+  .band { display: flex; gap: 3px; background: var(--raise); border-radius: 10px; padding: 4px 5px; font-family: "Sometype Mono", monospace; font-size: 16px; color: var(--mute); white-space: nowrap; }
+  .band span { padding: 5px 11px; border-radius: 7px; }
+  .band .on { background: color-mix(in srgb, var(--accent-c) 18%, transparent); color: var(--accent-c); font-weight: 500; }
+  .band .val { color: var(--ink); }
+  .themes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; width: 520px; }
+  .sw { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 8px; font-family: "Sometype Mono", monospace; font-size: 15px; border: 1px solid var(--rule); }
+  .sw i { width: 10px; height: 10px; border-radius: 5px; }
+  .sw.on { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .plain { font-family: "Sometype Mono", monospace; font-size: 16px; color: var(--mute); padding: 0 8px; align-self: center; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const rnd = i => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); };
+const nav = on => `<div class="nav">${["Practice", "Stats", "Settings"].map(n => n === on ? `<b>${n}</b>` : `<span>${n}</span>`).join("")}</div>`;
+const keys = items => `<div class="more"></div><div class="keys">${items.map(([k, a]) => `<div><b>${k}</b>${a}</div>`).join("")}</div>`;
+const KEYS = keys([["Esc", "back to practice"], ["Tab", "next"], ["Enter", "choose"], ["⌘ ⇧ P", "commands"]]);
+
+// Stats
+const SPEED = Array.from({ length: 24 }, (_, i) => Math.round(52 + i * 1.3 + rnd(i) * 9)); SPEED[20] = 91;
+const ACC = Array.from({ length: 24 }, (_, i) => 94 + Math.round(rnd(i + 40) * 6)); ACC[19] = 91;
+const bars = (v, lo, hi, avg, mark) => `<div class="bars">${v.map(x => `<i class="${mark && x === Math.max(...v) ? "x" : ""}" style="height:${(x - lo) / (hi - lo) * 100}%">${mark && x === Math.max(...v) ? `<em>your best, ${x}</em>` : ""}</i>`).join("")}<div class="avg" style="bottom:${(avg - lo) / (hi - lo) * 100}%"></div></div>`;
+const BESTS = [["Time 15", 82, 96], ["Time 30", 77, 97], ["Words 10", 91, 98], ["Words 25", 71, 99], ["Words 50", 84, 97]];
+const STATS1 = `${nav("Stats")}<h1>Stats</h1>
+  <div class="sec">Overview</div>
+  <div class="cols"><div>Tests<b>24</b></div><div>Time typing<b>9m 10s</b></div><div>Fastest<b>91</b></div><div>Last 10 average<b>78</b></div><div>Accuracy<b>97%</b></div></div>
+  <div class="sec">Personal bests <span>English 200</span></div>
+  <div class="cols small">${BESTS.map(([t, w, a]) => `<div>${t}<b>${w}</b>${a}% accurate · 30 Nov</div>`).join("")}</div>
+  <div class="charts"><div><div class="sec">Speed <span>last 24 tests · average 72</span></div>${bars(SPEED, 30, 100, 72, true)}</div>
+  <div><div class="sec">Accuracy <span>91% to 100%</span></div>${bars(ACC, 85, 100, 97, false)}</div></div>${KEYS}`;
+
+const WEAK = "qzxpb";
+const kbrow = (s, pad) => `<div class="r" style="padding-left:${pad}px">${[...s].map((c, i) => `<div class="k${WEAK.includes(c) ? " x" : ""}" style="background:color-mix(in srgb, var(--ink) ${35 + Math.round(rnd(c.charCodeAt(0)) * 65)}%, var(--bg))">${c}</div>`).join("")}</div>`;
+const HIST = [["30 Nov 04:22", "Time 30 · English 200", 77, 81, 97, 88, 30], ["30 Nov 04:21", "Words 50 · English 200", 84, 86, 97, 85, 36], ["30 Nov 04:19", "Time 15 · English 200 · punctuation", 68, 74, 95, 79, 15], ["30 Nov 04:18", "Words 10 · English 200", 91, 92, 98, 90, 7], ["29 Nov 22:40", "Quote · short", 73, 77, 96, 84, 41]];
+const STATS2 = `${nav("Stats")}<h1>Stats</h1>
+  <div class="sec">Keys <span>brighter is faster · yellow needs practice</span></div>
+  <div class="kb"><div class="rows">${kbrow("qwertyuiop", 0)}${kbrow("asdfghjkl;", 14)}${kbrow("zxcvbnm,./", 38)}</div>
+  <div class="weak">Needs practice<b>${[...WEAK].join(" ").toUpperCase()}</b><u>Practise these keys</u></div></div>
+  <div class="sec">History <span>24 tests</span></div>
+  <table><tr><th>Date ↓</th><th>Test</th><th>Words a minute</th><th>Raw</th><th>Accuracy</th><th>Consistency</th><th>Time</th></tr>
+  ${HIST.map(([d, t, w, r, a, c, s]) => `<tr><td class="m">${d}</td><td>${t}</td><td class="w">${w}</td><td class="m">${r}</td><td>${a}%</td><td class="m">${c}%</td><td class="m">${s}s</td></tr>`).join("")}</table>${KEYS}`;
+
+// Settings
+const band = (opts, on) => `<div class="band">${opts.map(o => `<span class="${o === on ? "on" : ""}">${o}</span>`).join("")}</div>`;
+const sw = on => band(["off", "on"], on);
+const set = (t, help, control) => `<div class="set"><div class="t">${t}<span>${help}</span></div>${control}</div>`;
+const group = (name, rows) => `<div class="group"><div class="name">${name}</div><div>${rows.join("")}</div></div>`;
+const THEMES = [["default", "#0F1B3D", "#F4EFD8", "#FFD23F"], ["slate", "#1e1f24", "#e6e6e6", "#e2b03d"], ["paper", "#f3eee2", "#2b2b2b", "#2f7f79"], ["rune", "#17140f", "#eadfc8", "#f0a742"], ["neon", "#0b0714", "#61f4ff", "#ff3fd0"], ["glass", "#0f1a2e", "#eaf2ff", "#8fc7ff"], ["chrome", "#0c0d10", "#f0f0f0", "#c9d2e0"], ["terminal", "#041004", "#63f08a", "#a6ff3f"]];
+const themes = `<div class="themes">${THEMES.map(([n, bg, fg, ac], i) => `<div class="sw${i ? "" : " on"}" style="background:${bg};color:${fg}"><i style="background:${ac}"></i>${n}</div>`).join("")}<div class="plain">import…</div></div>`;
+const SET1 = `${nav("Settings")}<h1>Settings</h1>
+  ${group("Test", [
+    set("Word list", "Where time and words tests draw their words from.", band(["english 200", "english 1k"], "english 200")),
+    set("Stop on error", "Letter: a wrong key is not accepted. Word: space waits until the word is right.", band(["off", "letter", "word"], "off")),
+    set("Confidence mode", "Backspace is disabled: commit to every key.", sw("off")),
+    set("Blind mode", "Mistakes are not highlighted while you type.", sw("off")),
+    set("Allow skipping words", "Space on a word with nothing typed moves past it.", sw("off")),
+    set("Weak keys practice", "Favour words with the keys you miss most or type slowest.", sw("off"))])}
+  ${group("Appearance", [
+    set("Theme", "The colours of the page. It does not follow your system.", themes),
+    set("Effects", "How much motion and light. Off moves nothing.", band(["off", "subtle", "full"], "subtle"))])}${KEYS}`;
+const SET2 = `${nav("Settings")}<h1>Settings</h1>
+  ${group("Appearance", [
+    set("Caret", "The shape of the caret.", band(["line", "block", "underline", "lamp"], "line")),
+    set("Passage font", "Any installed font works.", band(["sometype mono", "archivo", "system fonts…"], "sometype mono")),
+    set("Passage size", "In points.", `<div class="band"><span>−</span><span class="val">32</span><span>+</span></div>`),
+    set("Live speed", "Show words a minute while you type.", sw("off")),
+    set("Pace ghost", "A faint second caret moving at your best speed.", sw("off"))])}
+  ${group("Keyboard and sound", [
+    set("On-screen keyboard", "Shows the key you pressed and hints the next one.", sw("off")),
+    set("Keyboard layout", "The layout the on-screen keyboard and the key map draw.", band(["qwerty", "dvorak", "colemak"], "qwerty")),
+    set("Key sounds", "A sound on every key.", band(["off", "theme", "click", "thock"], "off"))])}
+  ${group("Data", [
+    set("Saved on this device", "24 tests in ~/Library/Application Support/typhra", band(["clear history"])),
+    set("Reset settings", "Put every setting back to its default.", band(["reset"]))])}${KEYS}`;
+
+const S = [
+  ["Stats, top", "big numerals in ruled rows; speed as one bar per test, like the word chart", STATS1],
+  ["Stats, scrolled down", "the key map and the history as a ruled table", STATS2],
+  ["Settings, top", "section names in a left column; choices use the same band as the mode bar", SET1],
+  ["Settings, scrolled down", "", SET2],
+];
+document.getElementById("root").innerHTML = S.map(([t, d, h]) => `<div class="cap">${t} ${d ? `<span>(${d})</span>` : ""}</div><div class="frame"><div class="stage">${h}</div></div>`).join("");
+function fit() { document.querySelectorAll(".frame").forEach(f => { f.firstElementChild.style.zoom = f.clientWidth / 1200; }); }
+fit(); addEventListener("resize", fit);
+</script>
+</body>
+</html>

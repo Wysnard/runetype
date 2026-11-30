@@ -11,8 +11,8 @@ repository = "https://github.com/Wysnard/runetype"
 rust-version = "1.99"
 
 [workspace.dependencies]
-runetype-core = { path = "crates/core" }
-runetype-storage = { path = "crates/storage" }
+typhra-core = { path = "crates/core" }
+typhra-storage = { path = "crates/storage" }
 
 # Rune is pre-release: pin one exact `dev` rev and bump it deliberately (PLAN.md §6).
 # Every Rune line below, and every [patch.crates-io] line, must use the same URL and rev;

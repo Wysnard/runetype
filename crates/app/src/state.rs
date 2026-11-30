@@ -2,8 +2,8 @@
 //! methods. Nothing here draws.
 
 use rune::{LiveText, TextEdit};
-use runetype_core::{GenOptions, Generator, Heatmap, History, Mode, PbOutcome, Phase, Quote, Record, Rng, Settings, TestSession, WordList};
-use runetype_storage::Store;
+use typhra_core::{GenOptions, Generator, Heatmap, History, Mode, PbOutcome, Phase, Quote, Record, Rng, Settings, TestSession, WordList};
+use typhra_storage::Store;
 
 use crate::fx::Heat;
 use crate::theme::Theme;
@@ -39,7 +39,7 @@ pub struct Outcome {
     /// Where the quote came from, in quote mode.
     pub source: Option<String>,
     /// The rules the test ran under, so a replay applies its keys the same way.
-    pub options: runetype_core::SessionOptions,
+    pub options: typhra_core::SessionOptions,
     /// Whether the result was stored (a test with nothing right in it is shown, not kept).
     pub kept: bool,
     /// The reveal: 0 as the screen mounts (numbers at zero), 1 once revealed (numbers roll
@@ -84,8 +84,12 @@ pub struct State {
     pub clock: f64,
     /// When the last test key landed; the chrome hides for a while after it.
     pub last_key: f64,
-    /// Tab was the last key: Enter now starts a new test.
+    /// Tab was the last key on the typing screen: the restart button is brought up (it hides
+    /// while a test runs) so focus can land on it.
     pub tab_armed: bool,
+    /// Whether a control has keyboard focus. Tab moves it, Enter presses what it is on, and
+    /// typing drops it so the keys reach the test again.
+    pub has_focus: bool,
     /// Whether the chrome is hidden right now; `poll` keeps it in step with [`State::focused`].
     pub chrome_hidden: bool,
     pub heat: Heat,
@@ -120,7 +124,7 @@ pub struct State {
     pub table_rows: Vec<usize>,
     /// The most the effects level may be for the rest of this session, set when frames were
     /// dropping at a higher one. The saved setting is left alone.
-    pub effects_cap: Option<runetype_core::EffectsLevel>,
+    pub effects_cap: Option<typhra_core::EffectsLevel>,
     /// A headless run or a test: no audio, no frame-rate judgements, nothing from the real clock.
     pub headless: bool,
     /// A replay video being rendered by a headless copy of the app.
@@ -201,6 +205,7 @@ impl State {
             clock: 0.0,
             last_key: f64::NEG_INFINITY,
             tab_armed: false,
+            has_focus: false,
             chrome_hidden: false,
             heat: Heat::default(),
             shake: None,
@@ -238,9 +243,9 @@ impl State {
     }
 
     /// The key sound to play: the chosen pack, or the theme's own when the setting is "theme".
-    pub fn sound_pack(&self) -> runetype_core::SoundPack {
+    pub fn sound_pack(&self) -> typhra_core::SoundPack {
         match self.settings.sound {
-            runetype_core::SoundPack::Theme => self.theme().sound,
+            typhra_core::SoundPack::Theme => self.theme().sound,
             pack => pack,
         }
     }
@@ -253,7 +258,7 @@ impl State {
 
     /// The effects level in force: the saved setting, unless this session has been capped
     /// lower because frames were dropping.
-    pub fn effects(&self) -> runetype_core::EffectsLevel {
+    pub fn effects(&self) -> typhra_core::EffectsLevel {
         self.effects_cap.map_or(self.settings.effects, |cap| cap.min(self.settings.effects))
     }
 
@@ -261,7 +266,7 @@ impl State {
     /// frames with GPU effects have been dropping. The setting itself is not changed, and
     /// choosing a level again in settings lifts the cap.
     pub fn limit_effects(&mut self) {
-        use runetype_core::EffectsLevel;
+        use typhra_core::EffectsLevel;
         if self.headless || self.effects() < EffectsLevel::Full {
             return;
         }
@@ -278,7 +283,7 @@ impl State {
             return None;
         }
         let x = &self.settings;
-        let key = runetype_core::pb_key_for(x.mode, &x.word_list, x.punctuation, x.numbers);
+        let key = typhra_core::pb_key_for(x.mode, &x.word_list, x.punctuation, x.numbers);
         self.history.best(&key).map(|record| record.result.wpm).filter(|wpm| *wpm > 0.0)
     }
 
@@ -336,6 +341,44 @@ impl State {
                 TestSession::text(Mode::Custom, if text.is_empty() { CUSTOM_FALLBACK } else { text }, options)
             }
         };
+        self.pristine = session.clone();
+        self.begin(session);
+    }
+
+    /// Starts a short drill made from the last result's weakest words: the ones with
+    /// mistakes first, then the slowest, each several times over in a shuffled order.
+    /// It runs as a custom test, so it never counts towards a personal best.
+    pub fn practise_slow_words(&mut self) {
+        let Some(outcome) = &self.outcome else { return };
+        let mut spans = outcome.record.result.word_spans(outcome.options);
+        spans.retain(|w| w.word.chars().count() >= 2);
+        spans.sort_by(|a, b| (b.mistakes > 0).cmp(&(a.mistakes > 0)).then(a.wpm.total_cmp(&b.wpm)));
+        let mut words: Vec<String> = Vec::new();
+        for span in spans {
+            if !words.contains(&span.word) {
+                words.push(span.word);
+            }
+            if words.len() == 6 {
+                break;
+            }
+        }
+        if words.is_empty() {
+            return;
+        }
+        let mut drill: Vec<String> = Vec::new();
+        for _ in 0..4 {
+            let mut round = words.clone();
+            for i in (1..round.len()).rev() {
+                round.swap(i, (self.rng.next_u64() % (i as u64 + 1)) as usize);
+            }
+            // The same word twice in a row reads as a stutter: move it along.
+            if round.len() > 1 && drill.last() == round.first() {
+                round.rotate_left(1);
+            }
+            drill.extend(round);
+        }
+        self.quote_source = None;
+        let session = TestSession::text(Mode::Custom, &drill.join(" "), self.settings.session_options());
         self.pristine = session.clone();
         self.begin(session);
     }
@@ -439,7 +482,7 @@ impl State {
             PbOutcome::Unranked
         };
         // With effects off there is no reveal: the numbers are simply there.
-        let stage = if self.effects() == runetype_core::EffectsLevel::Off { 2 } else { 0 };
+        let stage = if self.effects() == typhra_core::EffectsLevel::Off { 2 } else { 0 };
         self.outcome = Some(Outcome {
             record,
             pb,
@@ -463,7 +506,8 @@ impl State {
         let timer = match s.mode {
             Mode::Time(_) => format!("{}", s.remaining(now).unwrap_or(0.0).ceil() as u64),
             Mode::Zen => format!("{}", s.submitted()),
-            _ => format!("{}/{}", s.submitted().min(s.words.len()), s.words.len()),
+            // Words left, counting down like the clock does.
+            _ => format!("{}", s.words.len().saturating_sub(s.submitted())),
         };
         self.timer_text.set(timer);
         let wpm = if s.phase == Phase::Idle || s.elapsed(now) < 0.5 { 0.0 } else { s.live_wpm(now) };
@@ -535,7 +579,7 @@ impl State {
             self.notify(format!("The theme was not removed from storage: {error}"));
         }
         if self.settings.theme == id {
-            self.update_settings(|s| s.theme = runetype_core::config::DEFAULT_THEME.to_owned());
+            self.update_settings(|s| s.theme = typhra_core::config::DEFAULT_THEME.to_owned());
         }
     }
 }

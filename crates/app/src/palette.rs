@@ -2,7 +2,7 @@
 //! app can be driven without leaving the keyboard.
 
 use rune::{Cx, El, Key, KeyEvent, TextEdit, Tx, col, el, row, spacer, text, text_input};
-use runetype_core::{CaretStyle, EffectsLevel, Funbox, KeyboardLayout, Mode, QuoteLen, SoundPack, StopOnError, WordList};
+use typhra_core::{CaretStyle, EffectsLevel, Funbox, KeyboardLayout, Mode, QuoteLen, SoundPack, StopOnError, WordList};
 
 use crate::state::{Overlay, Screen, State};
 use crate::ui::Look;
@@ -325,8 +325,8 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
                 .gap(16.0)
                 .fill(t.text.alpha(0.03))
                 .child(look.keys(&["↑", "↓"], "move"))
-                .child(look.hint(&["enter"], "run"))
-                .child(look.hint(&["esc"], "close"))
+                .child(look.hint(&["Enter"], "run"))
+                .child(look.hint(&["Esc"], "close"))
                 .child(spacer())
                 .child(text(count).font(look.mono(11.0)).color(t.sub)),
         );
@@ -377,7 +377,7 @@ mod tests {
         assert_eq!(hint("mode: time 15"), "");
         assert_eq!(hint("punctuation"), "on");
         assert_eq!(hint("numbers"), "off");
-        assert_eq!(hint("theme: slate"), "current");
+        assert_eq!(hint("theme: navy"), "current");
     }
 
     #[test]
