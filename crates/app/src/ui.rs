@@ -15,6 +15,11 @@ use crate::theme::Theme;
 /// The page's side margin: everything hangs off this left edge (IDENTITY.md §3).
 pub const MARGIN: f32 = 56.0;
 
+/// The widest the page's column grows, however wide the window. Every screen sits in this
+/// one centred column: the passage, the results, the header and the shortcut line share
+/// their left and right edges.
+pub const MEASURE: f32 = 1040.0;
+
 /// A circular arrow, for the reset button.
 pub static RESTART: Icon = Icon {
     name: "restart",
@@ -27,6 +32,8 @@ pub struct Look {
     pub t: Theme,
     pub k: Kit,
     pub effects: EffectsLevel,
+    /// The room on each side of the page's column: the margin, or more in a wide window.
+    pub gutter: f32,
     /// The test text's style: the mono slot (whatever font the user chose) at their size.
     pub test: TextStyle,
 }
@@ -38,7 +45,8 @@ thread_local! {
 }
 
 impl Look {
-    pub fn new(s: &State) -> Look {
+    /// `page_width` is the width of the window's content, in points.
+    pub fn new(s: &State, page_width: f32) -> Look {
         let t = s.theme().clone();
         let k = KIT.with_borrow_mut(|cache| match cache {
             Some((theme, kit)) if *theme == t => kit.clone(),
@@ -49,10 +57,17 @@ impl Look {
             }
         });
         let size = s.settings.font_size;
-        Look { t, k, effects: s.effects(), test: TextStyle::new(size, 400.0).mono().lh((size * 1.8).round()) }
+        Look {
+            t,
+            k,
+            effects: s.effects(),
+            gutter: MARGIN.max((page_width - MEASURE) / 2.0),
+            test: TextStyle::new(size, 400.0).mono().lh((size * 1.8).round()),
+        }
     }
 
-    /// Interface text: the sans slot (Archivo).
+    /// Interface text. It is in the font the user chose, like the passage: both font slots
+    /// hold the same family (`fonts`).
     pub fn ui(&self, size: f32) -> TextStyle {
         TextStyle::new(size, 400.0)
     }
@@ -77,7 +92,8 @@ impl Look {
         e.focusable(true).keyboard_focus_only().press_on_return().focus_ring(2.0, 2.0, self.t.text)
     }
 
-    /// UI text in the mono slot, so the chrome matches the test text. Tabular by nature.
+    /// Small text in the mono slot. The slot holds the same family as the interface's, so
+    /// this differs from [`Look::ui`] in name only.
     pub fn mono(&self, size: f32) -> TextStyle {
         TextStyle::new(size, 400.0).mono()
     }
@@ -154,7 +170,7 @@ impl Look {
     }
 
     fn chip_label(&self, label: &str, selected: bool) -> El {
-        text(label).font(self.mono(14.0)).color(if selected { self.t.accent } else { self.t.sub })
+        text(label).font(self.ui(14.0)).color(if selected { self.t.accent } else { self.t.sub })
     }
 
     /// A chip that is one choice of a group: the selected one sits on a tinted pill, and when
@@ -168,7 +184,7 @@ impl Look {
                 .key(format!("{group}-selected"))
                 .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                 .radius(7.0)
-                .fill(self.t.accent.alpha(0.18))
+                .fill(self.selected_fill())
                 .inert();
             if self.effects != EffectsLevel::Off {
                 pill = pill.matched(format!("{group}-selected")).matched_in_place().matched_motion(Spring::new(0.26, 0.14));
@@ -181,7 +197,14 @@ impl Look {
     /// A chip that names what is checked (a toggle in a pill): selected reads as "on".
     pub fn toggle_chip(&self, key: impl Into<String>, label: &str, on: bool) -> El {
         let chip = self.chip(key, label, on).checked(on);
-        if on { chip.fill(self.t.accent.alpha(0.18)) } else { chip }
+        if on { chip.fill(self.selected_fill()) } else { chip }
+    }
+
+    /// What sits behind the current choice in a band: the page colour, so the choice reads
+    /// as cut out of the band and no new colour appears (a tint of the accent over the band
+    /// turns grey on a blue theme). On frosted glass there is no flat band to cut into.
+    fn selected_fill(&self) -> Color {
+        if self.glass() { self.t.accent.alpha(0.18) } else { self.t.bg }
     }
 
     /// A thin vertical rule between groups of chips.
@@ -240,7 +263,7 @@ impl Look {
             .cursor(Cursor::Pointer)
             .hover(Color::WHITE.alpha(0.08))
             .press(Color::BLACK.alpha(0.10))
-            .child(text(label).font(self.mono_bold(13.0)).color(ink))
+            .child(text(label).font(self.ui_strong(14.0)).color(ink))
     }
 }
 

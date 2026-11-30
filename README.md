@@ -36,7 +36,7 @@ motion and effects of the optional themes.
   bias practice words toward them).
 - **Look:** eight themes (Navy is the default; Slate is the old charcoal and yellow, Paper is
   light; Rune, Neon, Glass, Chrome and Terminal add materials), themes importable from JSON,
-  any installed font for the passage, three caret shapes,
+  any installed font for the whole app, three caret shapes,
   and an **Effects** level: `off · subtle · full · unhinged` (subtle by default; full and above
   add GPU glow, error zaps, grain and plastic keycaps through `rune-fx`; unhinged on a glowing
   theme turns the caret into a real lamp with `rune-light`). If frames start dropping, the

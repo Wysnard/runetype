@@ -5,7 +5,7 @@ use typhra_core::config::FONT_SIZE_RANGE;
 use typhra_core::{CaretStyle, EffectsLevel, Funbox, KeyboardLayout, Settings, SoundPack, StopOnError, WordList};
 
 use crate::state::State;
-use crate::ui::{Look, MARGIN};
+use crate::ui::Look;
 use crate::{fonts, palette};
 
 /// The width of the left column, where the section names sit.
@@ -80,7 +80,7 @@ fn theme_swatch(look: &Look, theme: &crate::theme::Theme, current: bool) -> El {
             s.update_settings(|x| x.theme = id);
         })
         .child(el().size(10.0, 10.0).radius(5.0).fill(theme.accent))
-        .child(text(theme.name.to_lowercase()).font(look.mono(13.0)).color(theme.text));
+        .child(text(theme.name.to_lowercase()).font(look.ui(14.0)).color(theme.text));
     if current {
         swatch = swatch.outline(2.0, 2.0, look.t.text);
     }
@@ -107,16 +107,19 @@ fn themes(s: &State, look: &Look) -> El {
     grid.child(look.chip("theme-import", "import…", false).on_press_tx(crate::view::dialogs::open_theme_import))
 }
 
+/// The fonts that ship with the app, each with a chip of its own.
+const BUNDLED_FONTS: [&str; 4] = [fonts::DEFAULT_FAMILY, fonts::CLASSIC_MONO, fonts::SANS_FAMILY, fonts::GROTESQUE];
+
 fn font_control(s: &State, look: &Look) -> El {
     let current = &s.settings.font_family;
     let mut group = look.pill();
-    for bundled in [fonts::DEFAULT_FAMILY, fonts::CLASSIC_MONO, fonts::SANS_FAMILY] {
+    for bundled in BUNDLED_FONTS {
         group = group.child(
             look.toggle_chip(format!("font-{bundled}"), &bundled.to_lowercase(), current.eq_ignore_ascii_case(bundled))
                 .on_press(move |s: &mut State| s.update_settings(|x| x.font_family = bundled.to_owned())),
         );
     }
-    let other = ![fonts::DEFAULT_FAMILY, fonts::CLASSIC_MONO, fonts::SANS_FAMILY].iter().any(|b| current.eq_ignore_ascii_case(b));
+    let other = !BUNDLED_FONTS.iter().any(|b| current.eq_ignore_ascii_case(b));
     let label = if other { format!("{}…", current.to_lowercase()) } else { "system fonts…".to_owned() };
     group.child(look.toggle_chip("font-more", &label, other).on_press_tx(|s: &mut State, tx| palette::open_with(s, tx, "font ")))
 }
@@ -130,7 +133,7 @@ fn font_size(s: &State, look: &Look) -> El {
                 .disabled(size <= FONT_SIZE_RANGE.0)
                 .on_press(|s: &mut State| s.update_settings(|x| x.font_size -= 2.0)),
         )
-        .child(text(format!("{size:.0}")).key("font-size").font(look.mono(14.0)).color(look.t.text).w(30.0).align(rune::Align::Center))
+        .child(text(format!("{size:.0}")).key("font-size").font(look.ui(14.0)).color(look.t.text).w(30.0).align(rune::Align::Center))
         .child(
             look.chip("font-larger", "+", false)
                 .label("Larger text")
@@ -224,7 +227,13 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             "The shape of the caret.",
             choices(look, "caret", &CaretStyle::ALL.map(|v| (v, v.label())), x.caret, |x, v| x.caret = v),
         ))
-        .child(setting(look, "font", "Passage font", "The typeface of the text you type. Any installed font works.", font_control(s, look)))
+        .child(setting(
+            look,
+            "font",
+            "Font",
+            "The typeface of the whole app: the passage, the numbers and the controls. Any installed font works.",
+            font_control(s, look),
+        ))
         .child(setting(look, "font-size", "Passage size", "The size of the text you type, in points.", font_size(s, look)))
         .child(setting(
             look,
@@ -303,6 +312,6 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             .min_h(0.0)
             .scroll(ScrollSpec { stick_bottom: false })
             .scroll_edge_fade(16.0)
-            .child(row().w_full().px(MARGIN).child(body)),
+            .child(row().w_full().px(look.gutter).child(body)),
     )
 }

@@ -8,7 +8,7 @@ use rune_kit::{Cell, SortDir, Table, TableColumn, TableStyle};
 use typhra_core::{History, Record, WordList};
 
 use crate::state::State;
-use crate::ui::{Look, MARGIN};
+use crate::ui::Look;
 use crate::view::{chart, keyboard};
 
 /// How many of the latest results the trend lines cover.
@@ -227,7 +227,7 @@ fn history(s: &State, look: &Look) -> El {
 pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     let t = &look.t;
     if s.history.results.is_empty() {
-        return col().key("stage").w_full().grow(1.0).min_h(0.0).px(MARGIN).justify_center().child(
+        return col().key("stage").w_full().grow(1.0).min_h(0.0).px(look.gutter).justify_center().child(
             col()
                 .key("stats-empty")
                 .gap(8.0)
@@ -239,7 +239,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
                 ),
         );
     }
-    let width = (cx.layout_size("stage").map_or(960.0, |[w, _]| w) - 2.0 * MARGIN).max(480.0);
+    let width = (cx.layout_size("stage").map_or(960.0, |[w, _]| w) - 2.0 * look.gutter).max(480.0);
     let lists: Vec<String> = {
         let mut names: Vec<String> =
             s.history.bests().iter().map(|r| WordList::display_name(&r.word_list)).filter(|n| !n.is_empty()).collect();
@@ -267,7 +267,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
             .min_h(0.0)
             .scroll(ScrollSpec { stick_bottom: false })
             .scroll_edge_fade(16.0)
-            .child(row().w_full().px(MARGIN).child(body)),
+            .child(row().w_full().px(look.gutter).child(body)),
     )
 }
 

@@ -15,7 +15,7 @@ use rune::render::{EffectPhase, EffectSite, KIND_EFFECT};
 use rune::{Color, El};
 use rune_fx::{
     ElectricParams, ElectricStyle, FireParams, FireStyle, Fx, FxFrame, FxLayer, FxOptions, FxRenderer, FxSlot, GlowParams, GlowStyle,
-    GrainParams, LiquidMetalParams, MeshGradientParams, PlasticParams, Rgb, Shape, SparkleParams, Stops,
+    GrainParams, MeshGradientParams, PlasticParams, Rgb, Shape, SparkleParams, Stops,
 };
 
 use rune_light::{Gi, Light, LightRenderer, Prim, Scene as LightScene, Settings};
@@ -43,15 +43,10 @@ pub const LAMP: u32 = 7;
 
 /// A slow mesh gradient in the theme's colours filling the slot: `[heat, 0, 0, 0]`.
 pub const MESH: u32 = 8;
-/// Liquid gold filling the slot, flowing for a few seconds from a start time: `[_, _, _, start]`.
-pub const METAL: u32 = 9;
 
 /// An `El::mark` for correctly typed letters. Under the lamp they are emitters: each typed
 /// line lights the page around it.
 pub const TYPED: u32 = 1;
-
-/// How long liquid metal keeps flowing after it appears, before it sets.
-const METAL_FLOWS_FOR: f32 = 3.5;
 
 /// How long a zap lasts, so views know when to remove its slot.
 pub const ZAP_LIFE: f64 = ElectricParams::ZAP_LIFE as f64;
@@ -93,11 +88,6 @@ pub fn plastic(color: Color, roughness: f32) -> El {
 /// A mesh-gradient background slot, livelier as `heat` rises.
 pub fn mesh(heat: f32) -> El {
     rune::effect(MESH).effect_data([heat, 0.0, 0.0, 0.0]).inert()
-}
-
-/// A liquid-gold surface that started flowing at `t0` on the frame clock.
-pub fn metal(t0: f64) -> El {
-    rune::effect(METAL).effect_data([0.0, 0.0, 0.0, t0 as f32]).inert()
 }
 
 /// A lamp slot in `color` at `intensity`. Place it where the light should hang (the caret).
@@ -154,14 +144,6 @@ fn layer(mark: u32, d: [f32; 4], shape: Shape, cx: &Scene) -> Option<FxLayer> {
             let colors = Stops::new(&[cx.bg, mix(cx.accent, 0.13 + 0.10 * heat), mix(cx.text, 0.035), cx.bg, mix(cx.accent, 0.07)]);
             let params = MeshGradientParams { colors, speed: 0.22, drift: 0.10 + 0.08 * heat, ..MeshGradientParams::dusk() };
             return Some(Fx::fill(params).on(shape).at(cx.ambient));
-        }
-        // Flows, then sets: the time stops advancing a few seconds after it appeared.
-        METAL => {
-            // Tuned for a small badge with text on it: broad, calm reflections and a shallow
-            // bevel, where the preset's are sized for a card.
-            let params =
-                LiquidMetalParams { scale: 240.0, flow: 0.35, bevel: 3.0, dome: 0.25, contrast: 0.62, ..LiquidMetalParams::gold() };
-            return Some(Fx::fill(params).on(shape).at(t.min(d[3] + METAL_FLOWS_FOR)));
         }
         FIRE if d[3] > 0.01 => Fx::fire(FireParams {
             style: FireStyle::Top,
@@ -317,10 +299,9 @@ struct Scene {
 }
 
 /// Whether a layer's own animation should keep frames coming this frame.
-fn keeps_moving(mark: u32, d: [f32; 4], layer: &FxLayer, live: bool, t: f32) -> bool {
+fn keeps_moving(mark: u32, layer: &FxLayer, live: bool) -> bool {
     match mark {
         GRAIN | MESH => live,
-        METAL => t < d[3] + METAL_FLOWS_FOR,
         _ => layer.is_animating(),
     }
 }
@@ -493,7 +474,7 @@ impl Compositor<State> for Gfx {
             let [x, y, w, h] = i.rect.map(|v| v / k);
             let radius = i.radii.iter().fold(0.0f32, |a, v| a.max(v.abs())) / k;
             let Some(layer) = layer(mark, i.uv, Shape::rounded(x, y, w, h, radius), &cx) else { continue };
-            moving |= keeps_moving(mark, i.uv, &layer, live, t);
+            moving |= keeps_moving(mark, &layer, live);
             at.push(n as u32);
             layers.push(layer);
             slots.push(FxSlot::default().scale(k).clip(i.clip, i.fade));

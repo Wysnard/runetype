@@ -82,7 +82,7 @@ const SCENES: &[Scene] = &[
             x.effects = typhra_core::EffectsLevel::Full;
         })
     }),
-    // A new personal best at full effects: the liquid-gold badge and the sparkle burst.
+    // A new personal best at full effects: the sparkle burst around the number.
     ("gold", |s| {
         s.update_settings(|x| x.effects = typhra_core::EffectsLevel::Full);
         demo::finish(s, demo::Typist::new(60.0));

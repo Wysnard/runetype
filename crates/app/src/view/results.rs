@@ -1,13 +1,12 @@
 //! The results screen: the word chart first, then the numbers in one ruled row, then what
 //! to do next as underlined text.
 
-use rune::tok::motion;
-use rune::{Cx, El, Spring, Transition, col, el, row, text};
+use rune::{Cx, El, Spring, col, el, row, text};
 use rune_kit::RollingText;
 use typhra_core::{EffectsLevel, Key, Mode, PbOutcome, WordList};
 
 use crate::state::{Outcome, State};
-use crate::ui::{Look, MARGIN};
+use crate::ui::Look;
 use crate::view::chart;
 
 /// A number that mounts showing zero and rolls up to its value when the outcome's stage
@@ -28,25 +27,12 @@ fn column(look: &Look, width: f32, caption: El, number: El) -> El {
     col().w(width).gap(2.0).pl(14.0).border_sides([0.0, 0.0, 0.0, 2.0], look.t.text).child(caption).child(number)
 }
 
-/// What the result means next to the best of its kind, said in a sentence beside the
-/// caption. A new best is in the accent colour (and in liquid gold at `Full` effects).
+/// What the result means next to the best of its kind, said in a sentence under the
+/// number. A new best is in the accent colour.
 fn standing(look: &Look, outcome: &Outcome) -> Option<El> {
     let t = &look.t;
     let quiet = |line: String| Some(text(line).key("pb-line").font(look.ui(14.0)).color(t.sub));
     match outcome.pb {
-        PbOutcome::Improved { .. } if look.effects >= EffectsLevel::Full => {
-            // Liquid gold that flows for a moment and sets.
-            let badge = row()
-                .key("pb-badge")
-                .role("status")
-                .px(10.0)
-                .h(22.0)
-                .center_y()
-                .radius(11.0)
-                .child(crate::gfx::metal(outcome.stage_at).key("pb-gold").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(11.0))
-                .child(text("Your best for this test.").font(look.ui_strong(13.0)).color(rune::Color::BLACK.alpha(0.9)));
-            Some(badge.transition(Transition::scale(0.6).combined(Transition::opacity())).transition_motion(motion::POP, motion::SNAP_EXIT))
-        }
         PbOutcome::Improved { .. } => {
             Some(text("Your best for this test.").key("pb-badge").role("status").font(look.ui(14.0)).color(t.accent))
         }
@@ -133,23 +119,23 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     let t = &look.t;
     let r = &outcome.record.result;
     let shown = outcome.stage >= 1;
-    let width = (cx.layout_size("stage").map_or(960.0, |[w, _]| w) - 2.0 * MARGIN).max(320.0);
+    let width = (cx.layout_size("stage").map_or(960.0, |[w, _]| w) - 2.0 * look.gutter).max(320.0);
     let spans = r.word_spans(outcome.options);
     let mistakes = r.keystrokes.iter().filter(|k| !k.correct && !matches!(k.key, Key::Backspace | Key::WordBackspace)).count();
 
     // The ruled row: words a minute (largest), accuracy, consistency, mistakes.
     let unit = width / 4.5;
     let caption = |label: &str| text(label).font(look.ui(14.0)).color(t.sub);
-    let mut first_caption = row().gap(5.0).child(caption("Words a minute."));
-    if let Some(standing) = standing(look, outcome) {
-        first_caption = first_caption.child(standing);
-    }
     let mut wpm = rolling(look, "result-wpm", r.wpm, "", shown, 104.0);
     if look.effects >= EffectsLevel::Full {
         // The live WPM readout flies here and grows into the result.
         wpm = wpm.matched("wpm-flight");
     }
-    let mut first = column(look, unit * 1.5, first_caption, wpm).key("headlines");
+    let mut first = column(look, unit * 1.5, caption("Words a minute"), wpm).key("headlines");
+    if let Some(standing) = standing(look, outcome) {
+        // Under the number, like the line under a personal best on the Stats screen.
+        first = first.child(standing);
+    }
     if outcome.pb.is_new_best() {
         first = first.children(burst(look, outcome.stage));
         if look.effects >= EffectsLevel::Full && outcome.stage >= 1 {
@@ -197,7 +183,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     }
     let notes = text(notes.join("   ")).key("result-note").font(look.ui(13.0)).color(t.sub);
 
-    let mut column = col().key("results").w_full().px(MARGIN).gap(30.0).pb(16.0);
+    let mut column = col().key("results").w_full().px(look.gutter).gap(30.0).pb(16.0);
     if !spans.is_empty() {
         column = column.child(chart::words(look, &spans, r.wpm, width, 220.0));
     }
