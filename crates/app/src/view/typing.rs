@@ -530,14 +530,14 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     let available = cx.layout_size("stage").map_or(960.0, |[w, _]| w) - 2.0 * (MARGIN - INSET);
     let fade = |e: El| if hidden { e.opacity(0.0).inert() } else { e.opacity(1.0) };
 
-    // The mode bar is centred; the passage hangs off the left margin.
+    // The mode bar, the passage and the controls under it are all centred on the page.
     let mut column = col().key("typing").w_full().grow(1.0).justify_center().gap(40.0).pb(48.0);
     column = column.child((if s.replay.is_some() { replay_bar(s, look) } else { fade(mode_bar(s, look)) }).self_center());
     let mut text_block = col().gap(6.0).px(MARGIN - INSET).child(words(s, cx, look, available));
     if let Some(source) = s.quote_source.as_deref() {
         text_block = text_block.child(text(format!("— {source}")).font(look.ui(14.0)).color(look.t.sub).px(INSET).pt(6.0));
     }
-    column = column.child(text_block);
+    column = column.child(text_block.self_center());
     if s.replay.is_none() {
         column = column.child(restart_button(s, look).self_center());
     }
