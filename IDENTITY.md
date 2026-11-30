@@ -74,6 +74,11 @@ average, the best test in the accent colour), the key map with weak keys in the 
 and the history as a ruled table. Settings: section names in a left column, one ruled row per
 setting, choices in the same band as the mode bar.
 
+**Loading.** The web page shows the typing screen's own two parts while the app downloads: the
+line along the top edge grows with the download, and the big numeral counts the percentage,
+labelled "percent loaded". It uses the saved theme's colours. Mockup:
+[design/loading.html](design/loading.html), option 3; built in `web/index.html`.
+
 ## 3a. Keyboard first
 
 Everything can be done without the mouse.

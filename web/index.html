@@ -7,20 +7,83 @@
 <title>Typhra</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231b1d21'/%3E%3Crect x='9' y='7' width='3' height='18' rx='1.5' fill='%23e8b84a'/%3E%3Cpath d='M15 22h9' stroke='%23dfe2e7' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
-  /* The page is the app's canvas; match the default theme so nothing flashes while it loads. */
-  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: none; background: #1b1d21; }
-  #status { position: fixed; inset: 0; display: grid; place-items: center; font: 14px ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: #666c77; padding: 24px; text-align: center; }
-  #status b { color: #e8b84a; font-weight: 600; }
+  /* While the app downloads, the page shows the typing screen's own two parts: the line along
+     the top edge and the big numeral, here counting the percentage that has arrived
+     (design/loading.html, option 3). Sizes and places match crates/app/src/view/typing.rs, and
+     the colours are the default theme's until the script below swaps in the saved one. */
+  :root { --bg: #0F1B3D; --ink: #F4EFD8; --mute: #6878AD; --accent: #FFD23F; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: none; background: var(--bg); }
+  /* Sometype Mono (assets/fonts, SIL OFL 1.1) cut down to the glyphs shown here, so the
+     numeral is in the app's typeface from the first paint without another request:
+       pyftsubset SometypeMono-Bold.ttf    --text="0123456789"     --flavor=woff2 --layout-features='' --no-hinting
+       pyftsubset SometypeMono-Regular.ttf --text="percent loaded" --flavor=woff2 --layout-features='' --no-hinting */
+  @font-face { font-family: "Loading"; font-weight: 700; src: url(data:font/woff2;base64,d09GMgABAAAAAAUoAAwAAAAACpQAAATbAAEAQgAAAAAAAAAAAAAAAAAAAAAAAAAAGyAcKgZgADQKhkyFQwE2AiQDGAsYAAQgBYlQByAbIgkIHoexeyQ+6mNkZAvNQTzPd2/eN/O3Vl7AaHwt2DDUmmhOxEISDlCoE/2fvtPezMaT1NimkjcouSmd3Dk9Gb+EjuaYShY7moq++LafaCmETEo0vBTuf23lT6KKdd4gpREz6SM6u1jcwaJ5VEuJ6PXU+nm+K8lSudTaaQ1nRSxwQdrZj2cLMGSlU+k+KYOBGhxA+x8AZnDSo2y1poeKzmZohtPQtDfgI8AF5RUrocTR+uKcw01soKSMBEKMKQoTAAR8HC5u2pvgDXzM1qX/3oL6hpyhRAD5KloAO+VAASqwVg7Figp2rGEID/0KH7TN5EVLOIpv2SoxV5IuQJ7Bc3froHpmD8MQCh7z+cSG1jUzFIvNiGT1ThXaa0hznYxeBfWVQsUukRbUslGksWB2EkQoRq4gHALkakqhWH+45Rg/Eo+rPYhh1hzYYSWBxLPR69eR5pRIhMiOC3VlEgMfCjddkSAxKiJKghRQT6ToauqKJCA+Oc0VrvjUoJA9YMjlI66hv4w0l8queFy9Sq4jaTGSwJVYYPJoOlq5Tcp+ooXn+VVnQH00sMCn6w4FyQ8cAfVVmfyxQnRhqO15NMcu9L52TaS9AOqL9qRneN2KFXOxZ33QB+H136fRQzftBg9UYXv3zX/wrxDysEPWWRiccelEnt4OFawcdzCDVVY5pjei6LymsvjoqJLvrHNSa1d1WWqKPNskx/SHNtYjXQV/mB2aZxTn7ex0LbxfJYtKdvDKZAsTAkNLKxIG2Q55blk+TVmGxsVkFBWddIHTl4DiHzPHv9OsndOTeKtcVT4JNmN2YK5Jgp9rUll8jH2JjVPZgMpcf9X5tMKKEllOScVJD+gddajnanfePnwFOPf6SLoTLSooYVuK4kKq6oITmnxO+HrW+DnEWc/gxEWnwSu9qvNHEZvefLUrPrlicfRO/UboHrWPq5J7eyWzOMurWNZXWlvbV5zNZPhiE9/U4KKxtalDF4LT6nyqaIuYIktpRKyHi3VZWrHVnhFbtxh3eBjZr4sPqawPTvJNOmSd0+eo+OjUEIc+G0ogQMR9PPTUKdON+CqgqBeAzwX+TlDCvw+r8//Wv5tlObUSEB4MEPBXhcsekv896+o7J39VSgLU8TBj0aQOM6ZM6zemFBhFDZ5uVOljTaWZQztNjRDAO0AJiIV3wARuACXEP3BIYwZcFokAHjpy4FOmFwRMcgGE6DwDES0WAOFRZlmLQRIaH3sfHUH1gXiWrxBSBCkGxowYNQNcnDB2/DnLxcQKfsQOr/dY4ETI0hhCuX5VIiZZoQjoofOZpS8yZ5gEBdYmsCHEhuP0OMsSHAzvV4tFhkU+aAa5i/b6d/way0GNGjLyrK+eR0kh13zkKYKD+oM/3IPSFfZUVMAE2BynHVTvT4HAY0IIxbiQkAEsDmyQJ47zOLigLTIUH3+mYCmEpKLbIwkPYyAZ5FgItYoHcSwRE5058F9IAawAmAS4NBZz/UWw5xFcctqg9EJDonEVk5QjxEWndOIX5FsTtjq3ZImLPcIwdoHo+F5gPNGzHD3Sb5kEseBrdx0Ax8W0Z2H6gMQG+gnBMXcFUF/7nV/5+BSiOBDMAcQsPAiglFad7i2PzYFgogj5duiHCxtyUP1DKQv3YdixLQfapNzEtnY+pRIB) format("woff2"); }
+  @font-face { font-family: "Loading"; font-weight: 400; src: url(data:font/woff2;base64,d09GMgABAAAAAASgAA8AAAAACOAAAARIAAEAQgAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbIBwqBmA/U1RBVEgAZBEICoYkhR0BNgIkAxoLGgAEIAWEcgcgGzYHI5IvzkyKfyaYp3+UCjs22r8FSdMk4JCs8WN6jx48T3V+f25VJ5PX9QyMzB58gDt6JXfyAa2EAPhp3g+pXPxwUgKQD972Bub/OsDw9zNdFK99ezj36qBOoAkO6OMyAKNP9PAAB8S3yK49cheCH4UAwQCAQhBsBAFskklFunsvH8eHBfC/AECJlks+arTQ9UvyyIlXhSO06jlyMR5QjpoNDKHTZSHNkgjKEKSU1soCBBj+1eWr09B5Np3t+ob/fkLfInmAAEhAOUA6GkHwoYBoFJCN2rVK5S6wZjsOXA+CRTQaUCi5GNSTgEZQ4gVAAFCABqLRCBCNxTgQTjgaSGcJK1jPZray/X9BOktYxno2sn/XbnaTa1ztKlcmgEkQY0cYXPyp8UAY8JdMBwAseBK8QgkQJAl2YnhI/LSw6PBgND485qgZTkCOvGOMHHnLdqZX5pBn/Sg781F35tlZwk5/hcOvLnECiiwJ54zyxwOt0+WwP42+01ThLrHB1HQ2aGPlrMT+TpNIcmXYaaqfw4ejg/266bMqHnXnhgTUmEWGaFtCrMNvQtFQhWu0yXhiC2K9IYtbr/wLLIldLzo5kihneIw4ifKwW/gDjcxTyK7nMb/RZsYzObVh+p0PL5yuljgithiZhcEm7MV+NTMXjPZ2zeqZ/WB0x3MDC4fyN84o2bh28fT5FbVHLsxLLeha2Fez/OEqKzv/avrM6Kampo3DI00bkHDUGKr8iei+qNzp8+bPnDkbO71wOG72e1ONTDMLN53YsiVaa2HhZNLcpP7nardMtIx25Y4l+f7xpUm5XcOLpqbgx9Fs9jjHtg03bVjX3N+7or52ZZ8dnXjSO7BobPr0wfLvX12Q9ENKi7djbKC7a/oAV5h77vvkhc7w2Lb6+rYNbe0ZzAnUbrkwK7ViavqsORX9ucJx+eOJBWvIMH3rWho3Dg4CE9n6+tcyYGuTukZmLpqaIqaR4VmICW7G37x7jUnzFm08sWULiBetO/TvlUHdQ1LhoUXdOeMtc3om9gcagyYuLC9t6tyX2F7sJGwZWVvJAXPPfb9c13nd1X15z77Q+cKX63swAAIInSXps32Lwpp/9Wn9LRC4uioX4LPydaH/u/99oM7r6wAvCgCB36pU3Sq4f98YgjAIRfylsOlklEYaSGMO1Uywn2pAgGA5TAXz8ZrDdBpgcHCRFQQ8DTkQEnkaKEJ5F2ha+RpYFEo28JAoo8BLvqymh1IrFzMIBMtzcA/6rft5seXjLhziJtVS5WgyGk/RR3H0hpDnTcyGX7MjQI8U0gynLu6zLHIFaYZaKs/jbD4cSp2rggwohKK/BiADLiDKs2G2AVI/HLS9uV1eXBYBTseD0dFCC6baoeECBFmPvouGr6CWuuXHjy7RSh0oeEsC1r4wS0YfSBJfCXwQ0sGAwFOmUvl9d/nzR/xSxxwHmr4gxJEP8P9VzQ4yAAA=) format("woff2"); }
+  #status { position: fixed; inset: 0; z-index: 1; pointer-events: none; font: 15px "Loading", ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--mute); transition: opacity 120ms; }
+  #line { position: absolute; left: 0; top: 0; width: 100%; height: 4px; background: var(--accent); transform-origin: left; transform: scaleX(0); transition: transform 160ms linear; }
+  /* The page's column: the 56-point margin, or more in a window wider than 1040 points. */
+  #clock { position: absolute; left: max(56px, (100% - 1040px) / 2); top: 0; height: 96px; display: flex; align-items: center; }
+  #clock span { display: flex; align-items: baseline; gap: 14px; }
+  #percent { font-size: 56px; font-weight: 700; line-height: 59px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ink); }
+  /* When the app can't start, the message takes the page instead. */
+  #status.failed { display: grid; place-items: center; padding: 24px; text-align: center; font: 14px ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  @media (prefers-reduced-motion: reduce) { #status, #line { transition: none; } }
 </style>
-<div id="status"><span><b>rune</b>type is loading…</span></div>
+<script>
+// Use the saved theme's colours before anything is painted, so the page doesn't change colour
+// when the app takes over. web/build.sh fills the table from assets/themes; an imported theme
+// is read from where the app stores it. Anything unreadable leaves the default colours.
+try {
+    const BUILTIN = {/*themes*/};
+    const stored = key => localStorage.getItem('typhra.' + key) ?? localStorage.getItem('runetype.' + key);
+    const id = JSON.parse(stored('settings') ?? '{}').theme;
+    let colours = BUILTIN[id];
+    if (!colours) {
+        const theme = JSON.parse(stored('themes') ?? '[]').find(t => t.id === id);
+        const p = theme?.[theme.appearance ?? ('dark' in theme ? 'dark' : 'light')];
+        if (p) colours = [p.bg, p.text, p.sub ?? `color-mix(in srgb, ${p.bg} 62%, ${p.text})`, p.accent];
+    }
+    if (colours?.every(c => CSS.supports('color', c))) {
+        ['--bg', '--ink', '--mute', '--accent'].forEach((name, i) => document.documentElement.style.setProperty(name, colours[i]));
+    }
+} catch {}
+</script>
+<div id="status" role="status"><div id="line"></div><div id="clock"><span><b id="percent">0</b>percent loaded</span></div></div>
 <script type="module">
 import init from './app.js';
 const status = document.querySelector('#status');
+// The size of app_bg.wasm, which web/build.sh writes here. The server's Content-Length can't
+// stand in for it: on a compressed response it counts the compressed bytes, while the
+// bytes counted below are the unpacked ones.
+const SIZE = /*wasm-bytes*/0;
 try {
-    await init();
-    status.remove();
+    const response = await fetch(new URL('app_bg.wasm', import.meta.url));
+    if (!response.ok) throw new Error(`app_bg.wasm: ${response.status} ${response.statusText}`.trim());
+    let module = response;
+    if (response.body && SIZE) {
+        const line = document.querySelector('#line'), percent = document.querySelector('#percent');
+        let got = 0;
+        const counted = response.body.pipeThrough(new TransformStream({
+            transform(chunk, out) {
+                got += chunk.byteLength;
+                const done = Math.min(1, got / SIZE);
+                line.style.transform = `scaleX(${done})`;
+                percent.textContent = Math.floor(done * 100);
+                out.enqueue(chunk);
+            },
+        }));
+        // Still a wasm response, so the browser compiles it as it arrives.
+        module = new Response(counted, { headers: { 'content-type': 'application/wasm' } });
+    } else {
+        // No size to measure against: a page served without the build step. Show no number.
+        document.querySelector('#clock').remove();
+    }
+    await init({ module_or_path: module });
+    status.style.opacity = 0;
+    setTimeout(() => status.remove(), 120);
 } catch (error) {
     // Say what went wrong instead of leaving a blank page.
+    status.className = 'failed';
     status.textContent = 'Typhra could not start: ' + String(error?.message ?? error);
     console.error(error);
 }
