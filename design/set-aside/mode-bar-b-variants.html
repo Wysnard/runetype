@@ -1,0 +1,102 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Segmented mode bar variants</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&family=Sometype+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  h3 { font-size: 18px; margin: 26px 0 4px; }
+  h3:first-child { margin-top: 0; }
+  .intro { margin: 0 0 10px; color: var(--muted-foreground); font-size: 14px; line-height: 1.5; max-width: 66ch; }
+  .frame { width: 100%; aspect-ratio: 1200 / 330; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--border); }
+  .stage { width: 1200px; height: 330px; position: relative; overflow: hidden; box-sizing: border-box; font-family: "Archivo", sans-serif;
+           --bg:#0F1B3D; --ink:#F4EFD8; --mute:#6878AD; --accent-c:#FFD23F; --raise:#18275A; --rule:#2A3A70;
+           background: var(--bg); color: var(--ink); }
+  .stage * { box-sizing: border-box; }
+  .nav { position: absolute; right: 64px; top: 46px; display: flex; gap: 28px; font-size: 17px; color: var(--mute); }
+  .nav b { color: var(--ink); font-weight: 600; }
+  .pass { position: absolute; left: 64px; top: 196px; font-family: "Sometype Mono", monospace; font-size: 32.5px; line-height: 1.85; white-space: nowrap; color: var(--mute); }
+  .pass::before { content: ""; position: absolute; left: -2px; top: 14px; width: 4px; height: 40px; background: var(--accent-c); }
+  .bar { position: absolute; left: 64px; top: 96px; display: flex; align-items: center; font-size: 19px; color: var(--mute); }
+  .seg { display: flex; align-items: center; }
+  .seg span { padding: 0 15px; height: 44px; display: flex; align-items: center; gap: 9px; white-space: nowrap; }
+  svg.ic { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* 1. Filled bar, no outline */
+  .v1 .bar { background: var(--raise); padding: 4px; gap: 4px; }
+  .v1 .seg + .seg { border-left: 2px solid var(--rule); padding-left: 4px; }
+  .v1 .on { background: var(--accent-c); color: var(--bg); font-weight: 600; }
+  .v1 .tg.on { background: none; color: var(--accent-c); }
+
+  /* 2. Three separate groups */
+  .v2 .bar { gap: 14px; }
+  .v2 .seg { border: 2px solid var(--rule); padding: 3px; }
+  .v2 .on { background: var(--accent-c); color: var(--bg); font-weight: 600; }
+  .v2 .tg.on { background: none; color: var(--accent-c); }
+
+  /* 3. Cream block, accent kept for typing */
+  .v3 .bar { border: 2px solid var(--rule); padding: 3px; }
+  .v3 .seg + .seg { border-left: 2px solid var(--rule); margin-left: 3px; padding-left: 3px; }
+  .v3 .on { background: var(--ink); color: var(--bg); font-weight: 600; }
+  .v3 .tg.on { background: none; color: var(--ink); }
+
+  /* 4. Outlined current choice */
+  .v4 .bar { background: var(--raise); padding: 4px; }
+  .v4 .seg + .seg { margin-left: 14px; }
+  .v4 .on { box-shadow: inset 0 0 0 2px var(--accent-c); color: var(--accent-c); font-weight: 600; }
+  .v4 .tg.on { box-shadow: none; }
+
+  /* 5. With icons, like Monkeytype's */
+  .v5 .bar { background: var(--raise); padding: 4px; gap: 4px; }
+  .v5 .seg + .seg { border-left: 2px solid var(--rule); padding-left: 4px; }
+  .v5 .on { background: var(--accent-c); color: var(--bg); font-weight: 600; }
+  .v5 .tg.on { background: none; color: var(--accent-c); }
+
+  /* 6. Full width, equal cells */
+  .v6 .bar { left: 64px; right: 64px; border-top: 2px solid var(--rule); border-bottom: 2px solid var(--rule); }
+  .v6 .seg { flex: 1; }
+  .v6 .seg span { flex: 1; justify-content: center; padding: 0; height: 52px; }
+  .v6 .seg + .seg { border-left: 2px solid var(--rule); }
+  .v6 .seg.m { flex: 2.2; }
+  .v6 .on { background: var(--accent-c); color: var(--bg); font-weight: 600; }
+  .v6 .tg.on { background: none; color: var(--accent-c); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const PASS = "the river kept its slow pace through the valley while<br>people on the bridge stopped to watch small boats drift";
+const NAV = `<div class="nav"><b>Practice</b><span>Stats</span><span>Settings</span></div>`;
+const I = {
+  punctuation: '<path d="M8 3v7M8 13v.5"/>',
+  numbers: '<path d="M5 2l-1.5 12M11.5 2L10 14M2.5 5.5h12M1.5 10.5h12"/>',
+  time: '<circle cx="8" cy="8.5" r="6"/><path d="M8 5.5v3l2 1.5"/>',
+  words: '<path d="M2 4h12M2 8h12M2 12h8"/>',
+  quote: '<path d="M3 11c0-4 1-6 4-7M9 11c0-4 1-6 4-7"/>',
+  zen: '<path d="M1 13l5-7 3 4 2-2 4 5z"/>',
+  custom: '<path d="M10 2.5a3 3 0 0 0 3.5 3.5L7 12.5a1.8 1.8 0 0 1-2.5-2.5L11 3.5"/>',
+};
+function bar(icons) {
+  const ic = k => icons && I[k] ? `<svg class="ic" viewBox="0 0 16 16">${I[k]}</svg>` : "";
+  const tg = (t, on) => `<span class="tg ${on ? "on" : ""}">${ic(t)}${icons ? t : (on ? "● " : "○ ") + t}</span>`;
+  const s = (t, on) => `<span class="${on ? "on" : ""}">${ic(t)}${t}</span>`;
+  return `<div class="bar"><div class="seg">${tg("punctuation", false)}${tg("numbers", true)}</div>
+    <div class="seg m">${["time", "words", "quote", "zen", "custom"].map(m => s(m, m === "time")).join("")}</div>
+    <div class="seg">${["15", "30", "60", "120"].map(n => s(n, n === "30")).join("")}</div></div>`;
+}
+const V = [
+  ["v1", "1. Filled bar", "The outline becomes a slightly lighter band of navy, so the bar reads as one solid control. Groups are split by thin rules.", false],
+  ["v2", "2. Three separate groups", "Toggles, modes and lengths each get their own box, so it is clear that one choice is made in each.", false],
+  ["v3", "3. Cream selection", "The current choice is a cream block instead of yellow. Yellow stays for the caret and mistakes, so the bar is calmer.", false],
+  ["v4", "4. Outlined selection", "On the filled bar, the current choice is outlined in yellow rather than filled. Quieter than a solid block, still clear.", false],
+  ["v5", "5. With icons", "Version 1 with a small icon before each item, as Monkeytype does. Easier to scan once you know the icons.", true],
+  ["v6", "6. Full-width ruled row", "The bar spans the whole grid between two rules, with equal cells. Strongest Swiss feel and the least like Monkeytype.", false],
+];
+document.getElementById("root").innerHTML = V.map(([k, t, d, ic]) => `<h3>${t}</h3><p class="intro">${d}</p>
+  <div class="frame"><div class="stage ${k}">${NAV}${bar(ic)}<div class="pass">${PASS}</div></div></div>`).join("");
+function fit() { document.querySelectorAll(".frame").forEach(f => { f.firstElementChild.style.zoom = f.clientWidth / 1200; }); }
+fit(); addEventListener("resize", fit);
+</script>
+</body>
+</html>

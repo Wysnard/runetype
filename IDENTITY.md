@@ -1,0 +1,149 @@
+# Identity
+
+This brief says what the app is, so that every design decision can be checked against it. It
+sits above [CONCEPT.md](CONCEPT.md) (motion and effects) and wins where the two disagree.
+
+The app is named **Typhra** (it was runetype until 2026-11-30). The GitHub repository keeps the
+old name for now.
+
+> Status: all four screens are agreed and built. Items under "Open decisions" are not settled.
+> Mockups: [design/default-theme.html](design/default-theme.html) (Practice, Results) and
+> [design/stats-and-settings.html](design/stats-and-settings.html). Everything that was explored
+> and set aside is in `design/set-aside/`.
+
+**Scope.** This brief defines the default theme: what someone sees the first time they open the
+app. The other themes and the GPU effects stay available. They may be reworked later to sit
+better with this look, but they are not part of this redesign. The app keeps its three screens:
+Practice, Stats and Settings.
+
+---
+
+## 1. What it is
+
+A typing-practice app that is **minimalist, modern and highly customisable**.
+
+In one line: **an empty page while you type, and a clear picture of your run when you stop.**
+
+## 2. What makes it recognisable
+
+Users can change colours and fonts, so the identity can't depend on them. It comes from three
+things that stay the same in every theme:
+
+1. **The clean typing screen.** While you type there are three things on screen: the passage, a
+   countdown number, and a thin line along the top edge that grows with elapsed time. Nothing
+   else, unless you press Tab to bring up the restart button.
+2. **The word chart.** Results show the run as one block for each word: wide is slow, tall is
+   fast, and colour marks a mistake. It tells you which words to practise, and "Practise the slow
+   words" turns it into the next test.
+3. **Big numerals on a ruled grid.** Numbers are set large and heavy in a row divided by thin
+   rules. The countdown is the only number on the typing screen.
+
+**Results layout:** the word chart fills the top half, with a dashed line at your average. Under
+it, one ruled row holds words a minute (largest), accuracy, consistency and mistakes. Actions
+are underlined text below.
+
+## 3. Visual principles
+
+- **Type and grid do the work.** A strict left-aligned grid, heavy numerals, thin ruled lines. No
+  cards or shadows. The only rounded containers are the mode bar and the choice bands in
+  Settings, which share one style.
+- **One accent colour, used for meaning.** It marks the caret, the time line, mistakes and the
+  headline message. It is never used for decoration. The one other use is the
+  current choice in the mode bar and in a Settings band.
+- **The mode bar is kept from the original app.** One centred row above the passage: the punctuation and
+  numbers toggles, the five modes, then the lengths, in a rounded band with the current choices
+  tinted. Only its colours change. Actions elsewhere (for example "Go again" on the results
+  screen) are underlined text.
+- **Two typefaces.** A grotesque sans for the interface and numerals, and a humanist monospace
+  for the passage. (The mockup uses Archivo and Sometype Mono, both open-licensed.)
+- **Chrome disappears.** The mode bar, the menu and the shortcut line are visible before a
+  test and vanish on the first keystroke.
+
+**Default colours** (the Navy theme, set E): background `#0F1B3D` navy, text `#F4EFD8` cream, muted `#6878AD`,
+accent `#FFD23F` yellow. The theme does not follow the system's light or dark setting; you pick
+a theme in Settings.
+
+**Stats and Settings.** Both keep their current content. Stats: ruled rows of big numerals for
+the overview and personal bests, speed and accuracy as one bar per test (dashed line at the
+average, the best test in the accent colour), the key map with weak keys in the accent colour,
+and the history as a ruled table. Settings: section names in a left column, one ruled row per
+setting, choices in the same band as the mode bar.
+
+## 3a. Keyboard first
+
+Everything can be done without the mouse.
+
+- **Restart button.** A small ↻ button sits centred under the passage. The first Tab focuses
+  it and Enter restarts the same test, so restarting is always *Tab, Enter*. While typing the
+  button is hidden; pressing Tab shows it already focused, and any other key carries on typing.
+- **Results.** The first Tab focuses "Go again" (the results screen's restart), so *Tab, Enter*
+  goes again here too.
+- **Tab moves, Enter chooses.** After that first Tab, Tab and ⇧ Tab move a focus outline through
+  everything else you can choose: the mode bar, the menu and the results actions.
+- **Shortcut line.** Whenever you are not typing, a line along the bottom names the keys (*Tab
+  Enter restart, Esc new passage, ⌘ ⇧ P commands, ⌘ , settings*). It hides on the first
+  keystroke.
+- **Changing the test**, two ways: click a choice in the mode bar, or press ⌘ ⇧ P and type, for
+  example "words 50". Every choice and setting is a command.
+
+## 4. Voice
+
+- Sentence case, plain words, second person. The mode bar keeps its lowercase labels.
+- Labels say what a number means: "words a minute", "98% accurate", "seconds left".
+- Results speak to you: *"72 words a minute. Your best for this test."*
+
+## 5. Customisation
+
+Customising means choosing, not arranging:
+
+- the test, through the mode bar
+- the theme (a background, a text colour, a muted colour and one accent) and the two fonts
+- optional extras that are off by default: live speed, on-screen keyboard, pace ghost, sound
+
+The layout itself is fixed. There are no movable blocks.
+
+## 6. Modes
+
+Every mode keeps the same typing screen. Only the number and the top line change meaning.
+
+| Mode | The number | The top line |
+| --- | --- | --- |
+| Time | seconds left | time used |
+| Words | words left | text done |
+| Quote | words left | text done |
+| Zen | words typed, counting up | none |
+| Custom | words left | text done |
+
+In quote mode the source is shown under the quote.
+
+## 7. Keep vs drop
+
+**Keep** what every typing app shares: WPM and accuracy; time, words, quote, zen and custom
+modes; `Tab`, `Enter` to restart; local stats. The mode bar is also kept, by choice.
+
+**Drop** what belongs to Monkeytype's look: the yellow-on-charcoal palette, the two-tone
+lowercase wordmark, the results grid with a line chart and ✕ markers, and lowercase-everything
+wording.
+
+## 8. The test
+
+Before shipping a screen, check:
+
+1. With the logo cropped out, could it be mistaken for Monkeytype? If yes, it isn't done.
+2. Does it still look like this app in a different colour theme?
+3. Is there one accent colour, and is it used only for meaning?
+4. Outside the mode bar, does every label read as plain, sentence-case English?
+5. On the typing screen: is anything visible besides the passage, the countdown and the time
+   line? If so, it must be an extra the user switched on.
+
+## 9. Open decisions
+
+- **Registering the name.** `typhra.com`, `typhra.app`, `typhra.dev` and the `typhra` crate were
+  free on 2026-11-30 and still need registering. Trademark and app-store checks are not done.
+  The GitHub repository and its Pages address still say runetype.
+- **The old layout.** The new layout applies to every theme. Slate keeps the old charcoal and
+  yellow colours, but no theme brings back the old layout.
+
+Settled while building: the default theme is called **Navy**; mistakes in the passage are in
+the accent colour and underlined; "Practise these keys" on the Stats screen turns on weak-keys
+practice and starts a test.

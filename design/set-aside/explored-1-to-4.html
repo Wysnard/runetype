@@ -1,0 +1,303 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Identity directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&family=DM+Mono:wght@400;500&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@400;500;600&family=Instrument+Sans:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Red+Hat+Mono:wght@400;500&family=Sometype+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  .dir { margin: 0 0 24px; }
+  .dir h3 { font-size: 20px; margin: 0 0 4px; }
+  .dir > p { margin: 0 0 14px; color: var(--muted-foreground); font-size: 14px; line-height: 1.5; max-width: 62ch; }
+  .cap { font-size: 13px; color: var(--muted-foreground); margin: 14px 0 8px; }
+  .frame { width: 100%; aspect-ratio: 1200 / 750; overflow: hidden; border-radius: var(--radius); margin-bottom: 10px; border: 1px solid var(--border); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stage { width: 1200px; height: 750px; position: relative; overflow: hidden; box-sizing: border-box; }
+  .stage * { box-sizing: border-box; }
+  .caret { display: inline-block; width: 0; position: relative; }
+  .caret::after { content: ""; position: absolute; left: -2px; top: -1.0em; width: 3px; height: 1.25em; background: var(--accent-c); }
+
+  /* ---------- 1. Modular ---------- */
+  .d1 { font-family: "Instrument Sans", sans-serif; background: var(--bg); color: var(--ink); padding: 24px;
+        display: grid; grid-template-columns: repeat(12, 1fr); gap: 10px; }
+  .d1.A { --bg:#DEDCD6; --block:#F1F0EC; --ink:#151515; --mute:#8C8A84; --accent-c:#FF4F17; --on-accent:#151515; }
+  .d1.B { --bg:#101314; --block:#1B2022; --ink:#E9EEEC; --mute:#6C7774; --accent-c:#5CE1B5; --on-accent:#0C1512; }
+  .d1.typing { grid-template-rows: 128px 1fr 176px; }
+  .d1.results { grid-template-rows: 1fr 1fr 132px; }
+  .d1 .b { background: var(--block); border-radius: 6px; padding: 14px 16px; position: relative; display: flex; flex-direction: column; min-width: 0; }
+  .d1 .lab { font-size: 13px; color: var(--mute); display: flex; justify-content: space-between; }
+  .d1 .grip { letter-spacing: 2px; opacity: .6; }
+  .d1 .big { font-size: 44px; font-weight: 500; letter-spacing: -0.02em; margin-top: auto; font-variant-numeric: tabular-nums; line-height: 1; }
+  .d1 .unit { font-size: 13px; color: var(--mute); margin-top: 6px; }
+  .d1 .opts { display: flex; gap: 6px; margin-top: auto; align-items: center; }
+  .d1 .opt { width: 40px; height: 40px; border-radius: 4px; display: grid; place-items: center; font-size: 15px; border: 1.5px solid color-mix(in srgb, var(--mute) 45%, transparent); }
+  .d1 .opt.on { background: var(--ink); color: var(--block); border-color: var(--ink); }
+  .d1 .src { margin-left: auto; font-size: 20px; font-weight: 500; }
+  .d1 .bar { height: 4px; background: color-mix(in srgb, var(--mute) 30%, transparent); margin-top: 10px; }
+  .d1 .bar i { display: block; height: 100%; width: 40%; background: var(--ink); }
+  .d1 .ticks { display: flex; gap: 2px; margin-top: 10px; flex-wrap: wrap; height: 12px; overflow: hidden; }
+  .d1 .ticks i { width: 3px; height: 12px; background: var(--ink); }
+  .d1 .ticks i.x { background: var(--accent-c); }
+  .d1 .pass { font-family: "DM Mono", monospace; font-size: 31px; line-height: 1.8; padding: 6px 12px; margin: auto 0; white-space: nowrap; }
+  .d1 .todo { color: var(--mute); }
+  .d1 .err { color: var(--accent-c); text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 3px; }
+  .d1 .kb { margin: auto; display: flex; flex-direction: column; gap: 5px; align-items: center; }
+  .d1 .kr { display: flex; gap: 5px; }
+  .d1 .k { width: 34px; height: 30px; border-radius: 3px; background: color-mix(in srgb, var(--mute) 22%, transparent); font-size: 12px; display: grid; place-items: center; color: var(--mute); }
+  .d1 .k.next { background: var(--accent-c); color: var(--on-accent); }
+  .d1 .k.sp { width: 230px; }
+  .d1 .add { background: none; border: 1.5px dashed color-mix(in srgb, var(--mute) 60%, transparent); align-items: center; justify-content: center; color: var(--mute); font-size: 16px; text-align: center; gap: 6px; }
+  .d1 .add b { font-size: 26px; font-weight: 400; color: var(--ink); }
+  .d1 .hero { background: var(--accent-c); color: var(--on-accent); }
+  .d1 .hero .lab, .d1 .hero .unit { color: inherit; opacity: .75; }
+  .d1 .hero .big { font-size: 230px; letter-spacing: -0.05em; line-height: .85; }
+  .d1 .inv { background: var(--ink); color: var(--block); }
+  .d1 .inv .lab { color: inherit; opacity: .6; }
+  .d1 .act { font-size: 28px; font-weight: 500; margin-top: auto; }
+  .d1 svg { width: 100%; flex: 1; min-height: 0; margin-top: 8px; }
+  .d1 .mk { display: flex; gap: 8px; margin-top: auto; }
+  .d1 .mk span { height: 44px; padding: 0 12px; border-radius: 4px; background: color-mix(in srgb, var(--mute) 22%, transparent); font-family: "DM Mono", monospace; font-size: 18px; display: flex; gap: 8px; align-items: center; }
+  .d1 .mk em { font-style: normal; color: var(--accent-c); font-size: 14px; }
+
+  /* ---------- 2. Swiss ---------- */
+  .d2 { font-family: "Archivo", sans-serif; background: var(--bg); color: var(--ink); }
+  .d2.A { --bg:#F1F2F0; --ink:#121417; --mute:#9A9FA3; --accent-c:#E8112D; }
+  .d2.B { --bg:#0F1B3D; --ink:#F4EFD8; --mute:#6878AD; --accent-c:#FFD23F; }
+  .d2 .sent { position: absolute; left: 64px; top: 52px; width: 720px; font-size: 31px; line-height: 1.38; font-weight: 500; letter-spacing: -0.01em; }
+  .d2 .sent u { text-decoration-thickness: 3px; text-underline-offset: 6px; }
+  .d2 .nav { position: absolute; right: 64px; top: 56px; text-align: right; font-size: 17px; line-height: 1.7; color: var(--mute); }
+  .d2 .nav b { color: var(--ink); font-weight: 600; display: block; }
+  .d2 .pass { position: absolute; left: 64px; top: 232px; font-family: "Sometype Mono", monospace; font-size: 32.5px; line-height: 1.85; white-space: nowrap; }
+  .d2 .todo { color: var(--mute); }
+  .d2 .err { color: var(--accent-c); text-decoration: line-through; text-decoration-thickness: 3px; }
+  .d2 .caret::after { width: 4px; }
+  .d2 .live { position: absolute; left: 64px; bottom: 54px; font-size: 20px; }
+  .d2 .live b { font-size: 60px; font-weight: 800; letter-spacing: -0.03em; display: block; line-height: 1; }
+  .d2 .count { position: absolute; right: 40px; bottom: -78px; font-size: 400px; font-weight: 800; letter-spacing: -0.06em; line-height: .8; color: var(--accent-c); font-variant-numeric: tabular-nums; }
+  .d2 .countlab { position: absolute; right: 500px; bottom: 54px; font-size: 20px; text-align: right; }
+  .d2 .rnum { position: absolute; left: 44px; top: 4px; font-size: 440px; font-weight: 800; letter-spacing: -0.06em; line-height: 1; }
+  .d2 .rlab { position: absolute; left: 66px; top: 408px; font-size: 30px; font-weight: 500; }
+  .d2 .rlab span { color: var(--accent-c); }
+  .d2 .tbl { position: absolute; right: 64px; top: 64px; width: 380px; }
+  .d2 .row { display: flex; justify-content: space-between; align-items: baseline; border-top: 2px solid var(--ink); padding: 10px 0 16px; font-size: 17px; }
+  .d2 .row b { font-size: 30px; font-weight: 600; letter-spacing: -0.01em; }
+  .d2 .bars { position: absolute; left: 64px; right: 64px; bottom: 116px; height: 120px; display: flex; gap: 5px; align-items: flex-end; border-bottom: 2px solid var(--ink); }
+  .d2 .bars i { flex: 1; background: var(--ink); }
+  .d2 .bars i.x { background: var(--accent-c); }
+  .d2 .foot { position: absolute; left: 64px; right: 64px; bottom: 50px; display: flex; gap: 36px; font-size: 20px; font-weight: 500; }
+  .d2 .foot u { text-decoration-thickness: 3px; text-underline-offset: 6px; }
+  .d2 .foot span { color: var(--mute); margin-left: auto; font-weight: 400; font-size: 16px; }
+
+  /* ---------- 3. Soft ---------- */
+  .d3 { font-family: "Manrope", sans-serif; color: var(--ink); background: var(--bgimg), var(--bg); display: flex; flex-direction: column; align-items: center; }
+  .d3.A { --bg:#14121C; --ink:#F3F0FA; --mute:#746E8C; --a1:#FFB48A; --a2:#F27DB0; --soft:rgba(255,255,255,.07); --accent-c:#FFB48A;
+          --bgimg: radial-gradient(600px 380px at 22% 108%, rgba(242,125,176,.28), transparent 70%), radial-gradient(640px 420px at 84% -12%, rgba(255,180,138,.2), transparent 70%); }
+  .d3.B { --bg:#ECEEF5; --ink:#1B1D2A; --mute:#9CA2B6; --a1:#4F6BFF; --a2:#A55CFF; --soft:rgba(255,255,255,.75); --accent-c:#4F6BFF;
+          --bgimg: radial-gradient(600px 380px at 22% 108%, rgba(165,92,255,.22), transparent 70%), radial-gradient(640px 420px at 84% -12%, rgba(79,107,255,.2), transparent 70%); }
+  .d3 .pick { margin-top: 44px; background: var(--soft); border-radius: 999px; padding: 13px 24px; font-size: 17px; font-weight: 500; display: flex; gap: 10px; align-items: center; }
+  .d3 .pick svg { width: 12px; height: 12px; opacity: .6; }
+  .d3 .lines { margin-top: 118px; text-align: center; font-family: "Red Hat Mono", monospace; white-space: nowrap; }
+  .d3 .l0 { font-size: 26px; opacity: .28; }
+  .d3 .l1 { font-size: 35px; margin: 34px 0; }
+  .d3 .l2 { font-size: 26px; opacity: .3; filter: blur(.6px); }
+  .d3 .todo { color: var(--mute); }
+  .d3 .err { color: var(--a2); }
+  .d3 .cur { background: color-mix(in srgb, var(--a1) 20%, transparent); border-radius: 16px; padding: 8px 12px; margin: 0 -12px; }
+  .d3 .caret::after { width: 5px; border-radius: 3px; left: -3px; background: linear-gradient(var(--a1), var(--a2)); box-shadow: 0 0 22px var(--a1); }
+  .d3 .prog { margin-top: 96px; width: 380px; height: 8px; border-radius: 8px; background: var(--soft); }
+  .d3 .prog i { display: block; width: 40%; height: 100%; border-radius: 8px; background: linear-gradient(90deg, var(--a2), var(--a1)); }
+  .d3 .left { margin-top: 14px; font-size: 16px; color: var(--mute); }
+  .d3 .round { position: absolute; bottom: 36px; width: 50px; height: 50px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; }
+  .d3 .round svg { width: 20px; height: 20px; stroke: var(--ink); fill: none; stroke-width: 2; stroke-linecap: round; opacity: .7; }
+  .d3 .ringrow { margin-top: 58px; display: flex; align-items: center; gap: 84px; }
+  .d3 .ring { position: relative; width: 320px; height: 320px; }
+  .d3 .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .d3 .ring div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .d3 .ring b { font-size: 124px; font-weight: 700; letter-spacing: -0.04em; line-height: 1; }
+  .d3 .ring span { font-size: 17px; color: var(--mute); margin-top: 4px; }
+  .d3 .st { display: flex; flex-direction: column; gap: 30px; width: 190px; }
+  .d3 .st.r { text-align: right; }
+  .d3 .st b { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; display: block; line-height: 1.1; }
+  .d3 .st span { font-size: 16px; color: var(--mute); }
+  .d3 .area { width: 940px; height: 120px; margin-top: 30px; }
+  .d3 .btns { margin-top: 26px; display: flex; gap: 14px; }
+  .d3 .btn { border-radius: 999px; padding: 15px 30px; font-size: 17px; font-weight: 600; background: var(--soft); }
+  .d3 .btn.p { background: linear-gradient(90deg, var(--a2), var(--a1)); color: #17131f; }
+  .d3.B .btn.p { color: #fff; }
+
+  /* ---------- 4. Tactile ---------- */
+  .d4 { font-family: "IBM Plex Sans Condensed", sans-serif; background: var(--case); color: var(--legend); }
+  .d4.A { --case:#D9D3C3; --screen:#1D211B; --lcd:#DCE8B8; --cap:#F3EFE4; --side:#B7B09D; --legend:#37352D; --mute:#857F6D; --accent-c:#E2552B; --groove:#C5BEAB; }
+  .d4.B { --case:#25282C; --screen:#0C0E0F; --lcd:#FFC978; --cap:#3B4046; --side:#181B1E; --legend:#CDD2D7; --mute:#7B838B; --accent-c:#3FC5B2; --groove:#1B1E21; }
+  .d4 .scr { position: absolute; left: 40px; top: 34px; width: 1120px; height: 252px; border-radius: 14px; background: var(--screen); color: var(--lcd);
+             box-shadow: inset 0 4px 14px rgba(0,0,0,.6), 0 2px 0 rgba(255,255,255,.25); font-family: "IBM Plex Mono", monospace; padding: 24px 34px; }
+  .d4 .scr .pass { font-size: 32px; line-height: 1.82; white-space: nowrap; }
+  .d4 .scr .todo { opacity: .38; }
+  .d4 .scr .err { color: var(--accent-c); }
+  .d4 .scr .caret::after { background: var(--lcd); width: 15px; left: 0; opacity: .85; }
+  .d4 .scr .clock { position: absolute; right: 30px; bottom: 20px; font-size: 20px; opacity: .8; }
+  .d4 .ctl { position: absolute; left: 40px; right: 40px; top: 306px; height: 116px; display: flex; align-items: center; gap: 56px; padding: 0 20px; }
+  .d4 .cl { font-size: 15px; color: var(--mute); margin-bottom: 9px; }
+  .d4 .knobw { position: relative; width: 150px; height: 104px; }
+  .d4 .knob { position: absolute; left: 41px; top: 26px; width: 68px; height: 68px; border-radius: 50%; background: var(--cap); box-shadow: 0 5px 0 var(--side), 0 9px 12px rgba(0,0,0,.3); }
+  .d4 .knob::after { content: ""; position: absolute; left: 31px; top: 6px; width: 6px; height: 22px; border-radius: 3px; background: var(--accent-c); transform-origin: 3px 28px; transform: rotate(-22deg); }
+  .d4 .knobw span { position: absolute; font-size: 15px; color: var(--mute); }
+  .d4 .knobw span.on { color: var(--legend); font-weight: 600; }
+  .d4 .slide { width: 236px; height: 44px; border-radius: 8px; background: var(--groove); box-shadow: inset 0 2px 5px rgba(0,0,0,.35); display: flex; align-items: center; padding: 4px; font-size: 15px; color: var(--mute); }
+  .d4 .slide span { flex: 1; text-align: center; height: 36px; line-height: 36px; border-radius: 6px; }
+  .d4 .slide span.on { background: var(--cap); color: var(--legend); font-weight: 600; box-shadow: 0 3px 0 var(--side); }
+  .d4 .sw { display: flex; gap: 30px; }
+  .d4 .tog { width: 58px; height: 30px; border-radius: 16px; background: var(--groove); box-shadow: inset 0 2px 5px rgba(0,0,0,.35); position: relative; }
+  .d4 .tog::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 22px; border-radius: 12px; background: var(--cap); box-shadow: 0 3px 0 var(--side); }
+  .d4 .tog.on::after { left: 31px; background: var(--accent-c); }
+  .d4 .kb { position: absolute; left: 0; right: 0; top: 446px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+  .d4 .kr { display: flex; gap: 10px; }
+  .d4 .k { width: 62px; height: 54px; border-radius: 9px; background: var(--cap); box-shadow: 0 6px 0 var(--side), 0 9px 10px rgba(0,0,0,.22); font-size: 18px; font-weight: 500; padding: 7px 10px; text-transform: uppercase; }
+  .d4 .k.next { background: var(--accent-c); color: #fff; box-shadow: 0 6px 0 color-mix(in srgb, var(--accent-c) 60%, #000), 0 0 26px color-mix(in srgb, var(--accent-c) 60%, transparent); }
+  .d4 .k.down { transform: translateY(4px); box-shadow: 0 2px 0 var(--side); }
+  .d4 .k.sp { width: 420px; text-transform: none; text-align: center; }
+  .d4 .k.h1 { background: color-mix(in srgb, var(--accent-c) 30%, var(--cap)); }
+  .d4 .k.h2 { background: color-mix(in srgb, var(--accent-c) 62%, var(--cap)); }
+  .d4 .k.h3 { background: var(--accent-c); color: #fff; }
+  .d4 .rs { display: flex; height: 100%; gap: 40px; }
+  .d4 .rs .n { font-size: 150px; font-weight: 500; line-height: 1; letter-spacing: -0.04em; }
+  .d4 .rs .u { font-size: 20px; opacity: .75; margin-top: 4px; }
+  .d4 .rs .side { flex: 1; display: flex; flex-direction: column; }
+  .d4 .dots { flex: 1; display: flex; gap: 6px; align-items: flex-end; }
+  .d4 .dots i { flex: 1; background: repeating-linear-gradient(to top, var(--lcd) 0 7px, transparent 7px 10px); opacity: .9; }
+  .d4 .dots i.x { background: repeating-linear-gradient(to top, var(--accent-c) 0 7px, transparent 7px 10px); }
+  .d4 .facts { display: flex; gap: 36px; font-size: 19px; margin-top: 14px; }
+  .d4 .hl { display: flex; align-items: center; gap: 12px; font-size: 16px; }
+  .d4 .hl i { width: 26px; height: 16px; border-radius: 4px; display: inline-block; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const LINES = ["the river kept its slow pace through the valley while",
+               "people on the bridge stopped to watch small boats drift",
+               "under them and nobody said a word for a long time"];
+const TYPED = LINES[0].length + 1 + 27, ERR = [42];
+// Returns one HTML string per line. Wraps the word under the caret in .cur.
+function passage() {
+  let i = 0;
+  return LINES.map(line => {
+    const out = line.split(" ").map(w => {
+      const start = i; let h = "";
+      for (const ch of w) {
+        if (i === TYPED) h += '<span class="caret"></span>';
+        h += `<span class="${ERR.includes(i) ? "err" : i < TYPED ? "ok" : "todo"}">${ch}</span>`; i++;
+      }
+      const cur = TYPED > start && TYPED <= i;
+      i++;
+      return cur ? `<span class="cur">${h}</span>` : h;
+    }).join(" ");
+    return out;
+  });
+}
+const W = [68,70,74,71,66,69,75,78,72,70,64,69,73,76,74,71,73,77,75,70,72,74,79,76,73,71,74,76,73,72];
+const XS = [4, 10, 19];
+const bars = (min = 50) => W.map((v, i) => `<i class="${XS.includes(i) ? "x" : ""}" style="height:${(v - min) / (82 - min) * 100}%"></i>`).join("");
+function linePath(w, h, pad = 6) {
+  return W.map((v, i) => `${i ? "L" : "M"}${(i / (W.length - 1) * w).toFixed(1)} ${(h - pad - (v - 58) / 24 * (h - 2 * pad)).toFixed(1)}`).join(" ");
+}
+const ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+const kb = (cls) => ROWS.map(r => `<div class="kr">${[...r].map(c => `<div class="k ${cls(c)}">${c}</div>`).join("")}</div>`).join("");
+const ticks = (n, xs) => Array.from({length: n}, (_, i) => `<i class="${xs.includes(i) ? "x" : ""}"></i>`).join("");
+
+const D = {
+  d1: {
+    name: "1. Modular",
+    blurb: "The screen is a board of blocks. You add, remove and rearrange them, so the layout you build is what makes the app yours. Colour marks only the one thing that matters on each screen.",
+    typing: () => `
+      <div class="b" style="grid-column:span 5"><div class="lab">Test<span class="grip">⋮⋮</span></div>
+        <div class="opts"><div class="opt">15</div><div class="opt on">30</div><div class="opt">60</div><div class="opt">120</div><div class="src">Common English</div></div></div>
+      <div class="b" style="grid-column:span 2"><div class="lab">Time left</div><div class="big">0:18</div><div class="bar"><i></i></div></div>
+      <div class="b" style="grid-column:span 2"><div class="lab">Speed</div><div class="big">74</div><div class="unit">words a minute</div></div>
+      <div class="b" style="grid-column:span 3"><div class="lab">Accuracy</div><div class="big">98%</div><div class="ticks">${ticks(46, [41])}</div></div>
+      <div class="b" style="grid-column:span 12"><div class="lab">Passage<span class="grip">⋮⋮</span></div><div class="pass">${passage().join("<br>")}</div></div>
+      <div class="b" style="grid-column:span 8"><div class="lab">Keyboard<span class="grip">⋮⋮</span></div><div class="kb">${kb(c => c === "p" ? "next" : "")}<div class="kr"><div class="k sp"></div></div></div></div>
+      <div class="b add" style="grid-column:span 4"><b>+</b>Add a block<br>History, pace ghost, sound</div>`,
+    results: () => `
+      <div class="b hero" style="grid-column:span 5;grid-row:span 2"><div class="lab">Speed</div><div class="big">72</div><div class="unit" style="font-size:18px">words a minute, your best for this test</div></div>
+      <div class="b" style="grid-column:span 7"><div class="lab">Speed, second by second<span class="grip">⋮⋮</span></div>
+        <svg viewBox="0 0 600 150" preserveAspectRatio="none"><path d="${linePath(600, 150)}" fill="none" stroke="var(--ink)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg></div>
+      <div class="b" style="grid-column:span 4"><div class="lab">Accuracy</div><div class="big">98%</div><div class="ticks">${ticks(70, [12, 33, 58])}</div></div>
+      <div class="b" style="grid-column:span 3"><div class="lab">Consistency</div><div class="big">87%</div><div class="unit">steadier than last time</div></div>
+      <div class="b" style="grid-column:span 5"><div class="lab">Keys you missed</div><div class="mk"><span>y <em>2</em></span><span>b <em>1</em></span></div></div>
+      <div class="b inv" style="grid-column:span 4"><div class="lab">Tab</div><div class="act">Go again</div></div>
+      <div class="b" style="grid-column:span 3"><div class="lab">Esc</div><div class="act">New test</div></div>`,
+  },
+  d2: {
+    name: "2. Swiss",
+    blurb: "A strict grid and very large type. You set up a test by editing a sentence, and one oversized number anchors every screen: the countdown while you type, your speed when you finish.",
+    typing: () => `
+      <div class="sent">Type for <u>30 seconds</u> of <u>common English</u>, <u>without punctuation</u> or <u>numbers</u>.</div>
+      <div class="nav"><b>Practice</b>History<br>Setup</div>
+      <div class="pass">${passage().join("<br>")}</div>
+      <div class="live"><b>74</b>words a minute</div>
+      <div class="countlab">seconds<br>left</div>
+      <div class="count">18</div>`,
+    results: () => `
+      <div class="rnum">72</div>
+      <div class="rlab">words a minute. <span>Your best for this test.</span></div>
+      <div class="tbl">
+        <div class="row">Accuracy<b>98%</b></div><div class="row">Raw speed<b>74</b></div>
+        <div class="row">Consistency<b>87%</b></div><div class="row">Mistakes<b>3</b></div></div>
+      <div class="bars">${bars()}</div>
+      <div class="foot"><u>Go again</u><u>New passage</u><u>Watch the replay</u><span>One bar a second. Colour marks a mistake.</span></div>`,
+  },
+  d3: {
+    name: "3. Soft and fluid",
+    blurb: "One line in focus with everything else receding. Shapes are rounded, colour is a soft gradient, and motion is the signature: the highlight glides from word to word and the result grows out of the line you typed.",
+    typing: () => { const p = passage(); return `
+      <div class="pick">30 seconds of common English <svg viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+      <div class="lines"><div class="l0">${p[0]}</div><div class="l1">${p[1]}</div><div class="l2">${p[2]}</div></div>
+      <div class="prog"><i></i></div><div class="left">18 seconds left</div>
+      <div class="round" style="left:36px"><svg viewBox="0 0 20 20"><path d="M4 16V9M10 16V4M16 16v-5"/></svg></div>
+      <div class="round" style="right:36px"><svg viewBox="0 0 20 20"><path d="M3 6h14M3 14h14"/><circle cx="7" cy="6" r="2" fill="var(--bg)"/><circle cx="13" cy="14" r="2" fill="var(--bg)"/></svg></div>`; },
+    results: () => `
+      <div class="ringrow">
+        <div class="st r"><div><b>98%</b><span>accurate</span></div><div><b>87%</b><span>steady</span></div></div>
+        <div class="ring"><svg viewBox="0 0 120 120"><defs><linearGradient id="g${++gid}"><stop offset="0" stop-color="var(--a2)"/><stop offset="1" stop-color="var(--a1)"/></linearGradient></defs>
+          <circle cx="60" cy="60" r="54" fill="none" stroke="var(--soft)" stroke-width="7"/>
+          <circle cx="60" cy="60" r="54" fill="none" stroke="url(#g${gid})" stroke-width="7" stroke-linecap="round" stroke-dasharray="322 340"/></svg>
+          <div><b>72</b><span>words a minute</span></div></div>
+        <div class="st"><div><b>3</b><span>slips</span></div><div><b>New best</b><span>up from 69</span></div></div>
+      </div>
+      <svg class="area" viewBox="0 0 940 120" preserveAspectRatio="none"><defs><linearGradient id="g${++gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--a1)" stop-opacity=".45"/><stop offset="1" stop-color="var(--a1)" stop-opacity="0"/></linearGradient></defs>
+        <path d="${linePath(940, 120, 14)} L940 120 L0 120 Z" fill="url(#g${gid})"/><path d="${linePath(940, 120, 14)}" fill="none" stroke="var(--a1)" stroke-width="3" stroke-linejoin="round"/></svg>
+      <div class="btns"><div class="btn p">Go again</div><div class="btn">New passage</div><div class="btn">Replay</div></div>`,
+  },
+  d4: {
+    name: "4. Tactile",
+    blurb: "The app is an object: a small machine with a display, real controls and a keyboard. You set up a test by turning a dial and flipping switches, and your results come back on the keys themselves.",
+    typing: () => `
+      <div class="scr"><div class="pass">${passage().join("<br>")}</div><div class="clock">0:18 &nbsp; 74 wpm</div></div>
+      <div class="ctl">
+        <div><div class="knobw"><div class="knob"></div><span style="left:6px;top:62px">15</span><span class="on" style="left:28px;top:6px">30</span><span style="left:106px;top:6px">60</span><span style="left:124px;top:62px">120</span></div></div>
+        <div><div class="cl">Test</div><div class="slide"><span class="on">Time</span><span>Words</span><span>Quote</span></div></div>
+        <div class="sw"><div><div class="cl">Punctuation</div><div class="tog"></div></div><div><div class="cl">Numbers</div><div class="tog"></div></div><div><div class="cl">Sound</div><div class="tog on"></div></div></div>
+      </div>
+      <div class="kb">${kb(c => c === "p" ? "next" : c === "o" ? "down" : "")}<div class="kr"><div class="k sp"></div></div></div>`,
+    results: () => `
+      <div class="scr"><div class="rs"><div><div class="n">72</div><div class="u">words a minute, a new best</div></div>
+        <div class="side"><div class="dots">${bars(40)}</div><div class="facts"><span>98% accurate</span><span>87% steady</span><span>3 mistakes</span></div></div></div></div>
+      <div class="ctl" style="justify-content:space-between"><div style="font-size:22px;font-weight:500">Keys you missed</div>
+        <div class="hl"><span>Fine</span><i style="background:var(--cap);box-shadow:0 2px 0 var(--side)"></i><i style="background:color-mix(in srgb,var(--accent-c) 45%,var(--cap))"></i><i style="background:var(--accent-c)"></i><span>Missed most</span></div></div>
+      <div class="kb">${kb(c => c === "y" ? "h3" : c === "b" ? "h2" : "tgu".includes(c) ? "h1" : "")}<div class="kr"><div class="k sp next">Go again</div></div></div>`,
+  },
+};
+let gid = 0; const ONLY = null;
+const frame = (d, kind, theme) => `<div class="frame"><div class="stage ${d} ${kind} ${theme}">${D[d][kind]()}</div></div>`;
+document.getElementById("root").innerHTML = Object.keys(D).filter(d => !ONLY || d === ONLY).map(d => `
+  <section class="dir"><h3>${D[d].name}</h3><p>${D[d].blurb}</p>
+    ${frame(d, "typing", "A")}${frame(d, "results", "A")}
+    <div class="cap">The same design in a second colour theme</div>
+    <div class="pair">${frame(d, "typing", "B")}${frame(d, "results", "B")}</div>
+  </section>`).join("");
+function fit() { document.querySelectorAll(".frame").forEach(f => { f.firstElementChild.style.zoom = f.clientWidth / 1200; }); }
+fit(); addEventListener("resize", fit);
+</script>
+</body>
+</html>
