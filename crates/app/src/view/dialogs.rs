@@ -32,8 +32,8 @@ fn dialog(look: &Look, key: &str, title: &str, help: &str) -> El {
         .border(1.0, t.line())
         .shadow(18.0, 48.0, rune::Color::BLACK.alpha(if t.dark { 0.5 } else { 0.18 }))
         .modal_tx(true, |s: &mut State, tx| close(s, tx))
-        .child(text(title).font(look.mono_bold(15.0)).color(t.text))
-        .child(text(help).font(look.mono(12.0)).color(t.sub).wrap())
+        .child(text(title).font(look.ui_strong(16.0)).color(t.text))
+        .child(text(help).font(look.ui(13.0)).color(t.sub).wrap())
 }
 
 fn close(s: &mut State, tx: &mut Tx) {
@@ -88,7 +88,7 @@ pub fn custom_text(s: &State, look: &Look) -> El {
             .w_full()
             .center_y()
             .gap(8.0)
-            .child(text(format!("{words} words")).key("custom-count").font(look.mono(12.0)).color(look.t.sub))
+            .child(text(format!("{words} words")).key("custom-count").font(look.ui(13.0)).color(look.t.sub))
             .child(spacer())
             .child(look.button("custom-cancel", "cancel", false).on_press_tx(close))
             .child(look.button("custom-save", "use this text", true).on_press_tx(save_custom_text)),
@@ -126,7 +126,7 @@ pub fn theme_import(s: &State, look: &Look) -> El {
                 Optional: sub, error, error-extra, and \"effects\": { \"ignition\": \"glow\", \"error\": \"flare\", \"surface\": \"grain\" }.";
     let mut panel = dialog(look, "theme-import-dialog", "import a theme", help).child(area);
     if let Some(error) = &s.import_error {
-        panel = panel.child(text(error.clone()).key("theme-import-error").role("alert").font(look.mono(12.0)).color(t.error).wrap());
+        panel = panel.child(text(error.clone()).key("theme-import-error").role("alert").font(look.ui(13.0)).color(t.error).wrap());
     }
     let panel = panel.child(
         row()

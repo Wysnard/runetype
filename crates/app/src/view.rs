@@ -12,7 +12,7 @@ use rune::{Cursor, Cx, El, col, el, row, spacer, text};
 use typhra_core::{Mode, Phase};
 
 use crate::state::{Overlay, Screen, State};
-use crate::ui::{Look, MARGIN, chord};
+use crate::ui::{Look, chord};
 
 fn nav(look: &Look, key: &'static str, label: &'static str, current: bool, to: Screen) -> El {
     let font = if current { look.ui_strong(15.0) } else { look.ui(15.0) };
@@ -41,7 +41,7 @@ fn header(s: &State, look: &Look, hidden: bool) -> El {
         .child(nav(look, "nav-stats", "Stats", s.screen == Screen::Stats, Screen::Stats))
         .child(nav(look, "nav-settings", "Settings", s.screen == Screen::Settings, Screen::Settings));
     let menu = if hidden { menu.opacity(0.0).inert() } else { menu.opacity(1.0) };
-    let mut bar = row().key("top").w_full().h(96.0).px(MARGIN).center_y();
+    let mut bar = row().key("top").w_full().h(96.0).px(look.gutter).center_y();
     match s.screen {
         Screen::Typing => bar = bar.child(typing::clock(s, look)),
         Screen::Results => {}
@@ -74,11 +74,11 @@ fn footer(s: &State, look: &Look) -> El {
     if let Some((message, _)) = &s.notice {
         line = line.child(spacer()).child(text(message.clone()).key("notice").role("status").font(look.ui(14.0)).color(look.t.text));
     }
-    col().key("footer").w_full().px(MARGIN).pb(22.0).child(line)
+    col().key("footer").w_full().px(look.gutter).pb(22.0).child(line)
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
-    let look = Look::new(s);
+    let look = Look::new(s, cx.layout_size("page").map_or(crate::WINDOW.0, |[w, _]| w));
     let hidden = s.chrome_hidden;
     let chrome = |e: El| if hidden { e.opacity(0.0).inert() } else { e.opacity(1.0) };
     let screen = match s.screen {

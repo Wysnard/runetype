@@ -731,7 +731,7 @@ fn glass_gets_a_mesh_background_and_a_frosted_mode_bar_at_full_effects() {
 }
 
 #[test]
-fn a_new_best_at_full_effects_gets_a_gold_badge_and_the_wpm_flies_in() {
+fn a_new_best_at_full_effects_gets_sparkles_and_the_wpm_flies_in() {
     let mut rt = app_with(|s| {
         s.update_settings(|x| {
             x.set_mode(Mode::Words(10));
@@ -749,7 +749,7 @@ fn a_new_best_at_full_effects_gets_a_gold_badge_and_the_wpm_flies_in() {
     assert_eq!(rt.state.screen, Screen::Results);
     assert!(rt.state.outcome.as_ref().unwrap().pb.is_new_best());
     settle(&mut rt, 2.5);
-    assert!(has(&rt, "pb-gold") && has(&rt, "pb-sparkles"));
+    assert!(has(&rt, "pb-badge") && has(&rt, "pb-sparkles"));
     // The headline landed where the results put it, showing the real number.
     let shown = element(&rt, "result-wpm");
     assert_eq!(shown.text.unwrap_or_default(), format!("{:.0}", rt.state.outcome.as_ref().unwrap().record.result.wpm.round()));

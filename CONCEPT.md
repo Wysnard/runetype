@@ -65,7 +65,7 @@ It is the theme for screenshots and the trailer, but the default theme is a calm
 | --- | --- | --- |
 | Off | Colour changes only; caret moves without animation | Plain results screen |
 | **Subtle** (default) | Spring caret, soft colour fade on ignition, gentle error shake; static background; heat only changes caret glow slightly | Rolling WPM number, chart draws in, small sparkle on a PB |
-| Full | Glow on ignition, error zaps, word shimmer, background reacts to heat | Text-to-WPM flight, PB shockwave, gold badge |
+| Full | Glow on ignition, error zaps, word shimmer, background reacts to heat | Text-to-WPM flight, PB shockwave |
 | Unhinged | Everything, plus caret fire, simulated flames and lighting GI | All of the above, louder |
 
 ---
@@ -108,8 +108,9 @@ motion blur, so you are literally racing your best self.
 - The typed text **collapses into the WPM number**. Letters fly into the result with shared-element
   transitions (`El::matched`) and the number rolls up like an odometer (`rune-kit::RollingText`).
 - The WPM chart **draws itself in** as a glowing line; error markers pop in as small embers.
-- **New personal best:** sparkle burst + shockwave from the WPM number, plus a gold
-  `LiquidMetal` treatment on the PB badge.
+- **New personal best:** sparkle burst + shockwave from the WPM number. "Your best for this
+  test." is plain text in the accent colour (the gold `LiquidMetal` badge was dropped: the
+  text on it could not be read).
 - A **replay** button re-runs the test from the keystroke log at 1×, 2× or 4×, with all effects,
   so it's shareable as a video/GIF (Rune can render `--video` headlessly).
 

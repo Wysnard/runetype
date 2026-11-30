@@ -1,10 +1,10 @@
 //! Fonts: the bundled faces, and the list a user can choose from.
 //!
-//! Two typefaces carry the look (IDENTITY.md §3): Archivo for the interface and the numerals,
-//! Sometype Mono for the passage.
+//! One typeface carries the whole app (IDENTITY.md §3): Sometype Mono unless the user picks
+//! another, for the passage, the numerals and every control alike.
 //!
-//! The test text is drawn in Rune's *mono slot*, and choosing a font swaps what is behind
-//! that slot (`Tx::set_font_families`). Nothing in the typing view assumes a fixed advance:
+//! Choosing a font swaps what is behind both of Rune's font slots (`Tx::set_font_families`),
+//! so every screen changes together. Nothing in the typing view assumes a fixed advance:
 //! the caret is placed from measured glyph positions, so proportional fonts work too.
 
 use std::sync::Once;
@@ -13,9 +13,10 @@ use std::sync::Once;
 const JETBRAINS_MONO: &[u8] = include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf");
 
 /// Sometype Mono and Archivo (SIL Open Font License 1.1; the licences sit beside the files).
-const BUNDLED: [&[u8]; 5] = [
+const BUNDLED: [&[u8]; 6] = [
     include_bytes!("../../../assets/fonts/SometypeMono-Regular.ttf"),
     include_bytes!("../../../assets/fonts/SometypeMono-Medium.ttf"),
+    include_bytes!("../../../assets/fonts/SometypeMono-Bold.ttf"),
     include_bytes!("../../../assets/fonts/Archivo-Regular.ttf"),
     include_bytes!("../../../assets/fonts/Archivo-SemiBold.ttf"),
     include_bytes!("../../../assets/fonts/Archivo-ExtraBold.ttf"),
@@ -26,13 +27,17 @@ pub const DEFAULT_FAMILY: &str = typhra_core::config::DEFAULT_FONT;
 pub const CLASSIC_MONO: &str = "JetBrains Mono";
 /// Rune's own embedded sans, offered as the bundled proportional choice.
 pub const SANS_FAMILY: &str = "Inter";
-/// The interface's family list: Archivo, then Inter for glyphs it lacks.
-pub const UI_FAMILIES: &str = "Archivo, Inter";
+/// The bundled grotesque, in three weights: the interface's face before one font carried
+/// the whole app, still offered as a choice.
+pub const GROTESQUE: &str = "Archivo";
 
-/// The slots the app launches with: Archivo for the interface, the bundled mono for the
-/// passage and the mode bar. The older mono and `ui-monospace` follow as fallbacks for
-/// glyphs Sometype Mono lacks.
-pub const LAUNCH_FAMILIES: (&str, &str) = (UI_FAMILIES, "Sometype Mono, JetBrains Mono, ui-monospace");
+/// The family list behind both slots at launch: the bundled mono, then the older mono,
+/// `ui-monospace` and Inter for glyphs Sometype Mono lacks (the shortcut line's key symbols).
+const LAUNCH_STACK: &str = "Sometype Mono, JetBrains Mono, ui-monospace, Inter";
+
+/// The slots the app launches with. Both hold the same list: the interface and the passage
+/// are always in one font.
+pub const LAUNCH_FAMILIES: (&str, &str) = (LAUNCH_STACK, LAUNCH_STACK);
 
 /// Registers the bundled faces with Rune's process-wide font collection. Safe to call from
 /// every entry point (window, headless run, tests); it does the work once.
@@ -46,16 +51,16 @@ pub fn register() {
     });
 }
 
-/// The mono-slot family list for a chosen font: the choice first, then the bundled face and
-/// the system's monospace, so a font that isn't installed (settings synced from another
-/// machine) degrades to something sensible instead of the sans slot.
-pub fn mono_stack(family: &str) -> String {
+/// The family list for a chosen font, used for both slots: the choice first, then the
+/// bundled face and the system's monospace, so a font that isn't installed (settings synced
+/// from another machine) degrades to something sensible.
+pub fn stack(family: &str) -> String {
     let family = family.trim();
     if family.is_empty() || family.eq_ignore_ascii_case(DEFAULT_FAMILY) {
-        return LAUNCH_FAMILIES.1.to_owned();
+        return LAUNCH_STACK.to_owned();
     }
     // A CSS family list: quote the name so a comma or a keyword in it can't split the list.
-    format!("\"{}\", {}", family.replace('"', ""), LAUNCH_FAMILIES.1)
+    format!("\"{}\", {LAUNCH_STACK}", family.replace('"', ""))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,6 +78,7 @@ pub fn choices() -> Vec<FontChoice> {
         FontChoice { name: DEFAULT_FAMILY.to_owned(), mono: true, bundled: true },
         FontChoice { name: CLASSIC_MONO.to_owned(), mono: true, bundled: true },
         FontChoice { name: SANS_FAMILY.to_owned(), mono: false, bundled: true },
+        FontChoice { name: GROTESQUE.to_owned(), mono: false, bundled: true },
     ];
     let installed = rune::text::installed_families();
     for want_mono in [true, false] {
@@ -92,14 +98,14 @@ mod tests {
 
     #[test]
     fn the_default_font_uses_the_launch_stack() {
-        assert_eq!(mono_stack("Sometype Mono"), LAUNCH_FAMILIES.1);
-        assert_eq!(mono_stack("  "), LAUNCH_FAMILIES.1);
+        assert_eq!(stack("Sometype Mono"), LAUNCH_FAMILIES.0);
+        assert_eq!(stack("  "), LAUNCH_FAMILIES.1);
     }
 
     #[test]
     fn a_chosen_font_comes_first_with_fallbacks_behind_it() {
-        assert_eq!(mono_stack("Fira Code"), "\"Fira Code\", Sometype Mono, JetBrains Mono, ui-monospace");
-        assert_eq!(mono_stack("Odd\"Name"), "\"OddName\", Sometype Mono, JetBrains Mono, ui-monospace");
+        assert_eq!(stack("Fira Code"), "\"Fira Code\", Sometype Mono, JetBrains Mono, ui-monospace, Inter");
+        assert_eq!(stack("Odd\"Name"), "\"OddName\", Sometype Mono, JetBrains Mono, ui-monospace, Inter");
     }
 
     #[test]
@@ -109,6 +115,7 @@ mod tests {
         assert!(choices[0].bundled && choices[0].mono);
         assert_eq!(choices[1].name, "JetBrains Mono");
         assert_eq!(choices[2].name, "Inter");
+        assert_eq!(choices[3].name, "Archivo");
         let mut names: Vec<String> = choices.iter().map(|c| c.name.to_lowercase()).collect();
         let total = names.len();
         names.sort();

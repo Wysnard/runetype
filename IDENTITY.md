@@ -45,17 +45,22 @@ are underlined text below.
 ## 3. Visual principles
 
 - **Type and grid do the work.** A strict left-aligned grid, heavy numerals, thin ruled lines. No
-  cards or shadows. The only rounded containers are the mode bar and the choice bands in
+  cards or shadows. Every screen sits in one column, at most 1040 points wide and centred in a
+  wider window: the passage, the word chart, the countdown, the menu and the shortcut line
+  share their left and right edges. The only rounded containers are the mode bar and the choice bands in
   Settings, which share one style.
 - **One accent colour, used for meaning.** It marks the caret, the time line, mistakes and the
   headline message. It is never used for decoration. The one other use is the
-  current choice in the mode bar and in a Settings band.
+  current choice in the mode bar and in a Settings band, where it is set on the page colour
+  (cut out of the band), never on a tint of the accent.
 - **The mode bar is kept from the original app.** One centred row above the passage: the punctuation and
   numbers toggles, the five modes, then the lengths, in a rounded band with the current choices
   tinted. Only its colours change. Actions elsewhere (for example "Go again" on the results
   screen) are underlined text.
-- **Two typefaces.** A grotesque sans for the interface and numerals, and a humanist monospace
-  for the passage. (The mockup uses Archivo and Sometype Mono, both open-licensed.)
+- **One typeface.** The passage, the numerals and every control are in the same font: Sometype
+  Mono (open-licensed) unless you pick another. Choosing a font in Settings changes all of
+  it at once, on every screen. (The mockups still show Archivo for the interface and
+  numerals; it stays bundled as a font you can choose.)
 - **Chrome disappears.** The mode bar, the menu and the shortcut line are visible before a
   test and vanish on the first keystroke.
 
@@ -97,7 +102,7 @@ Everything can be done without the mouse.
 Customising means choosing, not arranging:
 
 - the test, through the mode bar
-- the theme (a background, a text colour, a muted colour and one accent) and the two fonts
+- the theme (a background, a text colour, a muted colour and one accent) and the font
 - optional extras that are off by default: live speed, on-screen keyboard, pace ghost, sound
 
 The layout itself is fixed. There are no movable blocks.

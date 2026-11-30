@@ -228,7 +228,8 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
 
     if s.fonts_dirty {
-        tx.set_font_families(fonts::UI_FAMILIES, fonts::mono_stack(&s.settings.font_family));
+        let stack = fonts::stack(&s.settings.font_family);
+        tx.set_font_families(stack.clone(), stack);
         s.fonts_dirty = false;
         changed = true;
     }
