@@ -22,14 +22,18 @@ the visual and motion concept.
   works, monospace or not), three lines of text that scroll on a spring, live timer and WPM, and
   chrome that hides while you type.
 - **Results:** WPM, raw WPM, accuracy, consistency, character counts, a WPM-over-time chart with
-  error markers, personal-best detection, and a replay of the run at 1×, 2× or 4×.
+  error markers, personal-best detection, a replay of the run at 1×, 2× or 4×, and (on desktop,
+  with `ffmpeg` installed) export of that replay as a video.
 - **Stats:** totals, personal bests per kind of test, trends, a sortable history table, and a
   keyboard heatmap of the keys you miss most or type slowest (which can bias practice words
   toward them).
 - **Look:** seven themes (Slate is the default, Paper is light; Rune, Neon, Glass, Chrome and
   Terminal add materials), themes importable from JSON, any installed font, three caret shapes,
   and an **Effects** level: `off · subtle · full · unhinged` (subtle by default; full and above
-  add GPU glow, error zaps and grain through `rune-fx`).
+  add GPU glow, error zaps, grain and plastic keycaps through `rune-fx`; unhinged on a glowing
+  theme turns the caret into a real lamp with `rune-light`). If frames start dropping, the
+  level steps down to subtle by itself for the session.
+- **Pace ghost:** an optional second caret running at your personal best for the test.
 - **Extras:** optional on-screen keyboard (QWERTY, AZERTY, Dvorak, Colemak), synthesised key
   sounds (off by default), a command palette for every setting, and your own word lists.
 

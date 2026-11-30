@@ -210,7 +210,8 @@ pub struct Keystroke {
 }
 
 /// Rules that change how keys are accepted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SessionOptions {
     /// Space on a word with nothing typed advances past it (every character missed).
     /// Off, the default, a word can't be skipped whole.

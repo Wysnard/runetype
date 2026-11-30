@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod demo;
+pub mod export;
 pub mod fonts;
 pub mod fx;
 pub mod gfx;
@@ -58,6 +59,15 @@ const SCENES: &[Scene] = &[
     }),
     ("keyboard", |s| s.update_settings(|x| x.show_keyboard = true)),
     ("paper", |s| s.update_settings(|x| x.theme = "paper".into())),
+    // The showcase at its loudest: the caret is a lamp (`rune-light`) on the Rune theme.
+    ("lamp", |s| {
+        s.update_settings(|x| {
+            x.theme = "rune".into();
+            x.effects = runetype_core::EffectsLevel::Unhinged;
+        });
+        demo::play(s, demo::Typist::flawless(80.0), Some(4.0));
+        s.chrome_hidden = true;
+    }),
     ("rune", |s| {
         s.update_settings(|x| {
             x.theme = "rune".into();
@@ -71,7 +81,14 @@ const SCENES: &[Scene] = &[
 fn init() -> State {
     // A headless run (`--snap`, `--script`, `--video`) must be reproducible and must leave
     // the user's saved results alone.
-    if rune::tooling::headless_run().is_some() { State::ephemeral(7) } else { State::load() }
+    if rune::tooling::headless_run().is_none() {
+        return State::load();
+    }
+    match export::job_from_env() {
+        // This process is the headless copy the app started to render a replay to video.
+        Some(job) => State::for_export(job),
+        None => State::ephemeral(7),
+    }
 }
 
 /// The app as Rune sees it. Tests build their own headless runtime from this.

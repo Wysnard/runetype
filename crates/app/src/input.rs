@@ -153,7 +153,7 @@ pub fn feed(s: &mut State, key: TestKey, at: f64, tx: &mut Tx) {
     if event.correct {
         let gap = previous.map_or(0.4, |before| f64::from(event.t_ms.saturating_sub(before)) / 1000.0);
         s.heat.on_correct(now, gap);
-        if c == ' ' && s.settings.effects >= EffectsLevel::Full && s.session.cursor.word > word && s.session.word_correct(word) {
+        if c == ' ' && s.effects() >= EffectsLevel::Full && s.session.cursor.word > word && s.session.word_correct(word) {
             s.flash = Some((word, now));
             tx.wake_after(Duration::from_secs_f64(FLASH_FOR));
         }
@@ -161,11 +161,11 @@ pub fn feed(s: &mut State, key: TestKey, at: f64, tx: &mut Tx) {
     } else {
         s.heat.on_error(now);
         s.sound.key(Tap::Error, s.settings.sound, level);
-        if s.settings.effects >= EffectsLevel::Subtle && !s.settings.blind {
+        if s.effects() >= EffectsLevel::Subtle && !s.settings.blind {
             let left = s.shake.is_none_or(|shake| !shake.left);
             s.shake = Some(Shake { word, until: now + SHAKE_FOR, left });
             tx.wake_after(Duration::from_secs_f64(SHAKE_FOR));
-            if s.settings.effects >= EffectsLevel::Full && s.theme().error_fx == crate::theme::ErrorFx::Flare {
+            if s.effects() >= EffectsLevel::Full && s.theme().error_fx == crate::theme::ErrorFx::Flare {
                 s.zap = Some((word, cell, now));
                 tx.wake_after(Duration::from_secs_f64(crate::gfx::ZAP_LIFE));
             }
@@ -185,7 +185,7 @@ fn after_typing(s: &mut State, tx: &mut Tx) {
         }
     }
     s.chrome_hidden = s.focused();
-    if s.settings.effects == EffectsLevel::Off {
+    if s.effects() == EffectsLevel::Off {
         // Colour changes only, and the caret moves without animation.
         tx.instant();
     }
@@ -225,6 +225,8 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         } else {
             s.refresh_live(false);
             tx.wake_after(TICK);
+            // The ghost moves with the clock, not with keys: the view places it each tick.
+            changed |= s.ghost_wpm().is_some();
         }
     }
 
@@ -274,6 +276,23 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     if hidden != s.chrome_hidden {
         s.chrome_hidden = hidden;
         changed = true;
+    }
+    if s.export_replay_at.is_some_and(|at| clock >= at) {
+        // The headless copy rendering a video: the lead-in is over, start the replay.
+        s.export_replay_at = None;
+        replay::start(s, 1.0);
+        changed = true;
+    } else if let Some(at) = s.export_replay_at {
+        tx.wake_after(Duration::from_secs_f64((at - clock).max(0.01)));
+    }
+    if s.export.is_some() {
+        if let Some(video) = crate::export::poll(s) {
+            // Show it in the file manager. If that can't be done, the notice says where it is.
+            let _ = tx.reveal_path(video);
+        }
+        // Either it finished (the notice changed) or it is still going (look again soon).
+        changed |= s.export.is_none();
+        tx.wake_after(Duration::from_millis(400));
     }
     if replay::step(s, clock, tx) {
         changed = true;

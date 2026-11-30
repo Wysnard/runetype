@@ -37,7 +37,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
-      - run: cargo build -p runetype --release --locked --target ${{ matrix.target }}
+      # `tooling` keeps Rune's headless renderer in the release binary: replay video export
+      # runs the app headless.
+      - run: cargo build -p runetype --release --locked --features tooling --target ${{ matrix.target }}
       - name: Package
         shell: bash
         run: |

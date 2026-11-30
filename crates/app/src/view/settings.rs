@@ -197,7 +197,11 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             look,
             "effects",
             "effects",
-            "How much motion and light. Off moves nothing; subtle is the calm default.",
+            if s.effects_cap.is_some() {
+                "How much motion and light. Lowered to subtle for now because frames were dropping: choose a level to undo."
+            } else {
+                "How much motion and light. Off moves nothing; subtle is the calm default."
+            },
             choices(look, "effects", &EffectsLevel::ALL.map(|v| (v, v.label())), x.effects, |x, v| x.effects = v),
         ))
         .child(setting(
@@ -215,6 +219,13 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             "live speed",
             "Show words per minute while you type.",
             switch(look, "livewpm", x.show_live_wpm, |x, v| x.show_live_wpm = v),
+        ))
+        .child(setting(
+            look,
+            "ghost",
+            "pace ghost",
+            "A faint second caret moving at your best speed for the test on screen. Race yourself.",
+            switch(look, "ghost", x.pace_ghost, |x, v| x.pace_ghost = v),
         ))
         .child(setting(
             look,

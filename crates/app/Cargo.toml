@@ -32,9 +32,11 @@ runetype-storage = { workspace = true }
 rune = { workspace = true }
 rune-kit = { workspace = true }
 rune-fx = { workspace = true }
+rune-light = { workspace = true }
 # Only for the type names the effects compositor passes through (texture formats); Rune
 # chooses the backends. Keep the version in step with the pinned Rune's.
 wgpu = { version = "~30.0.1", default-features = false }
+serde = { workspace = true }
 serde_json = { workspace = true }
 
 # Key sounds. Rune's own PCM output covers Linux; macOS and Windows go through cpal, and the

@@ -49,19 +49,29 @@ impl Record {
     /// and decorations, since 30 seconds of the 200 commonest words is a different test from
     /// 30 seconds of punctuated 1k.
     pub fn pb_key(&self) -> String {
-        let mut key = self.result.mode.key();
-        if !self.word_list.is_empty() {
-            key.push('|');
-            key.push_str(&self.word_list);
-        }
-        if self.punctuation {
-            key.push_str("|punct");
-        }
-        if self.numbers {
-            key.push_str("|num");
-        }
-        key
+        pb_key_for(self.result.mode, &self.word_list, self.punctuation, self.numbers)
     }
+}
+
+/// The personal-best key for a kind of test, before any result of it exists: what a new test
+/// will be compared against. `word_list` and the decorations only matter for generated tests
+/// (time and words); pass them as they are set and they are ignored for the other modes.
+pub fn pb_key_for(mode: crate::Mode, word_list: &str, punctuation: bool, numbers: bool) -> String {
+    let mut key = mode.key();
+    if !matches!(mode, crate::Mode::Time(_) | crate::Mode::Words(_)) {
+        return key;
+    }
+    if !word_list.is_empty() {
+        key.push('|');
+        key.push_str(word_list);
+    }
+    if punctuation {
+        key.push_str("|punct");
+    }
+    if numbers {
+        key.push_str("|num");
+    }
+    key
 }
 
 /// What adding a result did to the personal best for its kind of test.
@@ -207,6 +217,18 @@ mod tests {
         assert_eq!(punctuated.pb_key(), "time-30|english_200|punct");
         assert_eq!(h.add(punctuated), PbOutcome::First, "punctuation is its own kind of test");
         assert_eq!(h.bests().len(), 4);
+    }
+
+    #[test]
+    fn the_key_for_a_test_about_to_start_matches_the_key_its_result_gets() {
+        let mut rng = Rng::new(8);
+        let plain = record(Mode::Time(30), 50.0, 1, &mut rng);
+        assert_eq!(pb_key_for(Mode::Time(30), "english_200", false, false), plain.pb_key());
+        let decorated = Record::new(result(Mode::Words(25), 40.0), 2, "english_1k", true, true, &mut rng);
+        assert_eq!(pb_key_for(Mode::Words(25), "english_1k", true, true), decorated.pb_key());
+        // A quote ignores the word list and decorations the settings happen to hold.
+        let quote = Record::new(result(Mode::Quote(crate::QuoteLen::Short), 40.0), 3, "", false, false, &mut rng);
+        assert_eq!(pb_key_for(Mode::Quote(crate::QuoteLen::Short), "english_1k", true, true), quote.pb_key());
     }
 
     #[test]

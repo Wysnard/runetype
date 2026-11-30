@@ -68,7 +68,24 @@ fn keycap(s: &State, look: &Look, mode: Mode, ch: char, width: f32) -> El {
             cap = cap.role("button").label(format!("{label}: {} presses, {:.0}% missed", stat.presses(), stat.error_rate() * 100.0));
         }
     }
-    cap.fill(fill).child(text(if ch == ' ' { String::new() } else { label }).font(look.mono(13.0)).color(ink))
+    if look.effects >= EffectsLevel::Full {
+        if ink == t.sub {
+            // The moulded surface is lighter than the flat one: the legend needs more ink.
+            ink = t.text.alpha(0.8);
+        }
+        // Moulded plastic keycaps: glossy at rest, matte while held down.
+        let pressed = mode == Mode::Typing && s.tap.is_some_and(|(key, _)| key == ch);
+        let name = if ch == ' ' { "space".to_owned() } else { ch.to_string() };
+        cap = cap.child(
+            crate::gfx::plastic(fill, if pressed { 0.75 } else { 0.32 })
+                .key(format!("plastic-{name}"))
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .radius(7.0),
+        );
+    } else {
+        cap = cap.fill(fill);
+    }
+    cap.child(text(if ch == ' ' { String::new() } else { label }).font(look.mono(13.0)).color(ink))
 }
 
 pub fn view(s: &State, look: &Look, mode: Mode) -> El {

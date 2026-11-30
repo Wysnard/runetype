@@ -181,6 +181,10 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
         .child(look.chip("repeat-test", "repeat test", false).on_press(|s: &mut State| s.restart()));
     if !r.keystrokes.is_empty() {
         actions = actions.child(look.chip("watch-replay", "watch replay", false).on_press(|s: &mut State| crate::replay::start(s, 1.0)));
+        if cfg!(not(target_arch = "wasm32")) {
+            let label = if s.export.is_some() { "rendering video…" } else { "export video" };
+            actions = actions.child(look.chip("export-video", label, s.export.is_some()).on_press(crate::export::start));
+        }
     }
     actions = actions.child(look.chip("see-stats", "all results", false).on_press(|s: &mut State| s.go(Screen::Stats)));
 

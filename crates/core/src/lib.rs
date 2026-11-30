@@ -19,7 +19,7 @@ pub mod words;
 pub use config::{CaretStyle, EffectsLevel, Funbox, KeyboardLayout, Settings, SoundPack, StopOnError};
 pub use engine::{CharCell, CharState, Cursor, Key, Keystroke, Mode, Phase, QuoteLen, SessionOptions, TestSession, Word};
 pub use heatmap::{Heatmap, KeyStat};
-pub use history::{History, PbOutcome, Record};
+pub use history::{History, PbOutcome, Record, pb_key_for};
 pub use rng::Rng;
 pub use stats::{CharCounts, Sample, TestResult};
 pub use words::{GenOptions, Generator, Quote, WordList};

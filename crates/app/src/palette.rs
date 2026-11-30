@@ -34,10 +34,12 @@ pub enum Action {
     AllowSkip,
     WeakKeys,
     LiveWpm,
+    PaceGhost,
     Go(Screen),
     NewTest,
     Restart,
     Replay,
+    ExportVideo,
     CustomText,
     ImportTheme,
     ClearHistory,
@@ -112,11 +114,15 @@ pub fn commands(s: &State) -> Vec<Command> {
     add("allow skipping words".into(), on_off(x.allow_skip), Action::AllowSkip);
     add("weak keys practice".into(), on_off(x.weak_keys), Action::WeakKeys);
     add("live speed".into(), on_off(x.show_live_wpm), Action::LiveWpm);
+    add("pace ghost".into(), on_off(x.pace_ghost), Action::PaceGhost);
     add("go to: test".into(), "", Action::Go(Screen::Typing));
     add("go to: stats".into(), "", Action::Go(Screen::Stats));
     add("go to: settings".into(), "", Action::Go(Screen::Settings));
     if s.outcome.as_ref().is_some_and(|o| !o.record.result.keystrokes.is_empty()) {
         add("watch replay of the last test".into(), "", Action::Replay);
+        if cfg!(not(target_arch = "wasm32")) {
+            add("export replay of the last test as a video".into(), "", Action::ExportVideo);
+        }
     }
     add("clear history".into(), "", Action::ClearHistory);
     // Fonts last: on a desktop there can be hundreds.
@@ -206,10 +212,12 @@ pub fn run(s: &mut State, action: Action, tx: &mut Tx) {
         Action::AllowSkip => s.update_settings(|x| x.allow_skip = !x.allow_skip),
         Action::WeakKeys => s.update_settings(|x| x.weak_keys = !x.weak_keys),
         Action::LiveWpm => s.update_settings(|x| x.show_live_wpm = !x.show_live_wpm),
+        Action::PaceGhost => s.update_settings(|x| x.pace_ghost = !x.pace_ghost),
         Action::Go(screen) => s.go(screen),
         Action::NewTest => s.new_test(),
         Action::Restart => s.restart(),
         Action::Replay => replay::start(s, 1.0),
+        Action::ExportVideo => crate::export::start(s),
         Action::CustomText => crate::view::dialogs::open_custom_text(s, tx),
         Action::ImportTheme => crate::view::dialogs::open_theme_import(s, tx),
         Action::ClearHistory => s.clear_history(),

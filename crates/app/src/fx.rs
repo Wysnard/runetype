@@ -44,9 +44,88 @@ impl Heat {
     }
 }
 
+/// Frames slower than this are "dropped": under 40 a second.
+const SLOW_FRAME: f64 = 1.0 / 40.0;
+/// A gap this long means the screen was idle, not slow.
+const IDLE_GAP: f64 = 0.25;
+/// Seconds of slow frames, net of fast ones, before the effects are judged too heavy.
+const PATIENCE: f64 = 2.0;
+
+/// Watches the time between frames that drew GPU effects and says when the machine isn't
+/// keeping up, so the app can step the effects down by itself (CONCEPT.md §7). A stutter or
+/// two is forgiven: slow time accumulates and fast frames pay it back.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FrameBudget {
+    slow_for: f64,
+}
+
+impl FrameBudget {
+    /// Records the gap since the previous effects frame, in seconds. Returns true once frames
+    /// have been dropping for long enough; it then starts counting afresh.
+    pub fn observe(&mut self, gap: f64) -> bool {
+        if !(0.0..IDLE_GAP).contains(&gap) {
+            // Nothing was animating in between (or the clock jumped): not evidence either way.
+            return false;
+        }
+        if gap > SLOW_FRAME {
+            self.slow_for += gap;
+        } else {
+            self.slow_for = (self.slow_for - gap).max(0.0);
+        }
+        if self.slow_for >= PATIENCE {
+            self.slow_for = 0.0;
+            return true;
+        }
+        false
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn smooth_frames_never_trip_the_budget() {
+        let mut budget = FrameBudget::default();
+        for _ in 0..10_000 {
+            assert!(!budget.observe(1.0 / 60.0));
+        }
+        for _ in 0..10_000 {
+            assert!(!budget.observe(1.0 / 120.0));
+        }
+    }
+
+    #[test]
+    fn sustained_slow_frames_trip_it_after_about_two_seconds() {
+        let mut budget = FrameBudget::default();
+        let frame = 1.0 / 20.0;
+        let tripped_after = (1..=200).find(|_| budget.observe(frame)).expect("20 fps trips the budget");
+        let seconds = tripped_after as f64 * frame;
+        assert!((1.9..2.2).contains(&seconds), "{seconds}");
+        // Having reported, it starts over rather than reporting every frame.
+        assert!(!budget.observe(frame));
+    }
+
+    #[test]
+    fn a_stutter_among_smooth_frames_is_forgiven() {
+        let mut budget = FrameBudget::default();
+        for _ in 0..200 {
+            assert!(!budget.observe(0.1), "a hitch");
+            for _ in 0..30 {
+                assert!(!budget.observe(1.0 / 60.0));
+            }
+        }
+    }
+
+    #[test]
+    fn idle_gaps_and_clock_jumps_are_not_slow_frames() {
+        let mut budget = FrameBudget::default();
+        for gap in [0.3, 5.0, 3600.0, -1.0, f64::NAN] {
+            for _ in 0..100 {
+                assert!(!budget.observe(gap), "{gap}");
+            }
+        }
+    }
 
     fn typed(gap: f64, keys: usize) -> (Heat, f64) {
         let mut heat = Heat::default();

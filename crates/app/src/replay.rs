@@ -125,7 +125,7 @@ pub fn step(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     s.replay = Some(replay);
     s.refresh_live(false);
-    if s.settings.effects == runetype_core::EffectsLevel::Off && changed {
+    if s.effects() == runetype_core::EffectsLevel::Off && changed {
         tx.instant();
     }
     // A frame's worth: the replay is smooth without waking faster than the display.

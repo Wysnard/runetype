@@ -10,13 +10,15 @@
 //! Views only emit slots at the `Full` and `Unhinged` effects levels. With no slots on screen
 //! this is Rune's default pass and nothing animates, so the app still draws nothing at rest.
 
-use rune::compose::{Compositor, DeviceKey, Frame};
+use rune::compose::{Compositor, DeviceKey, Frame, is_glyph};
 use rune::render::{EffectPhase, EffectSite, KIND_EFFECT};
 use rune::{Color, El};
 use rune_fx::{
     ElectricParams, ElectricStyle, FireParams, FireStyle, Fx, FxFrame, FxLayer, FxOptions, FxRenderer, FxSlot, GlowParams, GlowStyle,
-    GrainParams, Rgb, Shape, SparkleParams,
+    GrainParams, PlasticParams, Rgb, Shape, SparkleParams,
 };
+
+use rune_light::{Light, LightRenderer, Scene as LightScene, Settings};
 
 use crate::state::State;
 
@@ -30,6 +32,14 @@ pub const SPARKLES: u32 = 3;
 pub const GRAIN: u32 = 4;
 /// A flame rising from the slot's top edge: `[r, g, b, intensity]`.
 pub const FIRE: u32 = 5;
+
+/// A moulded plastic surface filling the slot: `[r, g, b, roughness]`.
+pub const PLASTIC: u32 = 6;
+
+/// A lamp hanging over the page at the slot, lighting everything under it with `rune-light`:
+/// `[r, g, b, intensity]`. While a lamp is on screen the whole frame is drawn through the
+/// lighting pass instead of the effect layers.
+pub const LAMP: u32 = 7;
 
 /// How long a zap lasts, so views know when to remove its slot.
 pub const ZAP_LIFE: f64 = ElectricParams::ZAP_LIFE as f64;
@@ -61,6 +71,22 @@ pub fn grain(amount: f32) -> El {
 /// A flame slot in `color` at `intensity`.
 pub fn fire(color: Color, intensity: f32) -> El {
     slot(FIRE, color, intensity).effect_bleed(60.0)
+}
+
+/// A plastic keycap surface in `color`: glossy at low `roughness`, matte near 1.
+pub fn plastic(color: Color, roughness: f32) -> El {
+    slot(PLASTIC, color, roughness)
+}
+
+/// A lamp slot in `color` at `intensity`. Place it where the light should hang (the caret).
+pub fn lamp(color: Color, intensity: f32) -> El {
+    slot(LAMP, color, intensity)
+}
+
+/// Whether this build can draw [`lamp`]: `rune-light` traces its shadow field in a compute
+/// pass, which the browser's WebGL2 fallback doesn't have, so the web build keeps the glow.
+pub const fn lamp_supported() -> bool {
+    cfg!(not(target_arch = "wasm32"))
 }
 
 /// The slot's layer, or `None` for a mark this build doesn't know or an effect that would
@@ -105,9 +131,133 @@ fn layer(mark: u32, d: [f32; 4], shape: Shape, t: f32) -> Option<FxLayer> {
             smoke: 0.0,
             ..FireParams::default()
         }),
+        PLASTIC => Fx::fill(PlasticParams { color, roughness: d[3], dome: 0.35, bevel: 5.0, angle: -0.6 }),
         _ => return None,
     };
     Some(fx.on(shape).at(t))
+}
+
+const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+
+/// What the lighting pass needs, kept for as long as the window's device, size and format hold.
+struct Lit {
+    device_key: DeviceKey,
+    size: (u32, u32),
+    format: wgpu::TextureFormat,
+    /// The frame without its text: what the light falls on.
+    base: wgpu::TextureView,
+    /// The glyphs alone: lit like the surface under them, but never crushed or washed out.
+    text: wgpu::TextureView,
+    /// The lit frame, before it is copied to the window.
+    lit: wgpu::TextureView,
+    light: LightRenderer,
+    copy: wgpu::RenderPipeline,
+    copy_bind: wgpu::BindGroup,
+}
+
+/// Copies the lit frame to the window as it is, with a little noise against banding in the
+/// dark, smooth falloff of a light pool.
+///
+/// The window blends in sRGB, so the colours Rune hands the lighting pass are already
+/// sRGB-encoded. `rune-light` writes a float target without encoding and an 8-bit one with an
+/// sRGB encode; lighting into a float target and copying it here keeps the frame from being
+/// encoded twice (which turns a near-black page grey).
+const COPY_WGSL: &str = r#"
+@group(0) @binding(0) var src: texture_2d<f32>;
+
+struct V { @builtin(position) pos: vec4f }
+
+@vertex
+fn vs(@builtin(vertex_index) vi: u32) -> V {
+    let p = vec2f(f32((vi << 1u) & 2u), f32(vi & 2u));
+    var o: V;
+    o.pos = vec4f(p * 2.0 - 1.0, 0.0, 1.0);
+    return o;
+}
+
+@fragment
+fn fs(in: V) -> @location(0) vec4f {
+    let c = textureLoad(src, vec2i(in.pos.xy), 0);
+    // Interleaved gradient noise, one 8-bit step wide: a fixed pattern, so nothing crawls.
+    let n = fract(52.9829189 * fract(dot(in.pos.xy, vec2f(0.06711056, 0.00583715)))) - 0.5;
+    return vec4f(clamp(c.rgb + vec3f(n / 255.0), vec3f(0.0), vec3f(1.0)), 1.0);
+}
+"#;
+
+fn copy_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat, lit: &wgpu::TextureView) -> (wgpu::RenderPipeline, wgpu::BindGroup) {
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("runetype lit copy"),
+        source: wgpu::ShaderSource::Wgsl(COPY_WGSL.into()),
+    });
+    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("runetype lit copy"),
+        entries: &[wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        }],
+    });
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("runetype lit copy"),
+        bind_group_layouts: &[Some(&layout)],
+        immediate_size: 0,
+    });
+    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("runetype lit copy"),
+        layout: Some(&pipeline_layout),
+        vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        fragment: Some(wgpu::FragmentState {
+            module: &module,
+            entry_point: Some("fs"),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })],
+        }),
+        multiview_mask: None,
+        cache: None,
+    });
+    let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("runetype lit copy"),
+        layout: &layout,
+        entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(lit) }],
+    });
+    (pipeline, bind)
+}
+
+fn target(device: &wgpu::Device, label: &str, size: (u32, u32)) -> wgpu::TextureView {
+    device
+        .create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d { width: size.0.max(1), height: size.1.max(1), depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: HDR,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+        .create_view(&Default::default())
+}
+
+fn pass<'e>(encoder: &'e mut wgpu::CommandEncoder, view: &'e wgpu::TextureView, clear: [f32; 4]) -> wgpu::RenderPass<'e> {
+    let [r, g, b, a] = clear.map(f64::from);
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("runetype lit"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a }), store: wgpu::StoreOp::Store },
+        })],
+        ..Default::default()
+    })
 }
 
 struct Cache {
@@ -122,6 +272,80 @@ pub struct Gfx {
     cache: Option<Cache>,
     /// Whether the last frame drew an effect that moves on its own, so frames must keep coming.
     moving: bool,
+    lit: Option<Lit>,
+    /// When the last frame with effects was drawn, and how the pace has been since.
+    last_frame: Option<rune::time::Instant>,
+    budget: crate::fx::FrameBudget,
+}
+
+impl Gfx {
+    /// Draws the frame lit by a lamp at `lamp`'s slot: the UI without its text into one
+    /// target, the text into another, and `rune-light` shades the two into the window.
+    /// Returns false (having drawn nothing) if the lighting pass had nothing to do.
+    fn render_lit(&mut self, f: &mut Frame<'_, State>, lamp: &rune::render::Instance) -> bool {
+        let (device, queue) = (f.device, f.queue);
+        let device_key = f.device_key();
+        if self.lit.as_ref().is_none_or(|l| l.device_key != device_key || l.size != f.size || l.format != f.format) {
+            f.ui.add_format(device, HDR);
+            let lit = target(device, "runetype lit frame", f.size);
+            let (copy, copy_bind) = copy_pipeline(device, f.format, &lit);
+            self.lit = Some(Lit {
+                device_key,
+                size: f.size,
+                format: f.format,
+                base: target(device, "runetype lit base", f.size),
+                text: target(device, "runetype lit text", f.size),
+                lit,
+                light: LightRenderer::new(device, queue, f.size.0, f.size.1, HDR),
+                copy,
+                copy_bind,
+            });
+        }
+        let lit = self.lit.as_mut().expect("built above");
+
+        let mut base = Vec::new();
+        let mut text = Vec::new();
+        for i in f.rt.instances.iter().filter(|i| i.params[1] != KIND_EFFECT) {
+            if is_glyph(i) { text.push(*i) } else { base.push(*i) }
+        }
+        let ranges = f.ui.prepare_lists(device, queue, &mut f.rt.text.atlas, &[&base, &text], f.size);
+        let clear = f.rt.clear_color();
+        let a = clear[3].max(1e-4);
+        {
+            let mut p = pass(f.encoder, &lit.base, [clear[0] / a, clear[1] / a, clear[2] / a, 1.0]);
+            f.ui.draw_range(&mut p, HDR, ranges[0].clone());
+        }
+        {
+            let mut p = pass(f.encoder, &lit.text, [0.0; 4]);
+            f.ui.draw_range(&mut p, HDR, ranges[1].clone());
+        }
+
+        // The slot's rect is in device pixels; `k` is device pixels per point there.
+        let k = lamp.params[3].max(0.5);
+        let [x, y, w, h] = lamp.rect;
+        let [r, g, b, intensity] = lamp.uv;
+        let light = Light::point(x + w / 2.0, y + h / 2.0, 66.0 * k)
+            .color([r, g, b])
+            .intensity(intensity)
+            .radius(12.0 * k)
+            .range(620.0 * k)
+            .bulb(0.0);
+        // Ambient 1.0 is "exactly as designed": away from the lamp the page looks as it does
+        // without lighting, so nothing jumps when the lamp comes and goes.
+        let settings = Settings { ambient: [1.0; 3], contact_ao: 0.0, rim: 0.0, time: f.rt.t as f32, ..Settings::default() };
+        let scene = LightScene { prims: &[], lights: &[light], settings, emission: None };
+        // The lamp's own motion comes from the caret's spring: nothing here moves by itself.
+        self.moving = false;
+        self.last_frame = None;
+        if !lit.light.render(device, queue, f.encoder, &scene, &lit.base, &lit.text, &lit.lit) {
+            return false;
+        }
+        let mut p = pass(f.encoder, f.target, [0.0, 0.0, 0.0, 1.0]);
+        p.set_pipeline(&lit.copy);
+        p.set_bind_group(0, &lit.copy_bind, &[]);
+        p.draw(0..3, 0..1);
+        true
+    }
 }
 
 impl Compositor<State> for Gfx {
@@ -131,11 +355,19 @@ impl Compositor<State> for Gfx {
 
     fn release_gpu(&mut self) {
         self.cache = None;
+        self.lit = None;
     }
 
     fn render(&mut self, f: &mut Frame<'_, State>) {
         let (device, queue, size) = (f.device, f.queue, f.size);
         let t = f.rt.t as f32;
+        let lamp = f.rt.instances.iter().find(|i| i.params[1] == KIND_EFFECT && i.effect_mark() == Some(LAMP)).copied();
+        if let Some(lamp) = lamp.filter(|_| lamp_supported())
+            && self.render_lit(f, &lamp)
+        {
+            return;
+        }
+
         let mut at: Vec<u32> = Vec::new();
         let mut layers: Vec<FxLayer> = Vec::new();
         let mut slots: Vec<FxSlot> = Vec::new();
@@ -157,10 +389,20 @@ impl Compositor<State> for Gfx {
         let clear = f.rt.clear_color();
         f.ui.prepare(device, queue, &mut f.rt.text.atlas, &f.rt.instances, size);
         if layers.is_empty() {
+            self.last_frame = None;
             // Nothing to composite: the same pass Rune draws without a compositor, and no
             // rune-fx renderer is built until an effect first appears.
             f.ui.draw_with_backdrop(f.encoder, f.target, clear, &mut |_, _: &EffectSite<'_>| {});
             return;
+        }
+
+        // Time the frames that carry effects. If they keep coming late, the effects are too
+        // heavy for this machine right now: ask the app to step them down.
+        let now = rune::time::now();
+        let gap = self.last_frame.replace(now).map(|before| now.duration_since(before).as_secs_f64());
+        if gap.is_some_and(|gap| self.budget.observe(gap)) {
+            f.rt.state.limit_effects();
+            f.rt.invalidate();
         }
 
         let device_key = f.device_key();

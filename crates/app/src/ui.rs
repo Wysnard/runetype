@@ -39,7 +39,7 @@ impl Look {
             }
         });
         let size = s.settings.font_size;
-        Look { t, k, effects: s.settings.effects, test: TextStyle::new(size, 400.0).mono().lh((size * 1.5).round()) }
+        Look { t, k, effects: s.effects(), test: TextStyle::new(size, 400.0).mono().lh((size * 1.5).round()) }
     }
 
     /// UI text in the mono slot, so the chrome matches the test text. Tabular by nature.

@@ -118,6 +118,15 @@ pub struct State {
     /// (indices into `history.results`).
     pub table: rune_kit::TableState,
     pub table_rows: Vec<usize>,
+    /// The most the effects level may be for the rest of this session, set when frames were
+    /// dropping at a higher one. The saved setting is left alone.
+    pub effects_cap: Option<runetype_core::EffectsLevel>,
+    /// A headless run or a test: no audio, no frame-rate judgements, nothing from the real clock.
+    pub headless: bool,
+    /// A replay video being rendered by a headless copy of the app.
+    pub export: Option<crate::export::Export>,
+    /// In that headless copy: when, on its clock, the replay should begin.
+    pub export_replay_at: Option<f64>,
     /// A replay of the last result in progress.
     pub replay: Option<crate::replay::Replay>,
     pub sound: crate::sound::Sound,
@@ -134,6 +143,27 @@ impl State {
     pub fn ephemeral(seed: u64) -> State {
         let mut state = State::with_store(Store::in_memory(), seed);
         state.sound.muted = true;
+        state.headless = true;
+        state
+    }
+
+    /// State for the headless copy that renders a replay to video: the exporting app's
+    /// settings and result, on the results screen, with the replay due after a short lead-in.
+    pub fn for_export(job: crate::export::Job) -> State {
+        let mut state = State::ephemeral(7);
+        state.settings = job.settings.sanitized();
+        state.fonts_dirty = true;
+        state.outcome = Some(Outcome {
+            record: job.record,
+            pb: PbOutcome::Unranked,
+            source: job.source,
+            options: job.options,
+            kept: true,
+            stage: 2,
+            stage_at: 0.0,
+        });
+        state.screen = Screen::Results;
+        state.export_replay_at = Some(crate::export::lead_in());
         state
     }
 
@@ -190,6 +220,10 @@ impl State {
             inspect_key: None,
             table: rune_kit::TableState::new().key("history-table"),
             table_rows: Vec::new(),
+            effects_cap: None,
+            headless: false,
+            export: None,
+            export_replay_at: None,
             replay: None,
             sound: crate::sound::Sound::default(),
         };
@@ -201,6 +235,37 @@ impl State {
     /// The active theme; an unknown id (a removed custom theme) falls back to the default.
     pub fn theme(&self) -> &Theme {
         self.themes.iter().find(|t| t.id == self.settings.theme).unwrap_or(&self.themes[0])
+    }
+
+    /// The effects level in force: the saved setting, unless this session has been capped
+    /// lower because frames were dropping.
+    pub fn effects(&self) -> runetype_core::EffectsLevel {
+        self.effects_cap.map_or(self.settings.effects, |cap| cap.min(self.settings.effects))
+    }
+
+    /// Steps the effects down to `subtle` for this session: the compositor calls it when
+    /// frames with GPU effects have been dropping. The setting itself is not changed, and
+    /// choosing a level again in settings lifts the cap.
+    pub fn limit_effects(&mut self) {
+        use runetype_core::EffectsLevel;
+        if self.headless || self.effects() < EffectsLevel::Full {
+            return;
+        }
+        self.effects_cap = Some(EffectsLevel::Subtle);
+        self.zap = None;
+        self.flash = None;
+        self.notify("Effects lowered to subtle for now: frames were dropping. Set the level again in settings to undo.");
+    }
+
+    /// The pace the ghost caret runs at: your best for the kind of test on screen, when the
+    /// ghost is on and there is a best to race.
+    pub fn ghost_wpm(&self) -> Option<f64> {
+        if !self.settings.pace_ghost || !self.settings.mode.ranked() {
+            return None;
+        }
+        let x = &self.settings;
+        let key = runetype_core::pb_key_for(x.mode, &x.word_list, x.punctuation, x.numbers);
+        self.history.best(&key).map(|record| record.result.wpm).filter(|wpm| *wpm > 0.0)
     }
 
     /// The word list in use: one the user added, else a built-in (an unknown name, such as
@@ -308,6 +373,10 @@ impl State {
         if self.settings.font_family != before.font_family {
             self.fonts_dirty = true;
         }
+        if self.settings.effects != before.effects {
+            // Choosing a level is a decision: it overrides this session's automatic cap.
+            self.effects_cap = None;
+        }
         let s = &self.settings;
         let test_changed = s.mode != before.mode
             || s.word_list != before.word_list
@@ -356,7 +425,7 @@ impl State {
             PbOutcome::Unranked
         };
         // With effects off there is no reveal: the numbers are simply there.
-        let stage = if self.settings.effects == runetype_core::EffectsLevel::Off { 2 } else { 0 };
+        let stage = if self.effects() == runetype_core::EffectsLevel::Off { 2 } else { 0 };
         self.outcome = Some(Outcome {
             record,
             pb,

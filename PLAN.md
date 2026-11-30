@@ -248,13 +248,13 @@ What exists in the repository, against the milestones in §5. How to build, run 
 | --- | --- | --- |
 | M0 Scaffold | done | Cargo workspace (`crates/core`, `crates/storage`, `crates/app`), Rune pinned to one `dev` rev with the matching `[patch.crates-io]` block (`rune check --pins-only` passes), `rune.toml`, CI workflow (fmt, clippy, tests on macOS / Linux / Windows, pin check, headless snapshots, wasm build). |
 | M1 Input spike | done | Keys reach the engine through the window's `on_key` (nothing on the typing screen takes focus); per-character colouring; a caret placed from laid-out glyph rects (`Cx::layout_in`), proven with a proportional font in the headless UI tests. |
-| M1b FX spike | done | `rune-fx` is composited through a Rune `Compositor` (`crates/app/src/gfx.rs`): glow on the caret and the typed line, an electric zap on a wrong letter, grain, sparkles on a personal best, a flame on a hot caret at `Unhinged`. `rune-light` was not wired in: the fallback named in CONCEPT.md §7 (fx glow under the caret) is what ships. |
+| M1b FX spike | done | `rune-fx` is composited through a Rune `Compositor` (`crates/app/src/gfx.rs`): glow on the caret and the typed line, an electric zap on a wrong letter, grain, sparkles on a personal best, a flame on a hot caret, plastic keycaps. The hand-wired `rune-light` lamp caret was tried and works: at `Unhinged` on a glowing theme the caret is a real point light over the page. Its limits are listed below. |
 | M2 Core engine | done | Time, words, quote, zen and custom modes; stats; unit tests plus `proptest` properties. |
 | M3 Typing screen | done | Words view with spring line scrolling, spring caret (line / block / underline), live timer and WPM as `LiveText`, restart shortcuts, mode bar, heat, on-screen keyboard. |
 | M4 Results screen | done | Summary, WPM chart with error markers that draws itself in, rolling numbers, personal-best detection and celebration. |
 | M5 Persistence & settings | done | Storage trait with file and `localStorage` backends, settings screen, seven themes, theme import from JSON, font family and size. |
 | M6 Web release | done, v0.1.0 shipped | The web build deploys to GitHub Pages on every push to `main` (<https://wysnard.github.io/runetype/>), after CI loads the built page in headless Chrome and types into it (`scripts/web-smoke.py`). Tagging `v*` builds macOS (arm64, x86_64), Linux and Windows binaries into a GitHub Release. CI runs the tests on macOS, Linux and Windows. |
-| M7+ (v0.2 / v0.3) | done | Punctuation and numbers, quote / zen / custom modes, stats page (virtualised history table, bests, trends, key heatmap), command palette, more themes, key sounds, blind / stop-on-error / confidence modes, funbox toys, user word lists as data files, weak-keys practice, replay. |
+| M7+ (v0.2 / v0.3) | done | Punctuation and numbers, quote / zen / custom modes, stats page (virtualised history table, bests, trends, key heatmap), command palette, more themes, key sounds, blind / stop-on-error / confidence modes, funbox toys, user word lists as data files, weak-keys practice, replay with video export, pace ghost, automatic effects downgrade. |
 
 Where the implementation departs from the sketch above:
 
@@ -269,10 +269,23 @@ Where the implementation departs from the sketch above:
 - **Key sounds use `cpal` on macOS and Windows.** Rune's PCM output (`AudioOutput`) only has a
   Linux backend at the pinned rev; the browser uses WebAudio.
 - **Sounds are synthesised**, not sampled: no audio assets to license.
-- **Replay does not export video** from inside the app. Rune's headless `--video` flag records
-  any scripted session (`README.md`, "Development").
+- **Replay video export runs the app itself headless.** Rune renders any app to video on a
+  virtual clock, so "export video" starts a second copy of the binary with `--video` and a job
+  file describing the result. It needs `ffmpeg` on PATH and Rune's `tooling` feature (on in
+  debug builds and in the release workflow), and is desktop-only.
+- **The `rune-light` lamp is limited to the bare typing screen.** `rune-light` shades the
+  frame as two layers, surfaces and text, with all text on top, so text under an overlay shows
+  through it; while the palette or a dialog is open the fx glow takes over. The lamp also
+  replaces the other effect layers for the frame (no zap or grain under it), needs compute
+  shaders (so the web build keeps the glow), and only lights: letters cast no shadows, since
+  `rune-light` occluders are rounded rects, not glyphs.
+- **Effects step down by themselves, for the session only.** When frames carrying GPU
+  effects keep arriving late (under 40 a second for about two seconds), the level is capped at
+  `subtle` until the app restarts or a level is chosen again; the saved setting is untouched.
 
-Not done, from CONCEPT.md's wider wish list: the `rune-light` lamp caret and lighting GI, the
-pace ghost, plastic keycaps, theme-matched sound packs, and automatic effects downgrade when
-frames drop.
+Not done, from CONCEPT.md's wider wish list: lighting GI and emissive letters that light their
+neighbours, theme-matched sound packs, the liquid-metal badge and text-to-number flight on the
+results screen, the frosted-glass mode bar, and mesh-gradient or aurora backgrounds.
 
+Outside the code: the reminder in §6 to register `runetype.io` / `runetype.com` before going
+public is still open, and the site is public now.

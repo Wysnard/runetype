@@ -3342,6 +3342,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-light"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=fe4f29d48ec69a0f8fce0a6c58a22a0336616458#fe4f29d48ec69a0f8fce0a6c58a22a0336616458"
+dependencies = [
+ "bytemuck",
+ "rune-staging",
+ "wgpu",
+]
+
+[[package]]
 name = "rune-media"
 version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=fe4f29d48ec69a0f8fce0a6c58a22a0336616458#fe4f29d48ec69a0f8fce0a6c58a22a0336616458"
@@ -3461,8 +3471,10 @@ dependencies = [
  "rune",
  "rune-fx",
  "rune-kit",
+ "rune-light",
  "runetype-core",
  "runetype-storage",
+ "serde",
  "serde_json",
  "wasm-bindgen",
  "web-sys",

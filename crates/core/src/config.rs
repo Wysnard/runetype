@@ -200,6 +200,8 @@ pub struct Settings {
     pub funbox: Funbox,
     /// Draw words biased toward the keys the heatmap says are weakest.
     pub weak_keys: bool,
+    /// Show a second, translucent caret moving at your personal-best pace for this test.
+    pub pace_ghost: bool,
 }
 
 impl Default for Settings {
@@ -229,6 +231,7 @@ impl Default for Settings {
             sound: SoundPack::Off,
             funbox: Funbox::Off,
             weak_keys: false,
+            pace_ghost: false,
         }
     }
 }

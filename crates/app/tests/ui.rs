@@ -561,3 +561,111 @@ fn full_effects_place_gpu_effect_slots_and_lower_levels_do_not() {
     rt.frame(FRAME);
     assert!(!has(&rt, "lamp") && !has(&rt, "trail") && !has(&rt, "zap"));
 }
+
+#[test]
+fn the_pace_ghost_races_at_the_personal_best() {
+    let mut rt = app_with(|s| {
+        s.update_settings(|x| {
+            x.set_mode(Mode::Words(25));
+            x.pace_ghost = true;
+        });
+        runetype::demo::finish(s, runetype::demo::Typist::flawless(60.0));
+        s.new_test();
+    });
+    assert!(!has(&rt, "ghost"), "nothing moves before the test starts");
+    let first = rt.state.session.words[0].text();
+    type_text(&mut rt, &first[..1]);
+    settle(&mut rt, 1.0);
+    let early = rt.presented("ghost").expect("the ghost runs once the test does").0[0];
+    settle(&mut rt, 1.0);
+    let later = rt.presented("ghost").unwrap().0[0];
+    // About 60 WPM is five characters a second: several character widths in a second.
+    let cell = element(&rt, "0:0").rect[2];
+    let travelled = (later - early) / cell;
+    assert!((3.5..7.0).contains(&travelled), "the ghost moved {travelled:.1} characters in a second");
+    assert!(element(&rt, "ghost").inert, "and it never takes the pointer");
+
+    // With no best to race, or with the setting off, there is no ghost.
+    let mut rt = app_with(|s| s.update_settings(|x| x.pace_ghost = true));
+    let first = rt.state.session.words[0].text();
+    type_text(&mut rt, &first[..1]);
+    settle(&mut rt, 0.5);
+    assert!(!has(&rt, "ghost"));
+}
+
+#[test]
+fn dropping_frames_lowers_the_effects_for_the_session_only() {
+    let mut s = State::ephemeral(9);
+    s.update_settings(|x| x.effects = EffectsLevel::Full);
+    s.limit_effects();
+    assert_eq!(s.effects(), EffectsLevel::Full, "a headless run never judges frame times");
+
+    s.headless = false;
+    s.limit_effects();
+    assert_eq!(s.effects(), EffectsLevel::Subtle);
+    assert_eq!(s.settings.effects, EffectsLevel::Full, "the saved setting is untouched");
+    assert_eq!(s.store.settings().effects, EffectsLevel::Full);
+    assert!(s.notice.as_ref().is_some_and(|(message, _)| message.contains("frames were dropping")));
+
+    // Choosing a level again is a decision that lifts the cap, even the same level.
+    s.update_settings(|x| x.effects = EffectsLevel::Unhinged);
+    assert_eq!(s.effects(), EffectsLevel::Unhinged);
+
+    // At subtle or off there is nothing to lower.
+    s.update_settings(|x| x.effects = EffectsLevel::Subtle);
+    s.notice = None;
+    s.limit_effects();
+    assert!(s.effects_cap.is_none() && s.notice.is_none());
+}
+
+#[test]
+fn keycaps_are_plastic_at_full_effects() {
+    let keyboard = |effects: EffectsLevel| {
+        app_with(move |s| {
+            s.update_settings(|x| {
+                x.show_keyboard = true;
+                x.effects = effects;
+            })
+        })
+    };
+    let rt = keyboard(EffectsLevel::Full);
+    assert!(has(&rt, "plastic-a") && has(&rt, "plastic-space"));
+    let rt = keyboard(EffectsLevel::Subtle);
+    assert!(has(&rt, "key-a") && !has(&rt, "plastic-a"));
+}
+
+#[test]
+fn the_caret_is_a_real_lamp_at_unhinged_on_a_glowing_theme() {
+    let lit = |theme: &'static str, effects: EffectsLevel| {
+        let mut rt = app_with(move |s| {
+            s.update_settings(|x| {
+                x.set_mode(Mode::Custom);
+                x.custom_text = "the quick brown fox".into();
+                x.theme = theme.into();
+                x.effects = effects;
+            })
+        });
+        type_text(&mut rt, "th");
+        rt.frame(FRAME);
+        rt
+    };
+    // One slot, the lamp: it replaces the glow layers rather than adding to them.
+    let mut rt = lit("rune", EffectsLevel::Unhinged);
+    assert!(has(&rt, "lamp") && !has(&rt, "trail"));
+    let lamp = element(&rt, "lamp").rect;
+    let caret = rt.presented("caret").unwrap().0;
+    assert!((lamp[0] - caret[0]).abs() < 12.0, "the lamp hangs over the caret: {lamp:?} vs {caret:?}");
+
+    // With an overlay open the lighting pass would let text show through it, so the glow
+    // layers take over until it closes.
+    command_p(&mut rt);
+    assert!(has(&rt, "palette"));
+    assert!(has(&rt, "trail"), "back to the glow while the palette is open");
+    key(&mut rt, Key::Escape);
+    settle(&mut rt, 0.4);
+    assert!(!has(&rt, "trail"));
+
+    // Quiet themes and lower levels never get one.
+    assert!(has(&lit("rune", EffectsLevel::Full), "trail"));
+    assert!(!has(&lit("slate", EffectsLevel::Unhinged), "trail"));
+}

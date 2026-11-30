@@ -71,6 +71,23 @@ pub fn line_of(starts: &[usize], word: usize) -> usize {
     starts.partition_point(|&start| start <= word).saturating_sub(1)
 }
 
+/// Where a typist at a steady `wpm` would be after `elapsed` seconds: the word, and how many
+/// characters into it (fractional; a value equal to the word's length is "on the space after
+/// it"). Never past the last of the first `reach` words.
+pub fn ghost_position(session: &TestSession, wpm: f64, elapsed: f64, reach: usize) -> (usize, f64) {
+    let mut left = (wpm * 5.0 / 60.0 * elapsed).max(0.0);
+    let last = reach.min(session.words.len()).saturating_sub(1);
+    for w in 0..=last {
+        // A word and the space after it.
+        let span = session.words[w].len() as f64 + 1.0;
+        if left < span || w == last {
+            return (w, left.min(session.words[w].len() as f64));
+        }
+        left -= span;
+    }
+    (0, 0.0)
+}
+
 /// The first line to show so the active line sits in the middle once past the first line.
 pub fn top_line(active: usize) -> usize {
     active.saturating_sub(1)
@@ -250,6 +267,13 @@ fn light(s: &State, look: &Look, [x, y]: [f32; 2]) -> Vec<El> {
     let glows = t.ignition == Ignition::Glow;
     let follow = look.spring(Spring::new(0.14, 0.12));
     let top = y + (line - size * 1.15) / 2.0;
+    if glows && look.effects == EffectsLevel::Unhinged && crate::gfx::lamp_supported() && s.overlay == crate::state::Overlay::None {
+        // "You are the light source": a real lamp over the caret, lighting the page and the
+        // text under it. It replaces the glow layers for the frame. Not while a dialog or the
+        // palette is open: the lighting pass draws all text as one layer above every surface,
+        // so text under an overlay would show through it.
+        return vec![crate::gfx::lamp(t.accent, 0.6 + 1.1 * heat).key("lamp").absolute(x - 1.5, top).size(2.5, size * 1.15).motion(follow)];
+    }
     let mut out = Vec::new();
     if glows && x > INSET + 4.0 && s.session.phase != Phase::Idle {
         // The typed part of the active line lights the page around it.
@@ -374,6 +398,32 @@ fn words(s: &State, cx: &mut Cx<State>, look: &Look, available: f32) -> El {
     let under = session.char_states(w).nth(session.cursor.ch).map_or(' ', |cell| cell.ch);
     let cell_width = char_width(if under == ' ' { 'n' } else { under }, style);
 
+    // The pace ghost: where your best run of this test would be by now.
+    let mut ghost = None;
+    if let (Some(wpm), Phase::Running, true) = (s.ghost_wpm(), session.phase, s.replay.is_none()) {
+        let (gw, into) = ghost_position(session, wpm, session.elapsed(s.clock), reach);
+        let line = line_of(&starts, gw);
+        if (top..top + VISIBLE_LINES).contains(&line) {
+            let before: f32 = (starts[line]..gw).map(|i| widths[i] + gap).sum();
+            let chars = &session.words[gw].chars;
+            let whole = into.floor() as usize;
+            let mut within: f32 = chars.iter().take(whole).map(|c| char_width(*c, style)).sum();
+            // Part-way through a character (or the space after the word), move proportionally.
+            let next = chars.get(whole).map_or(gap, |c| char_width(*c, style));
+            within += next * (into - whole as f64) as f32;
+            let size = style.size;
+            ghost = Some(
+                el().key("ghost")
+                    .size(2.5, size * 1.15)
+                    .radius(1.25)
+                    .fill(look.t.text.alpha(0.28))
+                    .absolute(INSET + before + within - 1.5, (line - top) as f32 * line_h + (line_h - size * 1.15) / 2.0)
+                    .motion(look.spring(Spring::new(0.12, 0.0)))
+                    .inert(),
+            );
+        }
+    }
+
     // The lines are clipped to three; the light under them and the caret over them are not,
     // so a glow near the first line fades out naturally instead of being cut off.
     let mut block = el().key("words").size(block_size.0, block_size.1);
@@ -381,6 +431,9 @@ fn words(s: &State, cx: &mut Cx<State>, look: &Look, available: f32) -> El {
         block = block.children(light(s, look, at));
     }
     block = block.child(el().key("lines").size(block_size.0, block_size.1).clip_soft(0.0).children(lines));
+    if let Some(ghost) = ghost {
+        block = block.child(ghost);
+    }
     if session.phase != Phase::Finished {
         block = block.child(caret(s, look, at, cell_width));
     }
@@ -452,6 +505,22 @@ mod tests {
     fn line_of_finds_the_line_holding_a_word() {
         let starts = [0, 3, 6];
         assert_eq!([0, 2, 3, 5, 6, 9].map(|w| line_of(&starts, w)), [0, 0, 1, 1, 2, 2]);
+    }
+
+    #[test]
+    fn the_ghost_advances_five_characters_a_second_at_sixty_wpm() {
+        let session = TestSession::text(runetype_core::Mode::Custom, "abc de fghij", Default::default());
+        let at = |secs: f64| ghost_position(&session, 60.0, secs, 3);
+        assert_eq!(at(0.0), (0, 0.0));
+        assert_eq!(at(0.4), (0, 2.0));
+        // "abc" and its space are four characters: 0.8 s in, the ghost starts the second word.
+        assert_eq!(at(0.8), (1, 0.0));
+        assert_eq!(at(1.0), (1, 1.0));
+        assert_eq!(at(1.5), (2, 0.5));
+        // It stops at the end of the last word instead of running off the text.
+        assert_eq!(at(60.0), (2, 5.0));
+        // Only the first `reach` words exist as far as the view is concerned.
+        assert_eq!(ghost_position(&session, 60.0, 60.0, 1), (0, 3.0));
     }
 
     #[test]
