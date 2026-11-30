@@ -162,17 +162,17 @@ fn the_chrome_hides_while_typing_and_returns_after_a_pause() {
 }
 
 #[test]
-fn tab_then_enter_restarts_the_same_words_and_escape_gives_new_ones() {
+fn tab_then_enter_starts_the_next_test_and_so_does_escape() {
     let mut rt = app_with(|_| {});
     let words: Vec<String> = rt.state.session.words.iter().take(10).map(|w| w.text()).collect();
     let first = words[0].clone();
     type_text(&mut rt, &first);
     settle(&mut rt, 0.6);
-    assert!(element(&rt, "restart").opacity < 0.05, "the restart button is hidden while typing");
+    assert!(element(&rt, "reset").opacity < 0.05, "the reset button is hidden while typing");
     key(&mut rt, Key::Tab);
     settle(&mut rt, 0.6);
-    assert_eq!(rt.state.session.phase, Phase::Running, "tab alone only focuses the restart button");
-    assert!(element(&rt, "restart").opacity > 0.95, "which it brings up");
+    assert_eq!(rt.state.session.phase, Phase::Running, "tab alone only focuses the reset button");
+    assert!(element(&rt, "reset").opacity > 0.95, "which it brings up");
 
     // Any other key drops the focus and is typed.
     type_text(&mut rt, " ");
@@ -181,13 +181,13 @@ fn tab_then_enter_restarts_the_same_words_and_escape_gives_new_ones() {
 
     key(&mut rt, Key::Tab);
     key(&mut rt, Key::Enter);
-    assert_eq!(rt.state.session.phase, Phase::Idle, "tab then enter restarts");
-    let again: Vec<String> = rt.state.session.words.iter().take(10).map(|w| w.text()).collect();
-    assert_eq!(again, words, "with the same words");
+    assert_eq!(rt.state.session.phase, Phase::Idle, "tab then enter starts a test");
+    let next: Vec<String> = rt.state.session.words.iter().take(10).map(|w| w.text()).collect();
+    assert_ne!(next, words, "with new words");
 
     key(&mut rt, Key::Escape);
     let newer: Vec<String> = rt.state.session.words.iter().take(10).map(|w| w.text()).collect();
-    assert_ne!(newer, words, "escape starts a new test");
+    assert_ne!(newer, next, "escape starts a new test too");
 
     // Enter on its own, with no tab before it, does nothing to a word test.
     key(&mut rt, Key::Enter);
@@ -218,9 +218,9 @@ fn finishing_the_words_shows_the_result() {
     key(&mut rt, Key::Tab);
     settle(&mut rt, 0.1);
     assert_eq!(rt.state.screen, Screen::Results, "tab on the results focuses \"go again\"");
-    assert!(element(&rt, "repeat-test").focused);
+    assert!(element(&rt, "next-test").focused);
     key(&mut rt, Key::Enter);
-    assert_eq!(rt.state.screen, Screen::Typing, "and enter repeats the test");
+    assert_eq!(rt.state.screen, Screen::Typing, "and enter starts the next test");
     assert_eq!(rt.state.session.phase, Phase::Idle);
 }
 
@@ -795,9 +795,9 @@ fn tab_moves_through_the_controls_and_enter_presses_the_focused_one() {
     assert!(!rt.state.has_focus);
     key(&mut rt, Key::Tab);
     settle(&mut rt, 0.2);
-    assert!(rt.state.has_focus, "the first tab focuses the restart button");
+    assert!(rt.state.has_focus, "the first tab focuses the reset button");
 
-    // On from the restart button: the menu (Practice, Stats, Settings), then the mode bar.
+    // On from the reset button: the menu (Practice, Stats, Settings), then the mode bar.
     for _ in 0..4 {
         key(&mut rt, Key::Tab);
         settle(&mut rt, 0.1);

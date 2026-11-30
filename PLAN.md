@@ -45,7 +45,7 @@ One codebase targets desktop (macOS / Windows / Linux) and the browser (wasm + W
 | Caret | Smooth spring-animated caret (Rune `Spring`), optional block / line / underline |
 | Live stats | Live WPM, timer or word counter shown above text; hidden UI while typing |
 | Results screen | WPM, raw WPM, accuracy, consistency, chars (correct/incorrect/extra/missed), time; WPM-over-time line chart with error markers |
-| Restart | `Tab` then `Enter` → restart, `Esc` → new passage |
+| Next test | `Tab` then `Enter` or `Esc` → a new test with new words |
 | Theming | Themes via Rune `Kit::from_palette`: Slate (default, dark) and Paper (light); more material themes in v0.2 |
 | Font | Monospace default, choosable font family (bundled + system fonts) and size |
 | Effects | Effects level `Off / Subtle / Full / Unhinged`, default **Subtle** (see CONCEPT.md) |

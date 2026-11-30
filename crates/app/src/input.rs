@@ -34,24 +34,24 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     let was_tab_armed = std::mem::take(&mut s.tab_armed);
     if was_tab_armed && ev.key == Key::Enter && s.screen == Screen::Typing && !tx.key_repeat() {
-        // Enter came before focus had landed on the restart button: it means the same.
-        s.restart();
+        // Enter came before focus had landed on the reset button: it means the same.
+        s.new_test();
         tx.blur();
         return true;
     }
     // Tab moves through the controls. With nothing focused, the first Tab goes to the
-    // restart button (or "Go again" on the results), so restarting is always Tab, Enter.
+    // reset button (or "Go again" on the results), so the next test is always Tab, Enter.
     // After that Rune's own traversal takes over: Tab on, Shift+Tab back, Enter to press.
     if ev.key == Key::Tab && s.overlay == Overlay::None && s.replay.is_none() && !s.has_focus {
         match s.screen {
             Screen::Typing => {
                 // The button hides while a test runs: bring it up, then focus it.
                 s.tab_armed = true;
-                tx.focus_when_shown("restart", true);
+                tx.focus_when_shown("reset", true);
                 return true;
             }
             Screen::Results => {
-                tx.focus("repeat-test", true);
+                tx.focus("next-test", true);
                 return true;
             }
             Screen::Stats | Screen::Settings => {}

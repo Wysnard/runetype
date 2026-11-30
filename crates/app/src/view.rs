@@ -56,14 +56,13 @@ fn footer(s: &State, look: &Look) -> El {
     let mut hints = row().center_y().gap(32.0);
     match s.screen {
         Screen::Typing => {
-            hints = hints.child(look.hint(&["Tab", "Enter"], "restart"));
+            hints = hints.child(look.hint(&["Tab", "Enter"], "next test"));
             if s.session.mode == Mode::Zen && s.session.phase == Phase::Running {
                 hints = hints.child(look.hint(&["Enter"], "finish"));
             }
-            hints = hints.child(look.hint(&["Esc"], "new passage"));
         }
         Screen::Results => {
-            hints = hints.child(look.hint(&["Tab", "Enter"], "go again")).child(look.hint(&["Esc"], "new passage"));
+            hints = hints.child(look.hint(&["Tab", "Enter"], "go again"));
         }
         Screen::Stats | Screen::Settings => hints = hints.child(look.hint(&["Esc"], "back to practice")),
     }

@@ -1,4 +1,4 @@
-//! The typing screen: the mode bar, three lines of words, the caret and the restart button,
+//! The typing screen: the mode bar, three lines of words, the caret and the reset button,
 //! plus the countdown and the line along the top that the page shows while a test runs.
 
 use std::cell::RefCell;
@@ -215,23 +215,24 @@ pub fn time_line(s: &State, look: &Look) -> El {
         .inert()
 }
 
-/// The restart button under the passage. The first Tab focuses it and Enter presses it.
+/// The reset button under the passage: it starts the next test (new words). The first Tab
+/// focuses it and Enter presses it.
 /// While a test runs it is hidden until Tab brings it up.
 fn restart_button(s: &State, look: &Look) -> El {
     let focused = s.has_focus;
     let shown = s.tab_armed || focused || !s.chrome_hidden;
     let button = look
         .tab_stop(row())
-        .key("restart")
+        .key("reset")
         .role("button")
-        .label("Restart")
+        .label("Next test")
         .size(40.0, 40.0)
         .center()
         .radius(8.0)
         .cursor(rune::Cursor::Pointer)
         .hover_fill(look.t.text.alpha(0.06))
         .on_press_tx(|s: &mut State, tx| {
-            s.restart();
+            s.new_test();
             tx.blur();
         })
         .child(rune::icon(&RESTART, 20.0).color(look.t.sub));

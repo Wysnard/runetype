@@ -170,12 +170,10 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
 
     // What to do next, as underlined text. Tab focuses the first; Enter presses it.
     let mut actions = row().key("actions").w(width).items_center().gap(28.0);
-    actions = actions
-        .child(look.link("repeat-test", "Go again").on_press_tx(|s: &mut State, tx| {
-            s.restart();
-            tx.blur();
-        }))
-        .child(look.link("next-test", "New passage").on_press(|s: &mut State| s.new_test()));
+    actions = actions.child(look.link("next-test", "Go again").on_press_tx(|s: &mut State, tx| {
+        s.new_test();
+        tx.blur();
+    }));
     if !spans.is_empty() {
         actions = actions.child(look.link("practise-slow", "Practise the slow words").on_press(|s: &mut State| s.practise_slow_words()));
     }

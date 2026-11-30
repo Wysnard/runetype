@@ -31,7 +31,7 @@ things that stay the same in every theme:
 
 1. **The clean typing screen.** While you type there are three things on screen: the passage, a
    countdown number, and a thin line along the top edge that grows with elapsed time. Nothing
-   else, unless you press Tab to bring up the restart button.
+   else, unless you press Tab to bring up the reset button.
 2. **The word chart.** Results show the run as one block for each word: wide is slow, tall is
    fast, and colour marks a mistake. It tells you which words to practise, and "Practise the slow
    words" turns it into the next test.
@@ -73,15 +73,15 @@ setting, choices in the same band as the mode bar.
 
 Everything can be done without the mouse.
 
-- **Restart button.** A small ↻ button sits centred under the passage. The first Tab focuses
-  it and Enter restarts the same test, so restarting is always *Tab, Enter*. While typing the
+- **Reset button.** A small ↻ button sits centred under the passage. The first Tab focuses
+  it and Enter starts the next test with new words, so the next test is always *Tab, Enter*. While typing the
   button is hidden; pressing Tab shows it already focused, and any other key carries on typing.
-- **Results.** The first Tab focuses "Go again" (the results screen's restart), so *Tab, Enter*
+- **Results.** The first Tab focuses "Go again" (the results screen's reset: it starts the next test), so *Tab, Enter*
   goes again here too.
 - **Tab moves, Enter chooses.** After that first Tab, Tab and ⇧ Tab move a focus outline through
   everything else you can choose: the mode bar, the menu and the results actions.
 - **Shortcut line.** Whenever you are not typing, a line along the bottom names the keys (*Tab
-  Enter restart, Esc new passage, ⌘ ⇧ P commands, ⌘ , settings*). It hides on the first
+  Enter next test, ⌘ ⇧ P commands, ⌘ , settings*). It hides on the first
   keystroke.
 - **Changing the test**, two ways: click a choice in the mode bar, or press ⌘ ⇧ P and type, for
   example "words 50". Every choice and setting is a command.
@@ -119,7 +119,7 @@ In quote mode the source is shown under the quote.
 ## 7. Keep vs drop
 
 **Keep** what every typing app shares: WPM and accuracy; time, words, quote, zen and custom
-modes; `Tab`, `Enter` to restart; local stats. The mode bar is also kept, by choice.
+modes; `Tab`, `Enter` for the next test; local stats. The mode bar is also kept, by choice.
 
 **Drop** what belongs to Monkeytype's look: the yellow-on-charcoal palette, the two-tone
 lowercase wordmark, the results grid with a line chart and ✕ markers, and lowercase-everything

@@ -28,7 +28,7 @@ motion and effects of the optional themes.
   measured glyph positions, so any font works, monospace or not.
 - **Results:** a word chart first (one block per word: wide is slow, tall is fast, the accent
   colour marks a mistake), then words a minute, accuracy, consistency and mistakes in one ruled
-  row. From there: go again, a new passage, a drill of the words that were slow or wrong, a
+  row. From there: go again (a new test), a drill of the words that were slow or wrong, a
   replay of the run at 1×, 2× or 4×, and (on desktop, with `ffmpeg` installed) export of that
   replay as a video.
 - **Stats:** totals, personal bests per kind of test, speed and accuracy test by test, a
@@ -50,9 +50,9 @@ motion and effects of the optional themes.
 
 | Key | Does |
 | --- | --- |
-| `Tab` then `Enter` | restart the same test (the first `Tab` focuses the restart button) |
+| `Tab` then `Enter` | next test with new words (the first `Tab` focuses the reset button) |
 | `Tab` / `Shift` + `Tab` | move on through the mode bar, the menu and the actions; `Enter` presses |
-| `Esc` | new passage |
+| `Esc` | next test too |
 | `Ctrl`/`Option` + `Backspace` | delete the word |
 | `Enter` (zen mode) | finish |
 | `Cmd`/`Ctrl` + `Shift` + `P` | command palette |

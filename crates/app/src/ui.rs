@@ -15,7 +15,7 @@ use crate::theme::Theme;
 /// The page's side margin: everything hangs off this left edge (IDENTITY.md §3).
 pub const MARGIN: f32 = 56.0;
 
-/// A circular arrow, for "restart".
+/// A circular arrow, for the reset button.
 pub static RESTART: Icon = Icon {
     name: "restart",
     view: 256.0,
@@ -121,7 +121,7 @@ impl Look {
         figure
     }
 
-    /// An action as underlined text (IDENTITY.md §3): "Go again", "New passage".
+    /// An action as underlined text (IDENTITY.md §3): "Go again".
     pub fn link(&self, key: impl Into<String>, label: &str) -> El {
         self.tab_stop(row())
             .key(key)

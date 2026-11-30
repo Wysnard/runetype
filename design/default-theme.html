@@ -72,15 +72,15 @@ const s = (t, on) => `<span class="${on ? "on" : ""}">${t}</span>`;
 const BAR = `<div class="bar">${s("punctuation")}${s("numbers")}<span class="sep">|</span>${["time", "words", "quote", "zen", "custom"].map(m => s(m, m === "time")).join("")}<span class="sep">|</span>${["15", "30", "60", "120"].map(n => s(n, n === "30")).join("")}</div>`;
 const RESET = f => `<div class="reset${f ? " focus" : ""}">↻</div>`;
 const S = [
-  ["Practice, before you start", "a restart button under the passage; the first Tab focuses it",
-   `${NAV}${BAR}<div class="pass">${passage(0)}</div>${RESET(false)}${keys([["Tab Enter", "restart"], ["Esc", "new passage"], ["⌘ ⇧ P", "commands"], ["⌘ ,", "settings"]])}`],
+  ["Practice, before you start", "a reset button under the passage (it starts the next test); the first Tab focuses it",
+   `${NAV}${BAR}<div class="pass">${passage(0)}</div>${RESET(false)}${keys([["Tab Enter", "next test"], ["⌘ ⇧ P", "commands"], ["⌘ ,", "settings"]])}`],
   ["Practice, while typing", "only the passage, the countdown and the time line",
    `<div class="line"></div><div class="clock">18</div><div class="pass">${passage(LINES[0].length + 28, [42])}</div>`],
-  ["Practice, after pressing Tab mid-test", "the restart button appears, focused; Enter restarts, any other key carries on typing",
+  ["Practice, after pressing Tab mid-test", "the reset button appears, focused; Enter starts the next test, any other key carries on typing",
    `<div class="line"></div><div class="clock">18</div><div class="pass">${passage(LINES[0].length + 28, [42])}</div>${RESET(true)}`],
   ["Results", "the first Tab focuses Go again; Tab again moves to the next action",
    `${NAV}${SKY}<div class="cols"><div class="first">Words a minute. <span>Your best for this test.</span><b>72</b></div><div>Accuracy<b>98%</b></div><div>Consistency<b>87%</b></div><div>Mistakes<b>3</b></div></div>
-    <div class="acts"><u class="focus">Go again</u><u>New passage</u><u>Practise the slow words</u><u>Watch the replay</u></div>${keys([["Tab Enter", "go again"], ["Esc", "new passage"], ["⌘ ⇧ P", "commands"]])}`],
+    <div class="acts"><u class="focus">Go again</u><u>Practise the slow words</u><u>Watch the replay</u></div>${keys([["Tab Enter", "go again"], ["⌘ ⇧ P", "commands"]])}`],
 ];
 document.getElementById("root").innerHTML = S.map(([t, d, h]) => `<div class="cap">${t} <span>(${d})</span></div><div class="frame"><div class="stage">${h}</div></div>`).join("");
 function fit() { document.querySelectorAll(".frame").forEach(f => { f.firstElementChild.style.zoom = f.clientWidth / 1200; }); }
