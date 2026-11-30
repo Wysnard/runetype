@@ -80,7 +80,24 @@ for face in Inter-Regular.ttf Inter-Medium.ttf Inter-SemiBold.ttf; do
     if [[ -f "$faces/$face" ]]; then cp "$faces/$face" "$next/"; else echo "note: $faces/$face not found; the embedded subset will be used" >&2; fi
 done
 
-cp web/index.html "$next/index.html"
+# The page shows how much of the app has downloaded, in the saved theme's colours. Both need
+# facts only the build has: the wasm's final size, and the four colours of each bundled theme.
+python3 - "$next" <<'PY'
+import json, pathlib, sys
+out = pathlib.Path(sys.argv[1])
+themes = {}
+for path in sorted(pathlib.Path("assets/themes").glob("*.json")):
+    theme = json.loads(path.read_text())
+    colours = theme[theme["appearance"]]
+    themes[theme["id"]] = [colours[name] for name in ("bg", "text", "sub", "accent")]
+page = pathlib.Path("web/index.html").read_text()
+for marker, value in (("{/*themes*/}", json.dumps(themes, separators=(",", ":"))),
+                      ("/*wasm-bytes*/0", str((out / "app_bg.wasm").stat().st_size))):
+    if page.count(marker) != 1:
+        sys.exit(f"web/index.html should contain {marker} exactly once")
+    page = page.replace(marker, value)
+(out / "index.html").write_text(page)
+PY
 # GitHub Pages runs Jekyll by default, which would drop files it doesn't know; this turns it off.
 touch "$next/.nojekyll"
 

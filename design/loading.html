@@ -1,0 +1,92 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Loading</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sometype+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  .cap { font-size: 14px; margin: 18px 0 8px; }
+  .cap:first-child { margin-top: 0; }
+  .cap span { color: var(--muted-foreground); }
+  .frame { width: 100%; aspect-ratio: 1200 / 600; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--border); }
+  .stage { width: 1200px; height: 600px; position: relative; overflow: hidden; box-sizing: border-box; font-family: "Sometype Mono", monospace;
+           --bg:#0F1B3D; --ink:#F4EFD8; --mute:#6878AD; --accent-c:#FFD23F; --rule:#2A3A70;
+           background: var(--bg); color: var(--ink); }
+  .stage * { box-sizing: border-box; }
+
+  /* The passage's own place and size, so the loader hands over to the first line of the test. */
+  .pass { position: absolute; left: 64px; top: 250px; font-size: 32.5px; line-height: 1.85; white-space: nowrap; color: var(--mute); }
+  .pass .ok { color: var(--ink); }
+  .caret { position: absolute; left: -2px; top: .3em; width: 4px; height: 1.25em; background: var(--accent-c);
+           transform: translateX(calc(var(--i, 0) * 1ch)); transition: transform 90ms cubic-bezier(.2, .8, .3, 1); }
+  .caret.jump { transition: none; }
+  .caret.wait { animation: wait 1.5s ease-in-out infinite; }
+  @keyframes wait { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+
+  .line { position: absolute; left: 0; top: 0; height: 5px; width: 0; background: var(--accent-c); transition: width 160ms linear; }
+  .clock { position: absolute; left: 64px; top: 46px; font-size: 64px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1; }
+  .clock small { font-size: 20px; font-weight: 400; letter-spacing: 0; color: var(--mute); margin-left: 14px; }
+
+  .sky { position: absolute; left: 64px; right: 64px; top: 200px; height: 170px; display: flex; gap: 4px; align-items: flex-end; border-bottom: 2px solid var(--ink); }
+  .sky i { background: var(--ink); height: 0; transition: height 320ms cubic-bezier(.2, .9, .3, 1.12); }
+  .sky.drop i { transition: height 180ms ease-in; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const rnd = i => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); };
+const NAME = "Typhra";
+const S = [
+  ["1. It types its name", "the caret types Typhra where the passage will start; letters turn from muted to ink as in a test",
+   `<div class="pass" id="type">${[...NAME].map(c => `<span>${c}</span>`).join("")}<div class="caret"></div></div>`],
+  ["2. The caret waits", "an empty page: only the caret, breathing, where the first letter will be",
+   `<div class="pass"><div class="caret wait"></div></div>`],
+  ["3. The top line and a number", "the test's own line and numeral, showing how much has really downloaded",
+   `<div class="line" id="line"></div><div class="clock"><span id="pct">0</span><small>percent loaded</small></div>`],
+  ["4. The word chart builds", "blocks rise along the baseline one word at a time, then clear",
+   `<div class="sky" id="sky">${Array.from({ length: 22 }, (_, i) => `<i style="flex:${(2 + rnd(i) * 5).toFixed(2)}" data-h="${Math.round(35 + rnd(i + 40) * 65)}"></i>`).join("")}</div>`],
+];
+document.getElementById("root").innerHTML = S.map(([t, d, h]) => `<div class="cap">${t} <span>(${d})</span></div><div class="frame"><div class="stage">${h}</div></div>`).join("");
+function fit() { document.querySelectorAll(".frame").forEach(f => { f.firstElementChild.style.zoom = f.clientWidth / 1200; }); }
+fit(); addEventListener("resize", fit);
+
+// 1. Uneven gaps between letters, the way a person types.
+(async () => {
+  const el = document.getElementById("type"), letters = [...el.querySelectorAll("span")], caret = el.querySelector(".caret");
+  const GAPS = [150, 120, 190, 110, 160, 130];
+  for (;;) {
+    await wait(600);
+    for (let i = 0; i < letters.length; i++) { await wait(GAPS[i]); letters[i].className = "ok"; caret.style.setProperty("--i", i + 1); }
+    await wait(1200);
+    caret.classList.add("jump"); letters.forEach(l => l.className = ""); caret.style.setProperty("--i", 0);
+    await wait(30); caret.classList.remove("jump");
+  }
+})();
+
+// 3. A download arriving in uneven pieces.
+(async () => {
+  const line = document.getElementById("line"), pct = document.getElementById("pct");
+  for (;;) {
+    let p = 0, n = 0;
+    while (p < 100) { p = Math.min(100, p + 1 + rnd(n++) * 7); line.style.width = p + "%"; pct.textContent = Math.floor(p); await wait(150); }
+    await wait(900);
+    line.style.transition = "none"; line.style.width = 0; pct.textContent = 0; await wait(400); line.style.transition = "";
+  }
+})();
+
+// 4. One block for each word.
+(async () => {
+  const sky = document.getElementById("sky"), bars = [...sky.children];
+  for (;;) {
+    await wait(400);
+    for (const b of bars) { b.style.height = b.dataset.h + "%"; await wait(110); }
+    await wait(1000);
+    sky.classList.add("drop"); bars.forEach(b => b.style.height = 0); await wait(300); sky.classList.remove("drop");
+  }
+})();
+</script>
+</body>
+</html>
