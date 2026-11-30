@@ -826,3 +826,76 @@ fn typing_takes_the_keyboard_back_from_a_focused_control() {
     assert_eq!(rt.state.session.phase, Phase::Running);
     assert!(!rt.state.has_focus, "the first letter drops the focus");
 }
+
+/// Where the element keyed `key` is drawn and how opaque, mid-transition included.
+fn drawn(rt: &Runtime<State>, key: &str) -> ([f32; 4], f32) {
+    rt.presented(key).unwrap_or_else(|| panic!("{key:?} is not on screen"))
+}
+
+#[test]
+fn a_screen_comes_in_from_the_side_it_sits_on_in_the_menu() {
+    let mut rt = app();
+    settle(&mut rt, 0.2);
+    press(&mut rt, "nav-settings");
+    assert_eq!(rt.state.screen, Screen::Settings);
+    settle(&mut rt, 0.12);
+    // Settings is to the right of Practice: it starts a little to the right and see-through.
+    let ([x, ..], opacity) = drawn(&rt, "settings");
+    assert!(x > 1.0, "still travelling in from the right: {x}");
+    assert!(opacity < 0.9, "still fading in: {opacity}");
+    settle(&mut rt, 1.0);
+    let ([x, ..], opacity) = drawn(&rt, "settings");
+    assert!(x.abs() < 0.5 && opacity > 0.99, "at rest in its place: {x}, {opacity}");
+    assert!(!has(&rt, "typing"), "the old screen is gone");
+
+    // Stats is to the left of Settings, so it comes in from the left, with its heading.
+    press(&mut rt, "nav-stats");
+    settle(&mut rt, 0.12);
+    assert!(drawn(&rt, "stats-empty").0[0] < element(&rt, "stats-empty").target[0] - 1.0);
+    assert!(drawn(&rt, "title-stats").1 < 0.9);
+    settle(&mut rt, 1.0);
+    assert!(drawn(&rt, "title-stats").1 > 0.99);
+}
+
+#[test]
+fn the_result_rises_in_when_the_clock_ends_a_test() {
+    // No key ends a time test: the clock does, and the result still arrives with its motion.
+    let mut rt = app_with(|s| s.update_settings(|x| x.set_mode(Mode::Time(15))));
+    type_text(&mut rt, "a");
+    let mut rising = false;
+    for _ in 0..(16.0 / FRAME) as usize {
+        rt.frame(FRAME);
+        if rt.state.screen == Screen::Results
+            && let Some(([_, y, ..], opacity)) = rt.presented("results")
+        {
+            rising |= opacity > 0.05 && opacity < 0.95 && y > element(&rt, "results").target[1] + 1.0;
+        }
+    }
+    assert_eq!(rt.state.screen, Screen::Results);
+    assert!(rising, "the result faded in from below");
+    let ([_, y, ..], opacity) = drawn(&rt, "results");
+    assert!((y - element(&rt, "results").target[1]).abs() < 0.5 && opacity > 0.99);
+}
+
+#[test]
+fn a_screen_changed_from_the_command_palette_still_comes_in() {
+    let mut rt = app();
+    settle(&mut rt, 0.2);
+    command_p(&mut rt);
+    type_text(&mut rt, "settings");
+    key(&mut rt, Key::Enter);
+    assert_eq!(rt.state.screen, Screen::Settings);
+    settle(&mut rt, 0.12);
+    assert!(drawn(&rt, "settings").1 < 0.9, "fading in, though the palette's commits are instant");
+}
+
+#[test]
+fn with_effects_off_screens_cut() {
+    let mut rt = app_with(|s| s.update_settings(|x| x.effects = EffectsLevel::Off));
+    settle(&mut rt, 0.2);
+    press(&mut rt, "nav-settings");
+    rt.frame(FRAME);
+    let ([x, ..], opacity) = drawn(&rt, "settings");
+    assert!(x.abs() < 0.5 && opacity > 0.99, "there at once: {x}, {opacity}");
+    assert!(rt.presented("typing").is_none_or(|(_, opacity)| opacity < 0.01), "and the old screen is not");
+}

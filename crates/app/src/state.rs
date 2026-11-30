@@ -18,6 +18,30 @@ pub enum Screen {
     Settings,
 }
 
+impl Screen {
+    /// Where the screen sits in the menu, left to right. A test and its result are both
+    /// "Practice".
+    fn place(self) -> i8 {
+        match self {
+            Screen::Typing | Screen::Results => 0,
+            Screen::Stats => 1,
+            Screen::Settings => 2,
+        }
+    }
+
+    /// The direction this screen comes in from when it replaces `from`, as a unit step:
+    /// from the right when it is further along the menu and from the left when it is
+    /// before it. Within Practice, a result rises from below and the next test drops in
+    /// from above.
+    pub fn enters_from(self, from: Screen) -> (f32, f32) {
+        match self.place() - from.place() {
+            0 if self == Screen::Results => (0.0, 1.0),
+            0 => (0.0, -1.0),
+            step => (f32::from(step.signum()), 0.0),
+        }
+    }
+}
+
 /// What floats over the current screen.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Overlay {
@@ -64,6 +88,9 @@ pub const CUSTOM_FALLBACK: &str = "paste your own text in the custom text editor
 
 pub struct State {
     pub screen: Screen,
+    /// The screen shown before this one: the new screen comes in from that side
+    /// ([`Screen::enters_from`]).
+    pub came_from: Screen,
     pub overlay: Overlay,
     pub session: TestSession,
     /// The session as it was before any key, so "restart" replays the same words.
@@ -166,7 +193,7 @@ impl State {
             stage: 2,
             stage_at: 0.0,
         });
-        state.screen = Screen::Results;
+        state.show(Screen::Results);
         state.export_replay_at = Some(crate::export::lead_in());
         state
     }
@@ -190,6 +217,7 @@ impl State {
         let custom_edit = TextEdit::new(settings.custom_text.as_str());
         let mut state = State {
             screen: Screen::Typing,
+            came_from: Screen::Typing,
             overlay: Overlay::None,
             pristine: session.clone(),
             session,
@@ -391,7 +419,7 @@ impl State {
 
     fn begin(&mut self, session: TestSession) {
         self.session = session;
-        self.screen = Screen::Typing;
+        self.show(Screen::Typing);
         self.overlay = Overlay::None;
         self.heat.reset();
         self.shake = None;
@@ -414,7 +442,16 @@ impl State {
             Screen::Typing => self.new_test(),
             // The results screen is only reached by finishing a test.
             Screen::Results if self.outcome.is_none() => {}
-            _ => self.screen = screen,
+            _ => self.show(screen),
+        }
+    }
+
+    /// Puts a screen up, remembering the one it replaces. Everything that changes the screen
+    /// comes through here, so the view always knows which way the new one enters.
+    pub(crate) fn show(&mut self, screen: Screen) {
+        if screen != self.screen {
+            self.came_from = self.screen;
+            self.screen = screen;
         }
     }
 
@@ -449,9 +486,9 @@ impl State {
             self.new_test();
         } else if test_changed {
             // On another screen: have the new test ready for when they go back.
-            let screen = self.screen;
+            let (screen, came_from) = (self.screen, self.came_from);
             self.new_test();
-            self.screen = screen;
+            (self.screen, self.came_from) = (screen, came_from);
         }
     }
 
@@ -492,7 +529,7 @@ impl State {
             stage,
             stage_at: self.clock,
         });
-        self.screen = Screen::Results;
+        self.show(Screen::Results);
         self.heat.reset();
         self.shake = None;
     }

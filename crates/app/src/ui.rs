@@ -5,7 +5,7 @@
 
 use std::cell::RefCell;
 
-use rune::{Color, Cursor, El, Icon, Spring, TextStyle, el, row, text};
+use rune::{Color, Cursor, El, Icon, Spring, TextStyle, Transition, el, row, text};
 use rune_kit::Kit;
 use typhra_core::EffectsLevel;
 
@@ -19,6 +19,16 @@ pub const MARGIN: f32 = 56.0;
 /// one centred column: the passage, the results, the header and the shortcut line share
 /// their left and right edges.
 pub const MEASURE: f32 = 1040.0;
+
+/// How far a screen travels as it comes in, in points: enough to say where it came from,
+/// short enough that the page never looks like it is sliding.
+const SCREEN_TRAVEL: f32 = 18.0;
+/// A new screen waits this long, so the one it replaces is mostly gone before it shows and
+/// the two are never read on top of each other.
+const SCREEN_ENTER_DELAY: f32 = 0.06;
+/// The new screen settles on the first spring; the old one fades on the second, much shorter.
+const SCREEN_ENTER: Spring = Spring::new(0.34, 0.0);
+const SCREEN_EXIT: Spring = Spring::new(0.11, 0.0);
 
 /// A circular arrow, for the reset button.
 pub static RESTART: Icon = Icon {
@@ -34,6 +44,8 @@ pub struct Look {
     pub effects: EffectsLevel,
     /// The room on each side of the page's column: the margin, or more in a wide window.
     pub gutter: f32,
+    /// The side the current screen came in from, as a unit step (`Screen::enters_from`).
+    enters_from: (f32, f32),
     /// The test text's style: the mono slot (whatever font the user chose) at their size.
     pub test: TextStyle,
 }
@@ -62,8 +74,25 @@ impl Look {
             k,
             effects: s.effects(),
             gutter: MARGIN.max((page_width - MEASURE) / 2.0),
+            enters_from: s.screen.enters_from(s.came_from),
             test: TextStyle::new(size, 400.0).mono().lh((size * 1.8).round()),
         }
+    }
+
+    /// Marks `e` as what a screen is made of (its body, its heading): when the screen
+    /// changes, the old one fades out quickly where it stands and the new one fades in while
+    /// it travels a short way from the side it came from. With effects off the swap is a cut.
+    /// It also plays when the change came from the command palette, whose commits are instant.
+    pub fn screen(&self, e: El) -> El {
+        if self.effects == EffectsLevel::Off {
+            return e.transition(Transition::none());
+        }
+        let (x, y) = self.enters_from;
+        let enter = Transition::offset(x * SCREEN_TRAVEL, y * SCREEN_TRAVEL).combined(Transition::opacity());
+        e.transition(Transition::asymmetric(enter, Transition::opacity()))
+            .transition_motion(SCREEN_ENTER, SCREEN_EXIT)
+            .enter_delay(SCREEN_ENTER_DELAY)
+            .enter_in_instant()
     }
 
     /// Interface text. It is in the font the user chose, like the passage: both font slots

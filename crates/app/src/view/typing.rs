@@ -529,7 +529,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     let fade = |e: El| if hidden { e.opacity(0.0).inert() } else { e.opacity(1.0) };
 
     // The mode bar, the passage and the controls under it are all centred on the page.
-    let mut column = col().key("typing").w_full().grow(1.0).justify_center().gap(40.0).pb(48.0);
+    let mut column = look.screen(col().key("typing").w_full().grow(1.0).justify_center().gap(40.0).pb(48.0));
     column = column.child((if s.replay.is_some() { replay_bar(s, look) } else { fade(mode_bar(s, look)) }).self_center());
     let mut text_block = col().gap(6.0).px(look.gutter - INSET).child(words(s, cx, look, available));
     if let Some(source) = s.quote_source.as_deref() {

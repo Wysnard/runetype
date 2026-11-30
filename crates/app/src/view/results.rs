@@ -183,7 +183,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     }
     let notes = text(notes.join("   ")).key("result-note").font(look.ui(13.0)).color(t.sub);
 
-    let mut column = col().key("results").w_full().px(look.gutter).gap(30.0).pb(16.0);
+    let mut column = look.screen(col().key("results").w_full().px(look.gutter).gap(30.0).pb(16.0));
     if !spans.is_empty() {
         column = column.child(chart::words(look, &spans, r.wpm, width, 220.0));
     }

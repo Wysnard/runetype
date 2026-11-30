@@ -305,7 +305,7 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
         ));
 
     col().key("stage").w_full().grow(1.0).min_h(0.0).child(
-        col()
+        look.screen(col())
             .key("settings")
             .w_full()
             .grow(1.0)

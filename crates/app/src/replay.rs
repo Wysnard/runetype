@@ -64,7 +64,7 @@ pub fn start(s: &mut State, speed: f64) {
         started: false,
     };
     s.session = session;
-    s.screen = Screen::Typing;
+    s.show(Screen::Typing);
     s.heat.reset();
     s.shake = None;
     s.zap = None;
@@ -87,7 +87,7 @@ pub fn set_speed(s: &mut State, speed: f64) {
 /// Stops a replay and goes back to the result it was replaying.
 pub fn stop(s: &mut State) {
     if s.replay.take().is_some() {
-        s.screen = Screen::Results;
+        s.show(Screen::Results);
         s.heat.reset();
         s.shake = None;
         s.zap = None;
