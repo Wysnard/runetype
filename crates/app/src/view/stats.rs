@@ -228,7 +228,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     let t = &look.t;
     if s.history.results.is_empty() {
         return col().key("stage").w_full().grow(1.0).min_h(0.0).px(look.gutter).justify_center().child(
-            col()
+            look.screen(col())
                 .key("stats-empty")
                 .gap(8.0)
                 .pl(14.0)
@@ -260,7 +260,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
         .child(look.section("History", &format!("{} tests", s.history.results.len())))
         .child(history(s, look));
     col().key("stage").w_full().grow(1.0).min_h(0.0).child(
-        col()
+        look.screen(col())
             .key("stats")
             .w_full()
             .grow(1.0)

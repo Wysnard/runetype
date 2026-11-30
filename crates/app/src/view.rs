@@ -30,6 +30,10 @@ fn nav(look: &Look, key: &'static str, label: &'static str, current: bool, to: S
         .child(text(label).font(font).color(if current { look.t.text } else { look.t.sub }))
 }
 
+fn title(look: &Look, key: &'static str, name: &'static str) -> El {
+    look.screen(text(name).key(key).font(look.numeral(38.0)).color(look.t.text))
+}
+
 /// The top of the page: the countdown on the left while a test runs, the menu on the right
 /// whenever you are not typing. There is no wordmark.
 fn header(s: &State, look: &Look, hidden: bool) -> El {
@@ -45,8 +49,9 @@ fn header(s: &State, look: &Look, hidden: bool) -> El {
     match s.screen {
         Screen::Typing => bar = bar.child(typing::clock(s, look)),
         Screen::Results => {}
-        Screen::Stats => bar = bar.child(text("Stats").key("title").font(look.numeral(38.0)).color(look.t.text)),
-        Screen::Settings => bar = bar.child(text("Settings").key("title").font(look.numeral(38.0)).color(look.t.text)),
+        // The heading belongs to its screen: it leaves and arrives with the body under it.
+        Screen::Stats => bar = bar.child(title(look, "title-stats", "Stats")),
+        Screen::Settings => bar = bar.child(title(look, "title-settings", "Settings")),
     }
     bar.child(spacer()).child(menu)
 }

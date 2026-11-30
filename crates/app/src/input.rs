@@ -226,6 +226,7 @@ fn overlay_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     s.clock = clock;
     let mut changed = false;
+    let screen = s.screen;
 
     if s.fonts_dirty {
         let stack = fonts::stack(&s.settings.font_family);
@@ -313,6 +314,11 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     if replay::step(s, clock, tx) {
         changed = true;
+    }
+    if s.screen != screen && s.effects() != EffectsLevel::Off {
+        // A time test ran out, or a replay ended: no key caused it, and Rune lands a change
+        // nothing asked for at once. The screens change the way they do on a key.
+        tx.animated();
     }
     changed
 }
