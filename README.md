@@ -63,9 +63,12 @@ web/build.sh                       # builds dist/ (use --dev for a fast unoptimi
 python3 -m http.server 8000 -d dist
 ```
 
-The page needs WebGPU or WebGL2. `wasm-opt` (binaryen) is used when installed and makes the
-download smaller. Pushing to `main` builds and publishes the same folder to GitHub Pages
-(`.github/workflows/pages.yml`; enable Pages with "GitHub Actions" as the source once).
+The page needs WebGPU or WebGL2. `scripts/web-smoke.py dist --type` loads the built page in
+headless Chrome and checks that it starts and takes keys; CI runs it before every deploy.
+`web/build.sh --opt` adds a `wasm-opt -Oz` pass for a download about a tenth smaller, but only
+use it with a recent binaryen and run the smoke test afterwards: an old one produces a module
+browsers refuse to start. Pushing to `main` builds and publishes the folder to GitHub Pages
+(`.github/workflows/pages.yml`).
 
 ### Development
 

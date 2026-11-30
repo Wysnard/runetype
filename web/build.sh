@@ -1,23 +1,26 @@
 #!/usr/bin/env bash
 # Builds the browser app into a static folder (default: dist/) that any HTTPS host can serve.
 #
-#   web/build.sh [--out DIR] [--dev] [--no-opt]
+#   web/build.sh [--out DIR] [--dev] [--opt]
 #
-# Needs the wasm target (rust-toolchain.toml installs it), `wasm-bindgen` at the exact
-# version in Cargo.lock, and optionally `wasm-opt` (binaryen) for a smaller download.
+# Needs the wasm target (rust-toolchain.toml installs it) and `wasm-bindgen` at the exact
+# version in Cargo.lock. `--opt` also runs `wasm-opt -Oz` (binaryen) for a download about a
+# tenth smaller. It is opt-in because an old binaryen (Ubuntu 24.04 ships one) rewrites the
+# module's reference-type table into something browsers reject at start-up; if you use it,
+# run scripts/web-smoke.py on the result.
 # Adapted from Rune's scripts/web-build.sh for this workspace.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 out=dist
 dev=false
-opt=true
+opt=false
 while (($#)); do
     case "$1" in
         --out) out=${2:?--out needs a directory}; shift 2 ;;
         --dev) dev=true; shift ;;
-        --no-opt) opt=false; shift ;;
-        -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+        --opt) opt=true; shift ;;
+        -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -61,7 +64,8 @@ if ! $dev && $opt; then
             --enable-exception-handling "$next/app_bg.wasm" -o "$next/app_bg.opt.wasm"
         mv "$next/app_bg.opt.wasm" "$next/app_bg.wasm"
     else
-        echo "note: wasm-opt not found; skipping the size pass (install binaryen for a smaller wasm)" >&2
+        echo "--opt needs wasm-opt (binaryen) on PATH" >&2
+        exit 2
     fi
 fi
 

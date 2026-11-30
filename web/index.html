@@ -20,8 +20,8 @@ try {
     await init();
     status.remove();
 } catch (error) {
-    // Rune needs WebGPU or WebGL2; say so plainly instead of leaving a blank page.
-    status.textContent = 'runetype could not start: ' + String(error?.message ?? error) + ' — it needs a browser with WebGPU or WebGL2.';
+    // Say what went wrong instead of leaving a blank page.
+    status.textContent = 'runetype could not start: ' + String(error?.message ?? error);
     console.error(error);
 }
 </script>
