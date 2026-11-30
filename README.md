@@ -6,6 +6,9 @@ One codebase runs natively on desktop (macOS, Windows, Linux) and in the browser
 
 Everything is local: results and settings stay on your machine, and no account is needed.
 
+**Try it:** <https://wysnard.github.io/runetype/> in a browser with WebGPU or WebGL2, or download
+a desktop build from [Releases](https://github.com/Wysnard/runetype/releases).
+
 See [PLAN.md](PLAN.md) for scope, architecture and milestones, and [CONCEPT.md](CONCEPT.md) for
 the visual and motion concept.
 

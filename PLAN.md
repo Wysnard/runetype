@@ -4,7 +4,7 @@ A minimalist typing-practice app in the spirit of [Monkeytype](https://monkeytyp
 natively in Rust with the [Rune](https://github.com/anomalyco/rune) GPU-rendered UI framework.
 One codebase targets desktop (macOS / Windows / Linux) and the browser (wasm + WebGPU).
 
-> Status: implemented through v0.3 (see [Implementation status](#9-implementation-status)).
+> Status: v0.1.0 shipped; implemented through v0.3 (see [Implementation status](#9-implementation-status)).
 > Visual & motion direction: see [CONCEPT.md](CONCEPT.md).
 
 ---
@@ -253,7 +253,7 @@ What exists in the repository, against the milestones in §5. How to build, run 
 | M3 Typing screen | done | Words view with spring line scrolling, spring caret (line / block / underline), live timer and WPM as `LiveText`, restart shortcuts, mode bar, heat, on-screen keyboard. |
 | M4 Results screen | done | Summary, WPM chart with error markers that draws itself in, rolling numbers, personal-best detection and celebration. |
 | M5 Persistence & settings | done | Storage trait with file and `localStorage` backends, settings screen, seven themes, theme import from JSON, font family and size. |
-| M6 Web release | built, not published | `web/build.sh` produces the static site (checked in Chrome: typing, the palette and `localStorage` persistence work); the CI, Pages and Release workflows are in `.github/workflows/`. The Linux CI steps were run by hand in an Ubuntu 24.04 container and pass; the Windows job has not run anywhere yet. Publishing happens when the branch is pushed and Pages is enabled. |
+| M6 Web release | done, v0.1.0 shipped | The web build deploys to GitHub Pages on every push to `main` (<https://wysnard.github.io/runetype/>), after CI loads the built page in headless Chrome and types into it (`scripts/web-smoke.py`). Tagging `v*` builds macOS (arm64, x86_64), Linux and Windows binaries into a GitHub Release. CI runs the tests on macOS, Linux and Windows. |
 | M7+ (v0.2 / v0.3) | done | Punctuation and numbers, quote / zen / custom modes, stats page (virtualised history table, bests, trends, key heatmap), command palette, more themes, key sounds, blind / stop-on-error / confidence modes, funbox toys, user word lists as data files, weak-keys practice, replay. |
 
 Where the implementation departs from the sketch above:
