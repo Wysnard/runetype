@@ -1,0 +1,364 @@
+//! The settings model: one versioned serde document, so it can be stored as a file, in
+//! `localStorage`, or synced later without the engine knowing which.
+
+use serde::{Deserialize, Serialize};
+
+use crate::engine::{Mode, QuoteLen, SessionOptions};
+
+/// Bumped when a field changes meaning. New fields only need a `#[serde(default)]`.
+pub const SETTINGS_VERSION: u32 = 1;
+
+/// How much motion and GPU flair the app shows. See CONCEPT.md §2.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EffectsLevel {
+    /// Colour changes only; the caret moves without animation.
+    Off,
+    /// Spring caret, soft colour fades, a gentle shake on errors.
+    #[default]
+    Subtle,
+    /// Glow on ignition, error flares, word shimmer, a background that follows heat.
+    Full,
+    /// Everything, louder.
+    Unhinged,
+}
+
+impl EffectsLevel {
+    pub const ALL: [EffectsLevel; 4] = [EffectsLevel::Off, EffectsLevel::Subtle, EffectsLevel::Full, EffectsLevel::Unhinged];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            EffectsLevel::Off => "off",
+            EffectsLevel::Subtle => "subtle",
+            EffectsLevel::Full => "full",
+            EffectsLevel::Unhinged => "unhinged",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CaretStyle {
+    #[default]
+    Line,
+    Block,
+    Underline,
+}
+
+impl CaretStyle {
+    pub const ALL: [CaretStyle; 3] = [CaretStyle::Line, CaretStyle::Block, CaretStyle::Underline];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            CaretStyle::Line => "line",
+            CaretStyle::Block => "block",
+            CaretStyle::Underline => "underline",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KeyboardLayout {
+    #[default]
+    Qwerty,
+    Azerty,
+    Dvorak,
+    Colemak,
+}
+
+impl KeyboardLayout {
+    pub const ALL: [KeyboardLayout; 4] = [KeyboardLayout::Qwerty, KeyboardLayout::Azerty, KeyboardLayout::Dvorak, KeyboardLayout::Colemak];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            KeyboardLayout::Qwerty => "qwerty",
+            KeyboardLayout::Azerty => "azerty",
+            KeyboardLayout::Dvorak => "dvorak",
+            KeyboardLayout::Colemak => "colemak",
+        }
+    }
+
+    /// The letter rows of the layout, top to bottom, as the unshifted characters.
+    pub fn rows(self) -> [&'static str; 3] {
+        match self {
+            KeyboardLayout::Qwerty => ["qwertyuiop", "asdfghjkl;", "zxcvbnm,./"],
+            KeyboardLayout::Azerty => ["azertyuiop", "qsdfghjklm", "wxcvbn,;:!"],
+            KeyboardLayout::Dvorak => ["',.pyfgcrl", "aoeuidhtns", ";qjkxbmwvz"],
+            KeyboardLayout::Colemak => ["qwfpgjluy;", "arstdhneio", "zxcvbkm,./"],
+        }
+    }
+}
+
+/// Whether a wrong key blocks progress.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StopOnError {
+    #[default]
+    Off,
+    /// A wrong character is not accepted; the cursor waits for the right one.
+    Letter,
+    /// Space does not advance until the word is right.
+    Word,
+}
+
+impl StopOnError {
+    pub const ALL: [StopOnError; 3] = [StopOnError::Off, StopOnError::Letter, StopOnError::Word];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            StopOnError::Off => "off",
+            StopOnError::Letter => "letter",
+            StopOnError::Word => "word",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SoundPack {
+    #[default]
+    Off,
+    Click,
+    Typewriter,
+}
+
+impl SoundPack {
+    pub const ALL: [SoundPack; 3] = [SoundPack::Off, SoundPack::Click, SoundPack::Typewriter];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            SoundPack::Off => "off",
+            SoundPack::Click => "click",
+            SoundPack::Typewriter => "typewriter",
+        }
+    }
+}
+
+/// Opt-in toys that change how the words are shown (never how they are scored).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Funbox {
+    #[default]
+    Off,
+    /// The text is turned upside down.
+    #[serde(rename = "upside-down", alias = "mirror")]
+    UpsideDown,
+    /// Words vanish once typed, and upcoming words stay hidden until you reach their line.
+    Hidden,
+}
+
+impl Funbox {
+    pub const ALL: [Funbox; 3] = [Funbox::Off, Funbox::UpsideDown, Funbox::Hidden];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Funbox::Off => "off",
+            Funbox::UpsideDown => "upside down",
+            Funbox::Hidden => "hidden",
+        }
+    }
+}
+
+pub const FONT_SIZE_RANGE: (f32, f32) = (16.0, 48.0);
+pub const DEFAULT_FONT: &str = "JetBrains Mono";
+pub const DEFAULT_THEME: &str = "slate";
+pub const DEFAULT_WORD_LIST: &str = "english_200";
+
+/// Everything the user can change. Unknown fields are ignored and missing ones take their
+/// default, so an older or newer build can always read the file.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub version: u32,
+    pub mode: Mode,
+    /// The last value picked for each mode family, restored when switching back to it.
+    pub time: u32,
+    pub words: u32,
+    pub quote_len: QuoteLen,
+    /// Which word list feeds time and words tests (`english_200`, `english_1k`, …).
+    pub word_list: String,
+    pub punctuation: bool,
+    pub numbers: bool,
+    pub custom_text: String,
+    pub theme: String,
+    pub font_family: String,
+    /// Size of the test text in points.
+    pub font_size: f32,
+    pub effects: EffectsLevel,
+    pub caret: CaretStyle,
+    pub show_keyboard: bool,
+    pub keyboard_layout: KeyboardLayout,
+    pub show_live_wpm: bool,
+    pub allow_skip: bool,
+    /// Mistakes are not coloured while typing.
+    pub blind: bool,
+    pub stop_on_error: StopOnError,
+    /// Confidence mode: backspace is disabled.
+    pub confidence: bool,
+    pub sound: SoundPack,
+    pub funbox: Funbox,
+    /// Draw words biased toward the keys the heatmap says are weakest.
+    pub weak_keys: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            version: SETTINGS_VERSION,
+            mode: Mode::Time(30),
+            time: 30,
+            words: 25,
+            quote_len: QuoteLen::Medium,
+            word_list: DEFAULT_WORD_LIST.to_owned(),
+            punctuation: false,
+            numbers: false,
+            custom_text: String::new(),
+            theme: DEFAULT_THEME.to_owned(),
+            font_family: DEFAULT_FONT.to_owned(),
+            font_size: 26.0,
+            effects: EffectsLevel::Subtle,
+            caret: CaretStyle::Line,
+            show_keyboard: false,
+            keyboard_layout: KeyboardLayout::Qwerty,
+            show_live_wpm: true,
+            allow_skip: false,
+            blind: false,
+            stop_on_error: StopOnError::Off,
+            confidence: false,
+            sound: SoundPack::Off,
+            funbox: Funbox::Off,
+            weak_keys: false,
+        }
+    }
+}
+
+impl Settings {
+    /// Parses a stored document. Anything unreadable gives the defaults, and out-of-range
+    /// values are brought back into range, so a hand-edited file can't break the app.
+    pub fn from_json(json: &str) -> Settings {
+        serde_json::from_str::<Settings>(json).unwrap_or_default().sanitized()
+    }
+
+    pub fn to_json(&self) -> String {
+        serde_json::to_string_pretty(self).expect("settings are plain data")
+    }
+
+    pub fn sanitized(mut self) -> Settings {
+        self.version = SETTINGS_VERSION;
+        self.font_size = if self.font_size.is_finite() {
+            self.font_size.clamp(FONT_SIZE_RANGE.0, FONT_SIZE_RANGE.1)
+        } else {
+            Settings::default().font_size
+        };
+        self.time = self.time.clamp(1, 3600);
+        self.words = self.words.clamp(1, 5000);
+        self.mode = match self.mode {
+            Mode::Time(s) => Mode::Time(s.clamp(1, 3600)),
+            Mode::Words(n) => Mode::Words(n.clamp(1, 5000)),
+            other => other,
+        };
+        if self.font_family.trim().is_empty() {
+            self.font_family = DEFAULT_FONT.to_owned();
+        }
+        if self.theme.trim().is_empty() {
+            self.theme = DEFAULT_THEME.to_owned();
+        }
+        if self.word_list.trim().is_empty() {
+            self.word_list = DEFAULT_WORD_LIST.to_owned();
+        }
+        self
+    }
+
+    /// Switches mode, remembering the parameter picked for its family.
+    pub fn set_mode(&mut self, mode: Mode) {
+        match mode {
+            Mode::Time(s) => self.time = s,
+            Mode::Words(n) => self.words = n,
+            Mode::Quote(len) => self.quote_len = len,
+            Mode::Zen | Mode::Custom => {}
+        }
+        self.mode = mode;
+    }
+
+    /// The mode a family name selects, with the parameter last used for it.
+    pub fn mode_for_family(&self, family: &str) -> Mode {
+        match family {
+            "words" => Mode::Words(self.words),
+            "quote" => Mode::Quote(self.quote_len),
+            "zen" => Mode::Zen,
+            "custom" => Mode::Custom,
+            _ => Mode::Time(self.time),
+        }
+    }
+
+    /// The engine rules these settings ask for.
+    pub fn session_options(&self) -> SessionOptions {
+        SessionOptions { allow_skip: self.allow_skip, stop_on_error: self.stop_on_error, no_backspace: self.confidence }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_follow_the_plan() {
+        let s = Settings::default();
+        assert_eq!(s.mode, Mode::Time(30));
+        assert_eq!(s.effects, EffectsLevel::Subtle);
+        assert_eq!(s.theme, "slate");
+        assert!(!s.show_keyboard, "the on-screen keyboard is off by default");
+        assert_eq!(s.sound, SoundPack::Off);
+    }
+
+    #[test]
+    fn a_round_trip_keeps_everything() {
+        let mut s = Settings::default();
+        s.set_mode(Mode::Words(50));
+        s.effects = EffectsLevel::Full;
+        s.font_family = "Menlo".into();
+        s.keyboard_layout = KeyboardLayout::Colemak;
+        assert_eq!(Settings::from_json(&s.to_json()), s);
+    }
+
+    #[test]
+    fn missing_and_unknown_fields_are_tolerated() {
+        let s = Settings::from_json(r#"{"theme":"paper","some_future_field":[1,2,3]}"#);
+        assert_eq!(s.theme, "paper");
+        assert_eq!(s.mode, Mode::Time(30));
+    }
+
+    #[test]
+    fn garbage_gives_the_defaults() {
+        assert_eq!(Settings::from_json("not json"), Settings::default());
+        assert_eq!(Settings::from_json(r#"{"font_size":"huge"}"#), Settings::default());
+    }
+
+    #[test]
+    fn out_of_range_values_are_clamped() {
+        let s = Settings::from_json(r#"{"font_size":900,"mode":{"kind":"time","value":0},"font_family":"  "}"#);
+        assert_eq!(s.font_size, FONT_SIZE_RANGE.1);
+        assert_eq!(s.mode, Mode::Time(1));
+        assert_eq!(s.font_family, DEFAULT_FONT);
+    }
+
+    #[test]
+    fn switching_family_restores_its_last_parameter() {
+        let mut s = Settings::default();
+        s.set_mode(Mode::Time(120));
+        s.set_mode(Mode::Words(10));
+        assert_eq!(s.mode_for_family("time"), Mode::Time(120));
+        assert_eq!(s.mode_for_family("words"), Mode::Words(10));
+        assert_eq!(s.mode_for_family("zen"), Mode::Zen);
+    }
+
+    #[test]
+    fn every_layout_has_three_rows_of_ten() {
+        for layout in KeyboardLayout::ALL {
+            for row in layout.rows() {
+                assert_eq!(row.chars().count(), 10, "{layout:?} {row}");
+            }
+        }
+    }
+}

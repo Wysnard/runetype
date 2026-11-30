@@ -1,0 +1,19 @@
+{
+  "name": "Neon",
+  "id": "neon",
+  "appearance": "dark",
+  "vibe": "synthwave",
+  "dark": {
+    "bg": "#09090f",
+    "text": "#7df3ff",
+    "sub": "#4a4e78",
+    "accent": "#ff4fd8",
+    "error": "#ff3358",
+    "error-extra": "#8c2440"
+  },
+  "effects": {
+    "ignition": "glow",
+    "error": "flare",
+    "surface": "flat"
+  }
+}

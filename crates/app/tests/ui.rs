@@ -1,0 +1,563 @@
+//! Headless UI tests: the real app in a Rune `Runtime` with no window, driven by keys and
+//! pointer presses on a virtual clock. They prove the input path end to end: a key reaches the
+//! engine, the letter changes colour, the caret moves to the measured glyph position.
+
+use rune::{Color, ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
+use runetype::state::{Screen, State};
+use runetype::theme::Theme;
+use runetype_core::{EffectsLevel, Mode, Phase};
+
+const SIZE: (f32, f32) = (1100.0, 720.0);
+const FRAME: f64 = 1.0 / 60.0;
+
+fn app_with(setup: impl FnOnce(&mut State) + 'static) -> Runtime<State> {
+    let mut rt = runetype::app()
+        .init(|| {
+            let mut state = State::ephemeral(42);
+            setup(&mut state);
+            state
+        })
+        .headless_runtime(SIZE, Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt
+}
+
+fn app() -> Runtime<State> {
+    // Fixed words make assertions about specific letters possible.
+    app_with(|s| {
+        s.update_settings(|x| {
+            x.set_mode(Mode::Custom);
+            x.custom_text = "the quick brown fox jumps over the lazy dog".into();
+        })
+    })
+}
+
+fn key(rt: &mut Runtime<State>, key: Key) {
+    key_with(rt, key, Mods::default());
+}
+
+fn key_with(rt: &mut Runtime<State>, key: Key, mods: Mods) {
+    rt.key(KeyEvent { key, mods });
+    rt.frame(FRAME);
+}
+
+fn type_text(rt: &mut Runtime<State>, text: &str) {
+    for c in text.chars() {
+        key(rt, Key::Text(c.to_string()));
+    }
+}
+
+fn settle(rt: &mut Runtime<State>, seconds: f64) {
+    for _ in 0..(seconds / FRAME).ceil() as usize {
+        rt.frame(FRAME);
+    }
+}
+
+fn element(rt: &Runtime<State>, key: &str) -> ElementInfo {
+    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("no element keyed {key:?}"))
+}
+
+fn has(rt: &Runtime<State>, key: &str) -> bool {
+    rt.elements().iter().any(|e| e.key.as_deref() == Some(key) && !e.exiting)
+}
+
+fn press(rt: &mut Runtime<State>, key: &str) {
+    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("nothing to press at {key:?}"));
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(FRAME);
+}
+
+fn close(a: Color, b: Color) -> bool {
+    (a.r - b.r).abs() < 0.02 && (a.g - b.g).abs() < 0.02 && (a.b - b.b).abs() < 0.02
+}
+
+fn ink(rt: &Runtime<State>, key: &str) -> Color {
+    element(rt, key).text_color.unwrap_or_else(|| panic!("{key} has no text colour"))
+}
+
+fn caret_x(rt: &Runtime<State>) -> f32 {
+    rt.presented("caret").expect("the caret is on screen").0[0]
+}
+
+#[test]
+fn a_typed_letter_lights_up_and_the_caret_moves_past_it() {
+    let mut rt = app();
+    let theme = Theme::slate();
+    assert!(close(ink(&rt, "0:0"), theme.sub), "untyped text is quiet");
+    let start = caret_x(&rt);
+
+    type_text(&mut rt, "t");
+    settle(&mut rt, 0.5);
+    assert_eq!(rt.state.session.phase, Phase::Running);
+    assert!(close(ink(&rt, "0:0"), theme.text), "a correct letter brightens");
+    assert!(close(ink(&rt, "0:1"), theme.sub), "the next one waits");
+
+    // The caret rests on the left edge of the next letter, as measured, not as assumed.
+    let next = element(&rt, "0:1").rect;
+    let caret = rt.presented("caret").unwrap().0;
+    assert!(caret[0] > start + 5.0, "the caret moved: {start} -> {}", caret[0]);
+    assert!((caret[0] + 1.5 - next[0]).abs() < 1.0, "caret {} vs next letter {}", caret[0], next[0]);
+}
+
+#[test]
+fn a_wrong_key_turns_the_letter_red_and_backspace_takes_it_back() {
+    let mut rt = app();
+    let theme = Theme::slate();
+    type_text(&mut rt, "tx");
+    settle(&mut rt, 0.5);
+    assert!(close(ink(&rt, "0:1"), theme.error), "a wrong letter is red");
+    assert_eq!(element(&rt, "0:1").text.as_deref(), Some("h"), "and still shows what should have been typed");
+
+    key(&mut rt, Key::Backspace);
+    settle(&mut rt, 0.5);
+    assert!(close(ink(&rt, "0:1"), theme.sub));
+    assert_eq!(rt.state.session.input[0], ['t']);
+}
+
+#[test]
+fn extra_letters_appear_after_the_word_and_push_the_next_one_along() {
+    let mut rt = app();
+    let before = element(&rt, "w1").target[0];
+    type_text(&mut rt, "thexx");
+    settle(&mut rt, 0.6);
+    assert_eq!(element(&rt, "0:4").text.as_deref(), Some("x"));
+    assert!(close(ink(&rt, "0:4"), Theme::slate().error_extra));
+    assert!(element(&rt, "w1").target[0] > before + 10.0, "the next word made room");
+}
+
+#[test]
+fn option_or_control_backspace_deletes_the_whole_word() {
+    let mut rt = app();
+    type_text(&mut rt, "the qui");
+    key_with(&mut rt, Key::Backspace, Mods { alt: true, ..Mods::default() });
+    assert!(rt.state.session.input[1].is_empty());
+    type_text(&mut rt, "qu");
+    key_with(&mut rt, Key::Backspace, Mods { ctrl: true, ..Mods::default() });
+    assert!(rt.state.session.input[1].is_empty());
+    assert_eq!(rt.state.session.cursor.word, 1);
+}
+
+#[test]
+fn command_chords_are_not_typed() {
+    let mut rt = app();
+    key_with(&mut rt, Key::Text("t".into()), Mods { cmd: true, ..Mods::default() });
+    assert_eq!(rt.state.session.phase, Phase::Idle);
+    assert!(rt.state.session.events.is_empty());
+}
+
+#[test]
+fn the_chrome_hides_while_typing_and_returns_after_a_pause() {
+    let mut rt = app();
+    assert!(element(&rt, "header").opacity > 0.99);
+    type_text(&mut rt, "the ");
+    settle(&mut rt, 0.6);
+    assert!(element(&rt, "header").opacity < 0.05, "the header fades out while typing");
+    assert!(element(&rt, "mode-bar").opacity < 0.05);
+    assert!(element(&rt, "live").opacity > 0.95, "the live numbers show instead");
+
+    settle(&mut rt, 4.0);
+    assert!(element(&rt, "header").opacity > 0.95, "stop typing and it fades back");
+    assert_eq!(rt.state.session.phase, Phase::Running, "the test is still running");
+}
+
+#[test]
+fn tab_restarts_the_same_words_and_tab_enter_or_escape_gives_new_ones() {
+    let mut rt = app_with(|_| {});
+    let words: Vec<String> = rt.state.session.words.iter().take(10).map(|w| w.text()).collect();
+    let first = words[0].clone();
+    type_text(&mut rt, &first);
+    key(&mut rt, Key::Tab);
+    assert_eq!(rt.state.session.phase, Phase::Idle, "tab restarts");
+    let again: Vec<String> = rt.state.session.words.iter().take(10).map(|w| w.text()).collect();
+    assert_eq!(again, words, "with the same words");
+
+    key(&mut rt, Key::Enter);
+    let fresh: Vec<String> = rt.state.session.words.iter().take(10).map(|w| w.text()).collect();
+    assert_ne!(fresh, words, "tab then enter starts a new test");
+
+    key(&mut rt, Key::Escape);
+    let newer: Vec<String> = rt.state.session.words.iter().take(10).map(|w| w.text()).collect();
+    assert_ne!(newer, fresh, "escape starts a new test too");
+
+    // Enter on its own, with no tab before it, does nothing to a word test.
+    key(&mut rt, Key::Enter);
+    let same: Vec<String> = rt.state.session.words.iter().take(10).map(|w| w.text()).collect();
+    assert_eq!(same, newer);
+}
+
+#[test]
+fn finishing_the_words_shows_the_result() {
+    let mut rt = app();
+    // A couple of frames a key: about 180 WPM, a pace a person could type.
+    for c in "the quick brown fox jumps over the lazy dog".chars() {
+        key(&mut rt, Key::Text(c.to_string()));
+        settle(&mut rt, 0.05);
+    }
+    assert_eq!(rt.state.screen, Screen::Results);
+    settle(&mut rt, 2.0);
+    let outcome = rt.state.outcome.as_ref().expect("a finished test has an outcome");
+    assert_eq!(outcome.record.result.accuracy, 100.0);
+    assert_eq!(outcome.record.result.chars.correct, 35);
+    assert!(has(&rt, "chart") && has(&rt, "chart-wpm"));
+    // The headline rolls up from zero to the real number.
+    let shown = element(&rt, "result-wpm").text.unwrap_or_default();
+    assert_eq!(shown, format!("{:.0}", outcome.record.result.wpm.round()));
+    assert!(has(&rt, "detail-chars"));
+    assert_eq!(rt.state.history.results.len(), 1, "and it is in the history");
+
+    key(&mut rt, Key::Tab);
+    assert_eq!(rt.state.screen, Screen::Typing, "tab on the results repeats the test");
+}
+
+#[test]
+fn a_time_test_ends_when_the_clock_runs_out() {
+    let mut rt = app_with(|s| s.update_settings(|x| x.set_mode(Mode::Time(15))));
+    let first = rt.state.session.words[0].text();
+    type_text(&mut rt, &first);
+    key(&mut rt, Key::Text(" ".into()));
+    assert_eq!(rt.state.timer_text.get().as_ref(), "15");
+    settle(&mut rt, 5.0);
+    let left: u32 = rt.state.timer_text.get().parse().unwrap();
+    assert!((9..=10).contains(&left), "the timer counts down without the view rebuilding: {left}");
+    settle(&mut rt, 11.0);
+    assert_eq!(rt.state.screen, Screen::Results);
+    let result = &rt.state.outcome.as_ref().unwrap().record.result;
+    assert_eq!(result.duration, 15.0, "exactly the limit, whenever the last frame came");
+    assert_eq!(result.mode, Mode::Time(15));
+}
+
+#[test]
+fn lines_scroll_so_the_active_line_stays_in_the_middle() {
+    let mut rt = app_with(|s| s.update_settings(|x| x.set_mode(Mode::Words(100))));
+    let words_top = element(&rt, "words").rect[1];
+    let line_height = element(&rt, "l1").target[1] - element(&rt, "l0").target[1];
+    assert!(line_height > 20.0);
+    let first_line_y = element(&rt, "l0").target[1];
+    assert!((first_line_y - words_top).abs() < 0.5);
+
+    // Type until the cursor is on the third line.
+    let text: Vec<String> = rt.state.session.words.iter().map(|w| w.text()).collect();
+    let mut typed = 0;
+    while typed < text.len() && !has(&rt, "l4") {
+        type_text(&mut rt, &text[typed]);
+        key(&mut rt, Key::Text(" ".into()));
+        typed += 1;
+    }
+    settle(&mut rt, 1.0);
+    assert!(typed > 10, "it took a couple of lines of words: {typed}");
+    // The line holding the cursor is the middle of the three visible ones.
+    let caret = rt.presented("caret").unwrap().0;
+    let middle = words_top + line_height;
+    assert!((caret[1] - middle).abs() < line_height * 0.5, "caret y {} vs middle line {middle}", caret[1]);
+    // And the first line has slid out above the block.
+    let gone = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("l0"));
+    assert!(gone.is_none_or(|e| e.target[1] < words_top - 1.0 || e.exiting));
+}
+
+#[test]
+fn the_caret_follows_real_glyph_positions_in_a_proportional_font() {
+    let mut rt = app_with(|s| {
+        s.update_settings(|x| {
+            x.set_mode(Mode::Custom);
+            x.custom_text = "illuminate wide mammoth".into();
+            x.font_family = "Inter".into();
+            x.effects = EffectsLevel::Off;
+        })
+    });
+    settle(&mut rt, 0.1);
+    let widths: Vec<f32> = (0..10).map(|j| element(&rt, &format!("0:{j}")).rect[2]).collect();
+    let (narrow, wide) = (widths[0], widths[3]);
+    assert!(wide > narrow * 1.8, "i and m differ in a proportional font: {narrow} vs {wide}");
+
+    for (j, c) in "illuminate".chars().enumerate() {
+        key(&mut rt, Key::Text(c.to_string()));
+        rt.frame(FRAME);
+        let caret = rt.presented("caret").unwrap().0;
+        let cell = element(&rt, &format!("0:{j}")).rect;
+        let edge = cell[0] + cell[2];
+        assert!((caret[0] + 1.5 - edge).abs() < 1.0, "after {c:?}: caret {} vs glyph edge {edge}", caret[0]);
+    }
+}
+
+#[test]
+fn with_effects_off_the_caret_lands_at_once() {
+    let mut rt = app_with(|s| {
+        s.update_settings(|x| {
+            x.set_mode(Mode::Custom);
+            x.custom_text = "the quick brown fox".into();
+            x.effects = EffectsLevel::Off;
+        })
+    });
+    key(&mut rt, Key::Text("t".into()));
+    let caret = element(&rt, "caret");
+    assert!((caret.rect[0] - caret.target[0]).abs() < 0.5, "no spring: {:?} vs {:?}", caret.rect, caret.target);
+
+    // At the default level the same key leaves the caret mid-flight a frame later.
+    let mut rt = app();
+    key(&mut rt, Key::Text("t".into()));
+    let caret = element(&rt, "caret");
+    assert!((caret.rect[0] - caret.target[0]).abs() > 1.0, "the caret springs: {:?} vs {:?}", caret.rect, caret.target);
+}
+
+#[test]
+fn the_mode_bar_switches_mode_and_starts_a_new_test() {
+    let mut rt = app_with(|_| {});
+    assert_eq!(rt.state.settings.mode, Mode::Time(30));
+    press(&mut rt, "mode-words");
+    assert_eq!(rt.state.settings.mode, Mode::Words(25));
+    assert_eq!(rt.state.session.words.len(), 25);
+    press(&mut rt, "words-10");
+    assert_eq!(rt.state.session.words.len(), 10);
+    press(&mut rt, "mode-time");
+    press(&mut rt, "time-60");
+    assert_eq!(rt.state.settings.mode, Mode::Time(60));
+    press(&mut rt, "opt-punctuation");
+    assert!(rt.state.settings.punctuation);
+    // The choice was saved.
+    assert_eq!(rt.state.store.settings().mode, Mode::Time(60));
+    assert!(rt.state.store.settings().punctuation);
+    // And pressing a control did not steal the keyboard from the test.
+    let first = rt.state.session.words[0].text();
+    type_text(&mut rt, &first[..1]);
+    assert_eq!(rt.state.session.phase, Phase::Running);
+}
+
+#[test]
+fn settings_change_the_theme_and_persist() {
+    let mut rt = app();
+    press(&mut rt, "nav-settings");
+    assert_eq!(rt.state.screen, Screen::Settings);
+    settle(&mut rt, 0.3);
+    press(&mut rt, "theme-paper");
+    settle(&mut rt, 1.0);
+    assert_eq!(rt.state.settings.theme, "paper");
+    assert!(close(element(&rt, "page").fill, rt.state.theme().bg), "the page took the theme's background");
+    assert!(!rt.state.theme().dark);
+    assert_eq!(rt.state.store.settings().theme, "paper");
+
+    // The rows further down are below the fold: bring them into view as a person would.
+    rt.update(|_, tx| tx.scroll_into_view("set-font-size"));
+    settle(&mut rt, 1.0);
+    press(&mut rt, "font-larger");
+    assert_eq!(rt.state.settings.font_size, 28.0);
+    press(&mut rt, "effects-off");
+    assert_eq!(rt.state.settings.effects, EffectsLevel::Off);
+
+    key(&mut rt, Key::Escape);
+    assert_eq!(rt.state.screen, Screen::Typing, "escape goes back to the test");
+}
+
+#[test]
+fn the_on_screen_keyboard_is_off_by_default_and_follows_the_keys() {
+    let rt = app();
+    assert!(!has(&rt, "keyboard"));
+    let mut rt = app_with(|s| {
+        s.update_settings(|x| {
+            x.set_mode(Mode::Custom);
+            x.custom_text = "the quick".into();
+            x.show_keyboard = true;
+        })
+    });
+    assert!(has(&rt, "keyboard"));
+    let accent = Theme::slate().accent;
+    // The next key is hinted before anything is typed.
+    assert!(element(&rt, "key-t").border_color.is_some_and(|c| close(c, accent)));
+    key(&mut rt, Key::Text("t".into()));
+    settle(&mut rt, 0.05);
+    let lit = element(&rt, "key-t").fill;
+    assert!(lit.r > 0.5, "the pressed key lights: {lit:?}");
+    settle(&mut rt, 0.5);
+    assert!(!close(element(&rt, "key-t").fill, accent), "and lets go");
+    assert!(element(&rt, "key-h").border_color.is_some_and(|c| close(c, accent)), "the hint moved on");
+}
+
+#[test]
+fn a_new_best_is_announced() {
+    let mut rt = app_with(|s| {
+        s.update_settings(|x| x.set_mode(Mode::Words(10)));
+        runetype::demo::finish(s, runetype::demo::Typist::flawless(50.0));
+        s.new_test();
+        runetype::demo::finish(s, runetype::demo::Typist::flawless(90.0));
+    });
+    settle(&mut rt, 0.2);
+    assert!(rt.state.outcome.as_ref().unwrap().pb.is_new_best());
+    assert!(has(&rt, "pb-badge"));
+    assert!(has(&rt, "spark0"), "a small burst marks it");
+    settle(&mut rt, 3.0);
+    assert!(element(&rt, "spark0").opacity < 0.05, "and fades");
+}
+
+fn command_p(rt: &mut Runtime<State>) {
+    key_with(rt, Key::Command('p'), Mods { cmd: true, shift: true, ..Mods::default() });
+    settle(rt, 0.3);
+}
+
+#[test]
+fn the_command_palette_runs_commands_from_the_keyboard() {
+    let mut rt = app();
+    command_p(&mut rt);
+    assert!(has(&rt, "palette"));
+    assert_eq!(rt.presented_focus_key(), Some("palette-input"), "the query field has the keyboard");
+
+    // Typing goes to the query, not to the test underneath.
+    type_text(&mut rt, "theme pap");
+    assert_eq!(rt.state.palette_query.text, "theme pap");
+    assert_eq!(rt.state.session.phase, Phase::Idle);
+    assert!(has(&rt, "cmd-theme: paper"));
+    assert!(!has(&rt, "cmd-theme: slate"));
+
+    key(&mut rt, Key::Enter);
+    settle(&mut rt, 0.5);
+    assert_eq!(rt.state.settings.theme, "paper");
+    assert!(!has(&rt, "palette"), "running a command closes the palette");
+
+    // And the keyboard is back with the test.
+    type_text(&mut rt, "t");
+    assert_eq!(rt.state.session.phase, Phase::Running);
+}
+
+#[test]
+fn the_palette_moves_with_arrows_and_closes_with_escape() {
+    let mut rt = app();
+    command_p(&mut rt);
+    type_text(&mut rt, "mode: time");
+    key(&mut rt, Key::Down);
+    key(&mut rt, Key::Down);
+    assert_eq!(rt.state.palette_index, 2);
+    key(&mut rt, Key::Up);
+    assert_eq!(rt.state.palette_index, 1);
+    key(&mut rt, Key::Enter);
+    assert_eq!(rt.state.settings.mode, Mode::Time(30), "the second time mode");
+
+    command_p(&mut rt);
+    key(&mut rt, Key::Escape);
+    settle(&mut rt, 0.5);
+    assert!(!has(&rt, "palette"));
+    assert_eq!(rt.state.settings.mode, Mode::Time(30), "escape changes nothing");
+}
+
+#[test]
+fn custom_text_is_edited_in_a_dialog_and_becomes_the_test() {
+    let mut rt = app_with(|_| {});
+    press(&mut rt, "mode-custom");
+    press(&mut rt, "custom-edit");
+    settle(&mut rt, 0.3);
+    assert!(has(&rt, "custom-text-dialog"));
+    type_text(&mut rt, "hello brave new world");
+    assert_eq!(rt.state.custom_edit.text, "hello brave new world");
+    press(&mut rt, "custom-save");
+    settle(&mut rt, 0.5);
+    assert!(!has(&rt, "custom-text-dialog"));
+    assert_eq!(rt.state.settings.custom_text, "hello brave new world");
+    assert_eq!(rt.state.session.words.len(), 4);
+    assert_eq!(rt.state.store.settings().custom_text, "hello brave new world");
+    type_text(&mut rt, "h");
+    assert_eq!(rt.state.session.phase, Phase::Running, "the keyboard went back to the test");
+}
+
+#[test]
+fn a_theme_can_be_imported_from_json_and_bad_json_says_why() {
+    let mut rt = app();
+    press(&mut rt, "nav-settings");
+    settle(&mut rt, 0.3);
+    press(&mut rt, "theme-import");
+    settle(&mut rt, 0.3);
+    type_text(&mut rt, "{ nope");
+    press(&mut rt, "import-save");
+    assert!(has(&rt, "theme-import-error"));
+    assert!(has(&rt, "theme-import-dialog"), "the dialog stays open on an error");
+
+    rt.update(|s, _| {
+        s.import_edit = rune::TextEdit::new(r##"{"name":"Mint","light":{"bg":"#f2fbf6","text":"#10231a","accent":"#0f9d68"}}"##)
+    });
+    rt.frame(FRAME);
+    press(&mut rt, "import-save");
+    settle(&mut rt, 0.8);
+    assert!(!has(&rt, "theme-import-dialog"));
+    assert_eq!(rt.state.settings.theme, "mint");
+    assert!(has(&rt, "theme-mint"));
+    assert!(rt.state.store.custom_themes().is_some_and(|json| json.contains("Mint")), "and it is saved");
+
+    press(&mut rt, "theme-remove-mint");
+    settle(&mut rt, 0.5);
+    assert_eq!(rt.state.settings.theme, "slate", "removing the active theme falls back to the default");
+    assert!(!has(&rt, "theme-mint"));
+}
+
+#[test]
+fn the_stats_screen_shows_history_bests_and_the_heatmap() {
+    let mut rt = app_with(|s| runetype::demo::seed_history(s, 12));
+    press(&mut rt, "nav-stats");
+    settle(&mut rt, 0.5);
+    assert_eq!(rt.state.screen, Screen::Stats);
+    for key in ["summary", "bests", "trends", "heatmap", "history", "key-a"] {
+        assert!(has(&rt, key), "missing {key}");
+    }
+    assert_eq!(element(&rt, "sum-tests").label.as_deref().or(Some("")).map(|_| ()), Some(()));
+    let texts: Vec<String> = rt.elements().into_iter().filter_map(|e| e.text).collect();
+    assert!(texts.iter().any(|t| t == "12"), "the test count is shown");
+    assert!(texts.iter().any(|t| t.contains("english 200")), "history rows name their test");
+
+    // An empty history explains itself instead of showing empty charts.
+    let mut rt = app();
+    press(&mut rt, "nav-stats");
+    settle(&mut rt, 0.3);
+    assert!(has(&rt, "stats-empty"));
+}
+
+#[test]
+fn a_replay_types_the_test_again_and_returns_to_the_result() {
+    let mut rt = app();
+    for c in "the quick brown fox jumps over the lazy dog".chars() {
+        key(&mut rt, Key::Text(c.to_string()));
+        settle(&mut rt, 0.05);
+    }
+    settle(&mut rt, 1.5);
+    let duration = rt.state.outcome.as_ref().unwrap().record.result.duration;
+    press(&mut rt, "watch-replay");
+    assert_eq!(rt.state.screen, Screen::Typing);
+    assert!(has(&rt, "replay-bar"));
+    assert!(rt.state.session.events.len() <= 1, "the text starts over");
+
+    settle(&mut rt, duration * 0.5);
+    let midway = rt.state.session.events.len();
+    assert!(midway > 5 && midway < 43, "halfway through, about half the keys are in: {midway}");
+    press(&mut rt, "replay-4x");
+    settle(&mut rt, duration + 1.5);
+    assert_eq!(rt.state.screen, Screen::Results, "it ends back on the result");
+    assert!(rt.state.replay.is_none());
+    assert_eq!(rt.state.history.results.len(), 1, "and nothing new was recorded");
+
+    // A key during a replay stops it.
+    press(&mut rt, "watch-replay");
+    settle(&mut rt, 0.3);
+    key(&mut rt, Key::Text("x".into()));
+    assert_eq!(rt.state.screen, Screen::Results);
+}
+
+#[test]
+fn full_effects_place_gpu_effect_slots_and_lower_levels_do_not() {
+    let custom = |effects: EffectsLevel| {
+        app_with(move |s| {
+            s.update_settings(|x| {
+                x.set_mode(Mode::Custom);
+                x.custom_text = "the quick brown fox".into();
+                x.theme = "rune".into();
+                x.effects = effects;
+            })
+        })
+    };
+    let mut rt = custom(EffectsLevel::Full);
+    type_text(&mut rt, "thx");
+    rt.frame(FRAME);
+    assert!(has(&rt, "lamp") && has(&rt, "trail"), "the caret and the typed line glow");
+    assert!(has(&rt, "zap"), "a mistake crackles");
+    settle(&mut rt, 1.0);
+    assert!(!has(&rt, "zap"), "briefly");
+
+    let mut rt = custom(EffectsLevel::Subtle);
+    type_text(&mut rt, "thx");
+    rt.frame(FRAME);
+    assert!(!has(&rt, "lamp") && !has(&rt, "trail") && !has(&rt, "zap"));
+}

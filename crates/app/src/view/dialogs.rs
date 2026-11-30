@@ -1,0 +1,156 @@
+//! Dialogs: the custom-text editor and the theme importer.
+
+use rune::{El, TextEdit, Tx, col, el, row, spacer, text};
+use rune_kit::TextArea;
+use runetype_core::Mode;
+
+use crate::state::{Overlay, State};
+use crate::ui::Look;
+
+/// Dims the page and holds `panel` centred horizontally, `top` points down.
+pub fn scrim(look: &Look, panel: El, top: f32) -> El {
+    col()
+        .key("scrim")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .fill(rune::Color::BLACK.alpha(if look.t.dark { 0.45 } else { 0.25 }))
+        .items_center()
+        .pt(top)
+        .child(panel)
+}
+
+fn dialog(look: &Look, key: &str, title: &str, help: &str) -> El {
+    let t = &look.t;
+    col()
+        .key(key.to_owned())
+        .role("dialog")
+        .label(title)
+        .w(620.0)
+        .padding(20.0)
+        .gap(12.0)
+        .radius(12.0)
+        .fill(t.raised())
+        .border(1.0, t.line())
+        .shadow(18.0, 48.0, rune::Color::BLACK.alpha(if t.dark { 0.5 } else { 0.18 }))
+        .modal_tx(true, |s: &mut State, tx| close(s, tx))
+        .child(text(title).font(look.mono_bold(15.0)).color(t.text))
+        .child(text(help).font(look.mono(12.0)).color(t.sub).wrap())
+}
+
+fn close(s: &mut State, tx: &mut Tx) {
+    s.overlay = Overlay::None;
+    tx.blur();
+}
+
+pub fn open_custom_text(s: &mut State, tx: &mut Tx) {
+    s.custom_edit = TextEdit::new(s.settings.custom_text.as_str());
+    s.overlay = Overlay::CustomText;
+    tx.focus_when_shown("custom-text-input", false);
+}
+
+pub fn open_theme_import(s: &mut State, tx: &mut Tx) {
+    s.import_edit = TextEdit::new("");
+    s.import_error = None;
+    s.overlay = Overlay::ThemeImport;
+    tx.focus_when_shown("theme-import-input", false);
+}
+
+/// Collapses pasted text to single spaces: line breaks and tabs are not typeable here.
+pub fn normalise(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn save_custom_text(s: &mut State, tx: &mut Tx) {
+    let text = normalise(&s.custom_edit.text);
+    close(s, tx);
+    s.update_settings(|x| {
+        x.custom_text = text;
+        x.set_mode(Mode::Custom);
+    });
+    // Saving the same text again is no settings change, but it should still start the test.
+    if s.session.mode != Mode::Custom || s.session.phase != runetype_core::Phase::Idle {
+        s.new_test();
+    }
+}
+
+pub fn custom_text(s: &State, look: &Look) -> El {
+    let words = s.custom_edit.text.split_whitespace().count();
+    let area = TextArea::new(&s.custom_edit)
+        .label("Custom text")
+        .placeholder("Paste or type the text you want to practise…")
+        .width(None)
+        .rows(8)
+        .max_height(260.0)
+        .on_edit(|s: &mut State| &mut s.custom_edit)
+        .build(&look.k)
+        .key("custom-text-input");
+    let panel = dialog(look, "custom-text-dialog", "custom text", "Type your own text. Line breaks become spaces.").child(area).child(
+        row()
+            .w_full()
+            .center_y()
+            .gap(8.0)
+            .child(text(format!("{words} words")).key("custom-count").font(look.mono(12.0)).color(look.t.sub))
+            .child(spacer())
+            .child(look.button("custom-cancel", "cancel", false).on_press_tx(close))
+            .child(look.button("custom-save", "use this text", true).on_press_tx(save_custom_text)),
+    );
+    scrim(look, panel, 110.0)
+}
+
+fn import(s: &mut State, tx: &mut Tx) {
+    let json = s.import_edit.text.clone();
+    match s.import_theme(&json) {
+        Ok(()) => {
+            s.import_error = None;
+            close(s, tx);
+        }
+        Err(error) => s.import_error = Some(error),
+    }
+}
+
+const THEME_EXAMPLE: &str = r##"{ "name": "My theme", "dark": { "bg": "#101418", "text": "#e8eef4", "accent": "#5ad1b8" } }"##;
+
+pub fn theme_import(s: &State, look: &Look) -> El {
+    let t = &look.t;
+    let area = TextArea::new(&s.import_edit)
+        .label("Theme JSON")
+        .placeholder(THEME_EXAMPLE)
+        .width(None)
+        .rows(8)
+        .max_height(260.0)
+        .invalid(s.import_error.is_some())
+        .on_edit(|s: &mut State| &mut s.import_edit)
+        .on_change(|s: &mut State, _| s.import_error = None)
+        .build(&look.k)
+        .key("theme-import-input");
+    let help = "Paste a theme as JSON: a name, and a \"dark\" or \"light\" section with bg, text and accent colours. \
+                Optional: sub, error, error-extra, and \"effects\": { \"ignition\": \"glow\", \"error\": \"flare\", \"surface\": \"grain\" }.";
+    let mut panel = dialog(look, "theme-import-dialog", "import a theme", help).child(area);
+    if let Some(error) = &s.import_error {
+        panel = panel.child(text(error.clone()).key("theme-import-error").role("alert").font(look.mono(12.0)).color(t.error).wrap());
+    }
+    let panel = panel.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(spacer())
+            .child(look.button("import-cancel", "cancel", false).on_press_tx(close))
+            .child(look.button("import-save", "add theme", true).on_press_tx(import)),
+    );
+    scrim(look, el().child(panel), 110.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pasted_text_collapses_to_single_spaces() {
+        assert_eq!(normalise("  one\ttwo\n\nthree   four \r\n"), "one two three four");
+        assert_eq!(normalise(" \n "), "");
+    }
+
+    #[test]
+    fn the_example_in_the_placeholder_is_a_valid_theme() {
+        assert!(crate::theme::Theme::from_json(THEME_EXAMPLE).is_ok());
+    }
+}

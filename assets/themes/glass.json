@@ -1,0 +1,19 @@
+{
+  "name": "Glass",
+  "id": "glass",
+  "appearance": "dark",
+  "vibe": "modern, airy",
+  "dark": {
+    "bg": "#18202f",
+    "text": "#f3f7fc",
+    "sub": "#74829c",
+    "accent": "#9ad1ff",
+    "error": "#ff8f8f",
+    "error-extra": "#9c5f66"
+  },
+  "effects": {
+    "ignition": "glow",
+    "error": "shake",
+    "surface": "gradient"
+  }
+}

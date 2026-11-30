@@ -1,0 +1,19 @@
+{
+  "name": "Paper",
+  "id": "paper",
+  "appearance": "light",
+  "vibe": "calm, print, light theme",
+  "light": {
+    "bg": "#f3eee3",
+    "text": "#26241f",
+    "sub": "#9c9383",
+    "accent": "#2f7f79",
+    "error": "#c0392b",
+    "error-extra": "#d9978f"
+  },
+  "effects": {
+    "ignition": "plain",
+    "error": "shake",
+    "surface": "flat"
+  }
+}

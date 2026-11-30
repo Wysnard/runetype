@@ -1,0 +1,3 @@
+# Wide lines, as Rune's own code uses: builder chains read better unbroken.
+max_width = 140
+use_small_heuristics = "Max"

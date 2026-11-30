@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Text metrics then match across runners: only the bundled faces are used.
+  RUNE_SYSTEM_FONTS: "off"
+
+jobs:
+  lint:
+    name: fmt, clippy, pins
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux build dependencies
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev
+      # Installs the toolchain rust-toolchain.toml pins (the one Rune requires).
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Rune pins agree (URL, rev, patches, lockfile)
+        run: |
+          rev=$(grep -m1 -oE 'rev = "[0-9a-f]{40}"' Cargo.toml | cut -d'"' -f2)
+          cargo install --git https://github.com/anomalyco/rune --rev "$rev" rune-cli --locked
+          rune check --pins-only
+
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-14, windows-2022]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev
+      # Installs the toolchain rust-toolchain.toml pins.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      # Core engine (unit + property tests), storage, and the headless UI tests.
+      - run: cargo test --workspace --locked
+
+  snapshots:
+    name: headless snapshots
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build dependencies and a software Vulkan driver
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev mesa-vulkan-drivers
+      # Installs the toolchain rust-toolchain.toml pins.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p runetype --locked
+      # Renders every scene and replays a recorded typing session through to the results
+      # screen, on the same renderer the window uses.
+      - name: Render scenes
+        run: |
+          # Mesa's software Vulkan driver; its manifest's name carries the machine's architecture.
+          export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
+          scripts/snapshots.sh target/snapshots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snapshots
+          path: target/snapshots
+
+  web:
+    name: wasm build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # Installs the toolchain rust-toolchain.toml pins.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Install wasm-bindgen (the version in Cargo.lock) and binaryen
+        run: |
+          version=$(python3 -c 'import tomllib; print(next(p["version"] for p in tomllib.load(open("Cargo.lock","rb"))["package"] if p["name"]=="wasm-bindgen"))')
+          cargo install wasm-bindgen-cli --version "$version" --locked
+          sudo apt-get update && sudo apt-get install -y binaryen
+      - run: web/build.sh --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: dist

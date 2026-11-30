@@ -1,0 +1,56 @@
+name: Release
+
+# Pushing a tag like v0.1.0 builds the desktop binaries and attaches them to a GitHub Release.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos-arm64, os: macos-14, target: aarch64-apple-darwin, bin: runetype }
+          - { name: macos-x86_64, os: macos-13, target: x86_64-apple-darwin, bin: runetype }
+          - { name: linux-x86_64, os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, bin: runetype }
+          - { name: windows-x86_64, os: windows-2022, target: x86_64-pc-windows-msvc, bin: runetype.exe }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev
+      # Installs the toolchain rust-toolchain.toml pins.
+      - run: rustup toolchain install
+      - run: rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - run: cargo build -p runetype --release --locked --target ${{ matrix.target }}
+      - name: Package
+        shell: bash
+        run: |
+          name=runetype-${{ github.ref_name }}-${{ matrix.name }}
+          mkdir "$name"
+          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" LICENSE README.md "$name/"
+          cp assets/fonts/JetBrainsMono-LICENSE.txt "$name/"
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            7z a "$name.zip" "$name"
+          else
+            tar -czf "$name.tar.gz" "$name"
+          fi
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            runetype-*.tar.gz
+            runetype-*.zip
+          generate_release_notes: true

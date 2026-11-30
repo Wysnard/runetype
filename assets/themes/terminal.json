@@ -1,0 +1,19 @@
+{
+  "name": "Terminal",
+  "id": "terminal",
+  "appearance": "dark",
+  "vibe": "retro CRT",
+  "dark": {
+    "bg": "#050b06",
+    "text": "#56ff84",
+    "sub": "#27713c",
+    "accent": "#b9ff5e",
+    "error": "#ff5c5c",
+    "error-extra": "#8a3535"
+  },
+  "effects": {
+    "ignition": "glow",
+    "error": "flare",
+    "surface": "grain"
+  }
+}

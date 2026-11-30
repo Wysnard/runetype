@@ -1,0 +1,79 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/storage", "crates/app"]
+default-members = ["crates/core", "crates/storage", "crates/app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/Wysnard/runetype"
+rust-version = "1.99"
+
+[workspace.dependencies]
+runetype-core = { path = "crates/core" }
+runetype-storage = { path = "crates/storage" }
+
+# Rune is pre-release: pin one exact `dev` rev and bump it deliberately (PLAN.md §6).
+# Every Rune line below, and every [patch.crates-io] line, must use the same URL and rev;
+# `rune check --pins-only` verifies that.
+rune = { git = "https://github.com/anomalyco/rune", rev = "fe4f29d48ec69a0f8fce0a6c58a22a0336616458" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "fe4f29d48ec69a0f8fce0a6c58a22a0336616458", default-features = false }
+rune-fx = { git = "https://github.com/anomalyco/rune", rev = "fe4f29d48ec69a0f8fce0a6c58a22a0336616458" }
+
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip: a stored f64 must read back bit-for-bit, or a synced result would differ from its source.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+proptest = "1"
+
+# Cargo does not inherit [patch.crates-io] from dependencies; keep these on the same URL and rev as `rune`.
+[patch.crates-io]
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "fe4f29d48ec69a0f8fce0a6c58a22a0336616458" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "fe4f29d48ec69a0f8fce0a6c58a22a0336616458" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "fe4f29d48ec69a0f8fce0a6c58a22a0336616458" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "fe4f29d48ec69a0f8fce0a6c58a22a0336616458" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "fe4f29d48ec69a0f8fce0a6c58a22a0336616458" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "fe4f29d48ec69a0f8fce0a6c58a22a0336616458" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "fe4f29d48ec69a0f8fce0a6c58a22a0336616458" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "fe4f29d48ec69a0f8fce0a6c58a22a0336616458" }
+
+[profile.dev]
+debug = "line-tables-only"
+
+# Dependencies (Rune above all) optimised even in dev so the window feels like the release build.
+# Never opt-level 1: rustc 1.99.1 on aarch64 miscompiles a derived PartialEq there (Rune's note).
+[profile.dev.package."*"]
+debug = false
+opt-level = 2
+
+# Tests compile optimised (Rune's own setting): layout-heavy headless UI tests run 10-20x slower
+# unoptimised.
+[profile.test]
+opt-level = 2
+
+[profile.test.package."*"]
+opt-level = 2
+
+[profile.release]
+codegen-units = 16
+lto = "thin"
+strip = true
+
+# Smallest wasm for the web build (web/build.sh).
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.rune-hot]
+inherits = "dev"
+debug = 0
+incremental = true
+
+[profile.rune-hot.package.png]
+opt-level = 3
+
+[profile.rune-hot.package.fdeflate]
+opt-level = 3

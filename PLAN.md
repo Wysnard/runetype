@@ -4,7 +4,7 @@ A minimalist typing-practice app in the spirit of [Monkeytype](https://monkeytyp
 natively in Rust with the [Rune](https://github.com/anomalyco/rune) GPU-rendered UI framework.
 One codebase targets desktop (macOS / Windows / Linux) and the browser (wasm + WebGPU).
 
-> Status: brainstorm / planning. Nothing implemented yet.
+> Status: implemented through v0.3 (see [Implementation status](#9-implementation-status)).
 > Visual & motion direction: see [CONCEPT.md](CONCEPT.md).
 
 ---
@@ -236,3 +236,43 @@ Decisions (2026-11-29):
 - Rune: https://github.com/anomalyco/rune — see `WEB.md`, `crates/rune-kit/README.md`,
   `examples/web-hello`, `examples/odometer`, `examples/live-values`
 - Rune CLI: `cargo install --git https://github.com/anomalyco/rune --rev <dev-rev> rune-cli`
+
+---
+
+## 9. Implementation status
+
+What exists in the repository, against the milestones in §5. How to build, run and test it is in
+[README.md](README.md).
+
+| Milestone | State | Notes |
+| --- | --- | --- |
+| M0 Scaffold | done | Cargo workspace (`crates/core`, `crates/storage`, `crates/app`), Rune pinned to one `dev` rev with the matching `[patch.crates-io]` block (`rune check --pins-only` passes), `rune.toml`, CI workflow (fmt, clippy, tests on macOS / Linux / Windows, pin check, headless snapshots, wasm build). |
+| M1 Input spike | done | Keys reach the engine through the window's `on_key` (nothing on the typing screen takes focus); per-character colouring; a caret placed from laid-out glyph rects (`Cx::layout_in`), proven with a proportional font in the headless UI tests. |
+| M1b FX spike | done | `rune-fx` is composited through a Rune `Compositor` (`crates/app/src/gfx.rs`): glow on the caret and the typed line, an electric zap on a wrong letter, grain, sparkles on a personal best, a flame on a hot caret at `Unhinged`. `rune-light` was not wired in: the fallback named in CONCEPT.md §7 (fx glow under the caret) is what ships. |
+| M2 Core engine | done | Time, words, quote, zen and custom modes; stats; unit tests plus `proptest` properties. |
+| M3 Typing screen | done | Words view with spring line scrolling, spring caret (line / block / underline), live timer and WPM as `LiveText`, restart shortcuts, mode bar, heat, on-screen keyboard. |
+| M4 Results screen | done | Summary, WPM chart with error markers that draws itself in, rolling numbers, personal-best detection and celebration. |
+| M5 Persistence & settings | done | Storage trait with file and `localStorage` backends, settings screen, seven themes, theme import from JSON, font family and size. |
+| M6 Web release | built, not published | `web/build.sh` produces the static site (checked in Chrome: typing, the palette and `localStorage` persistence work); the CI, Pages and Release workflows are in `.github/workflows/`. The Linux CI steps were run by hand in an Ubuntu 24.04 container and pass; the Windows job has not run anywhere yet. Publishing happens when the branch is pushed and Pages is enabled. |
+| M7+ (v0.2 / v0.3) | done | Punctuation and numbers, quote / zen / custom modes, stats page (virtualised history table, bests, trends, key heatmap), command palette, more themes, key sounds, blind / stop-on-error / confidence modes, funbox toys, user word lists as data files, weak-keys practice, replay. |
+
+Where the implementation departs from the sketch above:
+
+- **Timestamps are `f64` seconds, not `Instant`.** `std::time::Instant` panics on
+  `wasm32-unknown-unknown`, and a plain number keeps replays and tests deterministic. The app
+  passes Rune's frame clock.
+- **Line breaking is the app's own**, from measured character widths, rather than flex-wrap: the
+  view must know which line holds the cursor to keep it in the middle. The caret position still
+  comes from Rune's layout of the real glyphs.
+- **Funbox "mirrored" is "upside down".** Rune has uniform scale and rotation but no
+  axis flip, so the text is turned half a circle instead of mirrored.
+- **Key sounds use `cpal` on macOS and Windows.** Rune's PCM output (`AudioOutput`) only has a
+  Linux backend at the pinned rev; the browser uses WebAudio.
+- **Sounds are synthesised**, not sampled: no audio assets to license.
+- **Replay does not export video** from inside the app. Rune's headless `--video` flag records
+  any scripted session (`README.md`, "Development").
+
+Not done, from CONCEPT.md's wider wish list: the `rune-light` lamp caret and lighting GI, the
+pace ghost, plastic keycaps, theme-matched sound packs, and automatic effects downgrade when
+frames drop.
+

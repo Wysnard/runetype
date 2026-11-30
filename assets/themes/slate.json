@@ -1,0 +1,19 @@
+{
+  "name": "Slate",
+  "id": "slate",
+  "appearance": "dark",
+  "vibe": "clean, minimal, quiet",
+  "dark": {
+    "bg": "#1b1d21",
+    "text": "#dfe2e7",
+    "sub": "#666c77",
+    "accent": "#e8b84a",
+    "error": "#e5534b",
+    "error-extra": "#8a3f3b"
+  },
+  "effects": {
+    "ignition": "plain",
+    "error": "shake",
+    "surface": "flat"
+  }
+}

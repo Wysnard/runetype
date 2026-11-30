@@ -1,0 +1,19 @@
+{
+  "name": "Chrome",
+  "id": "chrome",
+  "appearance": "dark",
+  "vibe": "flashy",
+  "dark": {
+    "bg": "#101114",
+    "text": "#eef2f7",
+    "sub": "#646a75",
+    "accent": "#c3cfdf",
+    "error": "#ff6b57",
+    "error-extra": "#8f4338"
+  },
+  "effects": {
+    "ignition": "plain",
+    "error": "shake",
+    "surface": "gradient"
+  }
+}

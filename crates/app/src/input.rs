@@ -1,0 +1,282 @@
+//! Keys and time: the window's `on_key` and the per-frame `poll`.
+//!
+//! Nothing on the typing screen takes keyboard focus, so every key the OS delivers arrives
+//! here first and typed text goes straight into the engine. Rune sends typed characters as
+//! `Key::Text`, already resolved through the keyboard layout, dead keys and the input method,
+//! so there is no layout handling of our own.
+
+use std::time::Duration;
+
+use rune::{Key, KeyEvent, Tx};
+use runetype_core::{EffectsLevel, Key as TestKey, Mode, Phase};
+
+use crate::sound::Tap;
+use crate::state::{Overlay, Screen, Shake, State};
+use crate::{fonts, palette, replay};
+
+/// How often a running test is polled: fine enough that a time test ends within a frame or
+/// two of its limit and the timer never visibly lags. The end itself is computed from
+/// timestamps (`TestSession::tick`), so a throttled tab that wakes late still scores exactly.
+const TICK: Duration = Duration::from_millis(50);
+/// How long a word stays pushed aside after a wrong key before it springs back.
+const SHAKE_FOR: f64 = 0.07;
+/// How long a completed word's flash stays before it fades out.
+const FLASH_FOR: f64 = 0.12;
+/// How long the on-screen keyboard keeps a pressed key lit.
+const TAP_FOR: f64 = 0.14;
+/// How long a new best's burst stays out before it fades.
+const CELEBRATE_FOR: f64 = 0.7;
+
+pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    s.clock = tx.clock();
+    if matches!(ev.key, Key::Modifier { .. }) {
+        return false;
+    }
+    let was_tab_armed = std::mem::take(&mut s.tab_armed);
+
+    if s.overlay != Overlay::None {
+        return overlay_key(s, ev, tx);
+    }
+    // App-wide chords. `is_command` is ⌘ on macOS and Ctrl elsewhere.
+    if ev.is_command('p') && ev.mods.shift {
+        palette::open(s, tx);
+        return true;
+    }
+    if ev.is_command(',') {
+        s.go(Screen::Settings);
+        return true;
+    }
+    if s.replay.is_some() {
+        // Any key stops a replay and goes back to the result it was replaying.
+        replay::stop(s);
+        return true;
+    }
+    match s.screen {
+        Screen::Typing => typing_key(s, ev, tx, was_tab_armed),
+        Screen::Results => match ev.key {
+            Key::Tab if !tx.key_repeat() => {
+                s.restart();
+                s.tab_armed = true;
+                true
+            }
+            Key::Enter | Key::Escape if !tx.key_repeat() => {
+                s.new_test();
+                true
+            }
+            _ => false,
+        },
+        Screen::Stats | Screen::Settings => match ev.key {
+            Key::Escape => {
+                s.go(Screen::Typing);
+                true
+            }
+            _ => false,
+        },
+    }
+}
+
+fn typing_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx, was_tab_armed: bool) -> bool {
+    let now = s.clock;
+    match &ev.key {
+        // Text typed with ⌘/Ctrl (or Alt alone off macOS) is a shortcut, not typing.
+        Key::Text(_) if ev.is_command_chord() => return false,
+        Key::Text(text) => {
+            for c in text.chars() {
+                feed(s, TestKey::Char(c), now, tx);
+            }
+        }
+        Key::Backspace => {
+            // Ctrl or Option/Alt deletes the whole word.
+            let key = if ev.mods.alt || ev.mods.ctrl { TestKey::WordBackspace } else { TestKey::Backspace };
+            feed(s, key, now, tx);
+        }
+        Key::Tab => {
+            if !tx.key_repeat() {
+                s.restart();
+                s.tab_armed = true;
+            }
+            return true;
+        }
+        Key::Enter => {
+            if tx.key_repeat() {
+                return true;
+            }
+            if was_tab_armed {
+                s.new_test();
+                return true;
+            }
+            // Zen has no end of its own: Enter (or Shift+Enter, as on Monkeytype) finishes it.
+            if s.session.mode == Mode::Zen && s.session.phase == Phase::Running {
+                s.session.finish(now);
+            }
+        }
+        Key::Escape => {
+            if !tx.key_repeat() {
+                s.new_test();
+            }
+            return true;
+        }
+        _ => return false,
+    }
+    after_typing(s, tx);
+    true
+}
+
+/// Applies one key to the test at test time `at`, with everything that reacts to a key: the
+/// heat, the shake and zap on a mistake, the flash on a finished word, the on-screen keyboard
+/// and the sound. Live typing and replay both come through here, so a replay looks and
+/// sounds like the run it replays. Effects are timed on the frame clock (`s.clock`); only
+/// the engine sees `at`, which during a replay is the recorded time.
+pub fn feed(s: &mut State, key: TestKey, at: f64, tx: &mut Tx) {
+    let now = s.clock;
+    s.last_key = now;
+    let level = s.heat.level(now);
+    let (c, key) = match key {
+        TestKey::Backspace | TestKey::WordBackspace => {
+            s.session.apply(key, at);
+            s.sound.key(Tap::Delete, s.settings.sound, level);
+            return;
+        }
+        TestKey::Space => (' ', key),
+        TestKey::Char(c) => (c, key),
+    };
+    let logged = s.session.events.len();
+    let previous = s.session.events.last().map(|e| e.t_ms);
+    let word = s.session.cursor.word;
+    let cell = s.session.cursor.ch;
+    s.session.apply(key, at);
+    if s.settings.show_keyboard {
+        s.tap = Some((c.to_lowercase().next().unwrap_or(c), now + TAP_FOR));
+        tx.wake_after(Duration::from_secs_f64(TAP_FOR));
+    }
+    let Some(event) = s.session.events.get(logged).copied() else { return };
+    if event.correct {
+        let gap = previous.map_or(0.4, |before| f64::from(event.t_ms.saturating_sub(before)) / 1000.0);
+        s.heat.on_correct(now, gap);
+        if c == ' ' && s.settings.effects >= EffectsLevel::Full && s.session.cursor.word > word && s.session.word_correct(word) {
+            s.flash = Some((word, now));
+            tx.wake_after(Duration::from_secs_f64(FLASH_FOR));
+        }
+        s.sound.key(if c == ' ' { Tap::Space } else { Tap::Key }, s.settings.sound, level);
+    } else {
+        s.heat.on_error(now);
+        s.sound.key(Tap::Error, s.settings.sound, level);
+        if s.settings.effects >= EffectsLevel::Subtle && !s.settings.blind {
+            let left = s.shake.is_none_or(|shake| !shake.left);
+            s.shake = Some(Shake { word, until: now + SHAKE_FOR, left });
+            tx.wake_after(Duration::from_secs_f64(SHAKE_FOR));
+            if s.settings.effects >= EffectsLevel::Full && s.theme().error_fx == crate::theme::ErrorFx::Flare {
+                s.zap = Some((word, cell, now));
+                tx.wake_after(Duration::from_secs_f64(crate::gfx::ZAP_LIFE));
+            }
+        }
+    }
+}
+
+/// What every test key ends with: finish the test if that key ended it, refresh the live
+/// numbers, keep the clock ticking, and pick how the change animates.
+fn after_typing(s: &mut State, tx: &mut Tx) {
+    if s.session.phase == Phase::Finished {
+        s.complete();
+    } else {
+        s.refresh_live(false);
+        if s.session.phase == Phase::Running {
+            tx.wake_after(TICK);
+        }
+    }
+    s.chrome_hidden = s.focused();
+    if s.settings.effects == EffectsLevel::Off {
+        // Colour changes only, and the caret moves without animation.
+        tx.instant();
+    }
+}
+
+fn overlay_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    match s.overlay {
+        Overlay::Palette => palette::on_key(s, ev, tx),
+        Overlay::CustomText | Overlay::ThemeImport => {
+            if ev.key == Key::Escape {
+                s.overlay = Overlay::None;
+                tx.blur();
+                return true;
+            }
+            false
+        }
+        Overlay::None => false,
+    }
+}
+
+/// Runs at the start of every frame with the frame clock. Returns whether state changed in a
+/// way the view must rebuild for; the live timer and WPM update without one.
+pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
+    s.clock = clock;
+    let mut changed = false;
+
+    if s.fonts_dirty {
+        tx.set_font_families(fonts::SANS_FAMILY, fonts::mono_stack(&s.settings.font_family));
+        s.fonts_dirty = false;
+        changed = true;
+    }
+
+    if s.screen == Screen::Typing && s.session.phase == Phase::Running && s.replay.is_none() {
+        if s.session.tick(clock) {
+            s.complete();
+            changed = true;
+        } else {
+            s.refresh_live(false);
+            tx.wake_after(TICK);
+        }
+    }
+
+    if s.shake.is_some_and(|shake| clock >= shake.until) {
+        s.shake = None;
+        changed = true;
+    }
+    if s.zap.is_some_and(|(_, _, at)| clock - at >= crate::gfx::ZAP_LIFE) {
+        s.zap = None;
+        changed = true;
+    }
+    if s.flash.is_some_and(|(_, at)| clock - at >= FLASH_FOR) {
+        s.flash = None;
+        changed = true;
+    }
+    if s.tap.is_some_and(|(_, until)| clock >= until) {
+        s.tap = None;
+        changed = true;
+    }
+    if s.notice.as_ref().is_some_and(|(_, until)| clock >= *until) {
+        s.notice = None;
+        changed = true;
+    } else if let Some((_, until)) = &s.notice {
+        tx.wake_after(Duration::from_secs_f64((until - clock).max(0.01)));
+    }
+
+    if s.screen == Screen::Results
+        && let Some(outcome) = &mut s.outcome
+    {
+        match outcome.stage {
+            0 => {
+                outcome.stage = 1;
+                outcome.stage_at = clock;
+                changed = true;
+                tx.wake_after(Duration::from_secs_f64(CELEBRATE_FOR));
+            }
+            1 if clock - outcome.stage_at >= CELEBRATE_FOR => {
+                outcome.stage = 2;
+                changed = true;
+            }
+            1 => tx.wake_after(Duration::from_secs_f64((CELEBRATE_FOR - (clock - outcome.stage_at)).max(0.01))),
+            _ => {}
+        }
+    }
+
+    let hidden = s.focused();
+    if hidden != s.chrome_hidden {
+        s.chrome_hidden = hidden;
+        changed = true;
+    }
+    if replay::step(s, clock, tx) {
+        changed = true;
+    }
+    changed
+}

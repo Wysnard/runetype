@@ -1,0 +1,9 @@
+[
+  {"t": 0.30, "type": "type", "text": "the quick brown "},
+  {"t": 1.60, "type": "type", "text": "fix"},
+  {"t": 2.00, "type": "key", "name": "Backspace"},
+  {"t": 2.10, "type": "key", "name": "Backspace"},
+  {"t": 2.25, "type": "type", "text": "ox jumps over the lazy dog"},
+  {"t": 4.20, "type": "mark", "name": "results"},
+  {"t": 6.00, "type": "mark", "name": "end"}
+]

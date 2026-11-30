@@ -1,0 +1,50 @@
+[package]
+name = "runetype"
+description = "A minimalist typing-practice app built with the Rune GPU UI framework."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "runetype"
+path = "src/main.rs"
+
+# `rune dev --manifest-path crates/app/Cargo.toml`: function bodies under these paths
+# hot-patch without a restart (paths are relative to this crate).
+[package.metadata.rune.dev]
+patch = ["src/view.rs", "src/view/**/*.rs", "src/ui.rs"]
+bin = "runetype"
+
+[features]
+# `rune dev` hot patching.
+hot = ["rune/hot"]
+# Rune's headless CLI (`--snap`, `--tree`, `--script`, `--video`) in release builds too.
+tooling = ["rune/tooling"]
+
+[dependencies]
+runetype-core = { workspace = true }
+runetype-storage = { workspace = true }
+rune = { workspace = true }
+rune-kit = { workspace = true }
+rune-fx = { workspace = true }
+# Only for the type names the effects compositor passes through (texture formats); Rune
+# chooses the backends. Keep the version in step with the pinned Rune's.
+wgpu = { version = "~30.0.1", default-features = false }
+serde_json = { workspace = true }
+
+# Key sounds. Rune's own PCM output covers Linux; macOS and Windows go through cpal, and the
+# browser through WebAudio.
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+cpal = "0.18"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# The browser build needs WebGPU by default; this lets it fall back to WebGL2 where there is none.
+rune = { workspace = true, features = ["webgl"] }
+wasm-bindgen = "0.2"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["AudioContext", "BaseAudioContext", "AudioBuffer", "AudioBufferSourceNode", "AudioDestinationNode", "AudioNode", "AudioScheduledSourceNode"] }

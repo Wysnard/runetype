@@ -1,0 +1,19 @@
+{
+  "name": "Rune",
+  "id": "rune",
+  "appearance": "dark",
+  "vibe": "engraved stone, firelight",
+  "dark": {
+    "bg": "#131519",
+    "text": "#ffd9a3",
+    "sub": "#555b66",
+    "accent": "#ffb454",
+    "error": "#ff5a3c",
+    "error-extra": "#8a3a2a"
+  },
+  "effects": {
+    "ignition": "glow",
+    "error": "flare",
+    "surface": "grain"
+  }
+}

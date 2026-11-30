@@ -1,0 +1,5 @@
+# `rune dev` configuration: function bodies under these paths hot-patch without a restart.
+[dev]
+patch = ["crates/app/src/view/**/*.rs", "crates/app/src/view.rs"]
+features = []
+bin = "runetype"
