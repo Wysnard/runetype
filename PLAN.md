@@ -248,13 +248,13 @@ What exists in the repository, against the milestones in §5. How to build, run 
 | --- | --- | --- |
 | M0 Scaffold | done | Cargo workspace (`crates/core`, `crates/storage`, `crates/app`), Rune pinned to one `dev` rev with the matching `[patch.crates-io]` block (`rune check --pins-only` passes), `rune.toml`, CI workflow (fmt, clippy, tests on macOS / Linux / Windows, pin check, headless snapshots, wasm build). |
 | M1 Input spike | done | Keys reach the engine through the window's `on_key` (nothing on the typing screen takes focus); per-character colouring; a caret placed from laid-out glyph rects (`Cx::layout_in`), proven with a proportional font in the headless UI tests. |
-| M1b FX spike | done | `rune-fx` is composited through a Rune `Compositor` (`crates/app/src/gfx.rs`): glow on the caret and the typed line, an electric zap on a wrong letter, grain, sparkles on a personal best, a flame on a hot caret, plastic keycaps. The hand-wired `rune-light` lamp caret was tried and works: at `Unhinged` on a glowing theme the caret is a real point light over the page. Its limits are listed below. |
+| M1b FX spike | done | `rune-fx` is composited through a Rune `Compositor` (`crates/app/src/gfx.rs`): glow on the caret and the typed line, an electric zap on a wrong letter, grain, sparkles and liquid gold on a personal best, a flame on a hot caret, plastic keycaps, a mesh-gradient page. The hand-wired `rune-light` lamp caret was tried and works: at `Unhinged` on a glowing theme the caret is a real point light, and typed letters are emitters that light the page around them through the GI pass. Its limits are listed below. |
 | M2 Core engine | done | Time, words, quote, zen and custom modes; stats; unit tests plus `proptest` properties. |
 | M3 Typing screen | done | Words view with spring line scrolling, spring caret (line / block / underline), live timer and WPM as `LiveText`, restart shortcuts, mode bar, heat, on-screen keyboard. |
 | M4 Results screen | done | Summary, WPM chart with error markers that draws itself in, rolling numbers, personal-best detection and celebration. |
 | M5 Persistence & settings | done | Storage trait with file and `localStorage` backends, settings screen, seven themes, theme import from JSON, font family and size. |
 | M6 Web release | done, v0.1.0 shipped | The web build deploys to GitHub Pages on every push to `main` (<https://wysnard.github.io/runetype/>), after CI loads the built page in headless Chrome and types into it (`scripts/web-smoke.py`). Tagging `v*` builds macOS (arm64, x86_64), Linux and Windows binaries into a GitHub Release. CI runs the tests on macOS, Linux and Windows. |
-| M7+ (v0.2 / v0.3) | done | Punctuation and numbers, quote / zen / custom modes, stats page (virtualised history table, bests, trends, key heatmap), command palette, more themes, key sounds, blind / stop-on-error / confidence modes, funbox toys, user word lists as data files, weak-keys practice, replay with video export, pace ghost, automatic effects downgrade. |
+| M7+ (v0.2 / v0.3) | done | Punctuation and numbers, quote / zen / custom modes, stats page (virtualised history table, bests, trends, key heatmap), command palette, more themes, key sounds with theme-matched packs, blind / stop-on-error / confidence modes, funbox toys, user word lists as data files, weak-keys practice, replay with video export, pace ghost, automatic effects downgrade. |
 
 Where the implementation departs from the sketch above:
 
@@ -283,9 +283,23 @@ Where the implementation departs from the sketch above:
   effects keep arriving late (under 40 a second for about two seconds), the level is capped at
   `subtle` until the app restarts or a level is chosen again; the saved setting is untouched.
 
-Not done, from CONCEPT.md's wider wish list: lighting GI and emissive letters that light their
-neighbours, theme-matched sound packs, the liquid-metal badge and text-to-number flight on the
-results screen, the frosted-glass mode bar, and mesh-gradient or aurora backgrounds.
+Built from CONCEPT.md's wider wish list, with where each stops short of the description:
+
+- **Finish flight:** the live WPM readout flies into the results headline (`El::matched`). The
+  typed letters themselves do not collapse into it.
+- **Frosted-glass mode bar and flying selection pill:** the pill uses `El::matched_in_place`;
+  the frost (`El::backdrop_blur`) is only on where there is something behind it, a
+  gradient-surface theme at `Full` or above.
+- **Mesh-gradient page** on gradient-surface themes (Glass, Chrome). It and the film grain
+  move only while a test is being typed, so the app still draws nothing at rest.
+- **Liquid-gold personal-best badge:** flows for a few seconds, then sets.
+- **Theme-matched sounds:** thock, stone and synth packs join click and typewriter, and the
+  `theme` setting plays the one a theme names (`"sound"` in its JSON).
+- **Word-complete shimmer** is a brief glow on the finished word, not a sweep.
+
+Not built: hover-raised keycaps with per-key stat popovers (the heatmap shows a key's stats in a
+line below instead), a separate "learning mode" (the next-key hint is always on when the
+keyboard is shown), motion blur on the pace ghost, and a caret whose colour shifts with heat.
 
 Outside the code: the reminder in §6 to register `runetype.io` / `runetype.com` before going
 public is still open, and the site is public now.

@@ -3464,7 +3464,7 @@ dependencies = [
 
 [[package]]
 name = "runetype"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cpal",
  "js-sys",
@@ -3483,7 +3483,7 @@ dependencies = [
 
 [[package]]
 name = "runetype-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "proptest",
  "serde",
@@ -3492,7 +3492,7 @@ dependencies = [
 
 [[package]]
 name = "runetype-storage"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "runetype-core",
  "serde",

@@ -44,7 +44,33 @@ struct Recipe {
 fn recipe(pack: SoundPack, tap: Tap) -> Option<Recipe> {
     let r = |noise_gain, noise_decay, noise_tone, tones, seconds| Recipe { noise_gain, noise_decay, noise_tone, tones, seconds };
     Some(match (pack, tap) {
-        (SoundPack::Off, _) => return None,
+        // `Theme` is resolved to a real pack before synthesis (`State::sound_pack`).
+        (SoundPack::Off | SoundPack::Theme, _) => return None,
+        // Thock: deep and soft, the sound of a heavy keycap bottoming out.
+        (SoundPack::Thock, Tap::Key) => r(0.35, 0.006, 0.18, &[Tone { hz: 115.0, decay: 0.034, gain: 0.62 }], 0.12),
+        (SoundPack::Thock, Tap::Space) => r(0.32, 0.010, 0.14, &[Tone { hz: 82.0, decay: 0.060, gain: 0.72 }], 0.19),
+        (SoundPack::Thock, Tap::Delete) => r(0.25, 0.005, 0.16, &[Tone { hz: 150.0, decay: 0.024, gain: 0.40 }], 0.09),
+        (SoundPack::Thock, Tap::Error) => r(0.20, 0.016, 0.10, &[Tone { hz: 70.0, decay: 0.075, gain: 0.68 }], 0.2),
+        // Stone: a hard, dry tap with a short high ring, like a chisel mark.
+        (SoundPack::Stone, Tap::Key) => {
+            r(0.70, 0.003, 0.90, &[Tone { hz: 3100.0, decay: 0.006, gain: 0.20 }, Tone { hz: 720.0, decay: 0.012, gain: 0.26 }], 0.05)
+        }
+        (SoundPack::Stone, Tap::Space) => {
+            r(0.60, 0.005, 0.70, &[Tone { hz: 1900.0, decay: 0.009, gain: 0.18 }, Tone { hz: 430.0, decay: 0.022, gain: 0.34 }], 0.08)
+        }
+        (SoundPack::Stone, Tap::Delete) => r(0.40, 0.003, 0.80, &[Tone { hz: 2400.0, decay: 0.005, gain: 0.14 }], 0.04),
+        (SoundPack::Stone, Tap::Error) => r(0.45, 0.012, 0.25, &[Tone { hz: 160.0, decay: 0.050, gain: 0.55 }], 0.14),
+        // Synth: no strike at all, just a clean two-partial blip.
+        (SoundPack::Synth, Tap::Key) => {
+            r(0.0, 0.004, 0.5, &[Tone { hz: 880.0, decay: 0.022, gain: 0.34 }, Tone { hz: 1760.0, decay: 0.012, gain: 0.14 }], 0.09)
+        }
+        (SoundPack::Synth, Tap::Space) => {
+            r(0.0, 0.004, 0.5, &[Tone { hz: 440.0, decay: 0.034, gain: 0.40 }, Tone { hz: 880.0, decay: 0.018, gain: 0.14 }], 0.12)
+        }
+        (SoundPack::Synth, Tap::Delete) => r(0.0, 0.004, 0.5, &[Tone { hz: 660.0, decay: 0.016, gain: 0.26 }], 0.07),
+        (SoundPack::Synth, Tap::Error) => {
+            r(0.0, 0.004, 0.5, &[Tone { hz: 196.0, decay: 0.060, gain: 0.46 }, Tone { hz: 207.0, decay: 0.060, gain: 0.30 }], 0.18)
+        }
         // Click: a light, bright tick.
         (SoundPack::Click, Tap::Key) => r(0.50, 0.004, 0.75, &[Tone { hz: 2300.0, decay: 0.010, gain: 0.22 }], 0.05),
         (SoundPack::Click, Tap::Space) => r(0.45, 0.006, 0.55, &[Tone { hz: 1300.0, decay: 0.016, gain: 0.28 }], 0.07),
@@ -106,7 +132,7 @@ pub struct Sound {
 impl Sound {
     /// Plays the sound for `tap` in `pack`. Returns at once; mixing happens off this thread.
     pub fn key(&mut self, tap: Tap, pack: SoundPack, heat: f32) {
-        if pack == SoundPack::Off || self.muted || self.failed {
+        if matches!(pack, SoundPack::Off | SoundPack::Theme) || self.muted || self.failed {
             return;
         }
         if self.backend.is_none() {
@@ -298,7 +324,7 @@ mod backend {
 mod tests {
     use super::*;
 
-    const PACKS: [SoundPack; 2] = [SoundPack::Click, SoundPack::Typewriter];
+    const PACKS: [SoundPack; 5] = [SoundPack::Click, SoundPack::Typewriter, SoundPack::Thock, SoundPack::Stone, SoundPack::Synth];
     const TAPS: [Tap; 4] = [Tap::Key, Tap::Space, Tap::Delete, Tap::Error];
 
     #[test]
@@ -329,6 +355,7 @@ mod tests {
     #[test]
     fn off_is_silent_and_synthesis_is_deterministic() {
         assert!(synthesize(SoundPack::Off, Tap::Key, 0.5, 48_000).is_empty());
+        assert!(synthesize(SoundPack::Theme, Tap::Key, 0.5, 48_000).is_empty(), "`theme` is resolved before synthesis");
         assert_eq!(synthesize(SoundPack::Click, Tap::Key, 0.5, 48_000), synthesize(SoundPack::Click, Tap::Key, 0.5, 48_000));
         assert_ne!(synthesize(SoundPack::Click, Tap::Key, 0.0, 48_000), synthesize(SoundPack::Click, Tap::Key, 1.0, 48_000));
         assert_ne!(synthesize(SoundPack::Click, Tap::Key, 0.0, 48_000), synthesize(SoundPack::Typewriter, Tap::Key, 0.0, 48_000));

@@ -256,7 +256,7 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             if s.sound.unavailable() {
                 "A sound on every key. No audio output could be opened, so this is silent for now."
             } else {
-                "A sound on every key, pitched a little higher as you heat up."
+                "A sound on every key, pitched a little higher as you heat up. \"theme\" picks the one that suits the theme."
             },
             choices(look, "sound", &SoundPack::ALL.map(|v| (v, v.label())), x.sound, |x, v| x.sound = v),
         ))

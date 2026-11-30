@@ -39,16 +39,17 @@ fn standing(look: &Look, outcome: &Outcome) -> Option<El> {
     match outcome.pb {
         PbOutcome::Improved { previous } => {
             let gain = outcome.record.result.wpm - previous;
-            let badge = row()
-                .key("pb-badge")
-                .role("status")
-                .px(10.0)
-                .h(24.0)
-                .center_y()
-                .radius(12.0)
-                .self_start()
-                .fill(t.accent)
-                .child(text(format!("new best  +{gain:.1}")).font(look.mono_bold(12.0)).color(t.bg));
+            let mut badge = row().key("pb-badge").role("status").px(12.0).h(26.0).center_y().radius(13.0).self_start();
+            let mut ink = t.bg;
+            if look.effects >= EffectsLevel::Full {
+                // Liquid gold that flows for a moment and sets.
+                badge = badge
+                    .child(crate::gfx::metal(outcome.stage_at).key("pb-gold").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(13.0));
+                ink = rune::Color::BLACK.alpha(0.9);
+            } else {
+                badge = badge.fill(t.accent);
+            }
+            let badge = badge.child(text(format!("new best  +{gain:.1}")).font(look.mono_bold(12.0)).color(ink));
             Some(if look.effects == EffectsLevel::Off {
                 badge
             } else {

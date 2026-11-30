@@ -669,3 +669,89 @@ fn the_caret_is_a_real_lamp_at_unhinged_on_a_glowing_theme() {
     assert!(has(&lit("rune", EffectsLevel::Full), "trail"));
     assert!(!has(&lit("slate", EffectsLevel::Unhinged), "trail"));
 }
+
+#[test]
+fn the_selection_pill_follows_the_chosen_mode() {
+    let mut rt = app_with(|_| {});
+    let inside = |rt: &Runtime<State>, pill: &str, chip: &str| {
+        let (p, c) = (element(rt, pill).target, element(rt, chip).target);
+        (p[0] - c[0]).abs() < 1.0 && (p[2] - c[2]).abs() < 1.0
+    };
+    assert!(inside(&rt, "mode-selected", "mode-time"));
+    assert!(inside(&rt, "param-selected", "time-30"));
+    press(&mut rt, "mode-words");
+    settle(&mut rt, 1.0);
+    assert!(inside(&rt, "mode-selected", "mode-words"), "the pill moved to the new mode");
+    assert!(inside(&rt, "param-selected", "words-25"));
+    // Zen has no parameter to choose, so no second pill.
+    press(&mut rt, "mode-zen");
+    settle(&mut rt, 1.0);
+    assert!(!has(&rt, "param-selected"));
+    // The pill is decoration: it never takes the press meant for the chip under it.
+    assert!(element(&rt, "mode-selected").inert);
+}
+
+#[test]
+fn glass_gets_a_mesh_background_and_a_frosted_mode_bar_at_full_effects() {
+    let themed = |theme: &'static str, effects: EffectsLevel| {
+        app_with(move |s| {
+            s.update_settings(|x| {
+                x.theme = theme.into();
+                x.effects = effects;
+            })
+        })
+    };
+    let rt = themed("glass", EffectsLevel::Full);
+    assert!(has(&rt, "mesh"));
+    assert!(element(&rt, "mode-bar").backdrop_blur > 1.0, "the mode bar frosts what is behind it");
+
+    // At the calm default there is nothing behind it to frost, and on a flat theme never.
+    let rt = themed("glass", EffectsLevel::Subtle);
+    assert!(!has(&rt, "mesh"));
+    assert_eq!(element(&rt, "mode-bar").backdrop_blur, 0.0);
+    let rt = themed("slate", EffectsLevel::Full);
+    assert!(!has(&rt, "mesh"));
+    assert_eq!(element(&rt, "mode-bar").backdrop_blur, 0.0);
+}
+
+#[test]
+fn a_new_best_at_full_effects_gets_a_gold_badge_and_the_wpm_flies_in() {
+    let mut rt = app_with(|s| {
+        s.update_settings(|x| {
+            x.set_mode(Mode::Words(10));
+            x.effects = EffectsLevel::Full;
+        });
+        runetype::demo::finish(s, runetype::demo::Typist::flawless(50.0));
+        s.new_test();
+    });
+    // Type the second test by hand, faster, so the finish happens in the running app.
+    let text: Vec<String> = rt.state.session.words.iter().map(|w| w.text()).collect();
+    for c in text.join(" ").chars() {
+        key(&mut rt, Key::Text(c.to_string()));
+        settle(&mut rt, 0.04);
+    }
+    assert_eq!(rt.state.screen, Screen::Results);
+    assert!(rt.state.outcome.as_ref().unwrap().pb.is_new_best());
+    settle(&mut rt, 2.5);
+    assert!(has(&rt, "pb-gold") && has(&rt, "pb-sparkles"));
+    // The headline landed where the results put it, showing the real number.
+    let shown = element(&rt, "result-wpm");
+    assert_eq!(shown.text.unwrap_or_default(), format!("{:.0}", rt.state.outcome.as_ref().unwrap().record.result.wpm.round()));
+    assert!((shown.rect[0] - shown.target[0]).abs() < 0.5 && (shown.rect[1] - shown.target[1]).abs() < 0.5);
+}
+
+#[test]
+fn the_theme_sound_setting_follows_the_theme() {
+    use runetype_core::SoundPack;
+    let mut s = State::ephemeral(3);
+    assert_eq!(s.sound_pack(), SoundPack::Off, "sound is off by default");
+    s.update_settings(|x| x.sound = SoundPack::Theme);
+    assert_eq!(s.sound_pack(), SoundPack::Thock, "slate thocks");
+    s.update_settings(|x| x.theme = "rune".into());
+    assert_eq!(s.sound_pack(), SoundPack::Stone);
+    s.update_settings(|x| x.theme = "neon".into());
+    assert_eq!(s.sound_pack(), SoundPack::Synth);
+    // A pack chosen by name wins over the theme.
+    s.update_settings(|x| x.sound = SoundPack::Typewriter);
+    assert_eq!(s.sound_pack(), SoundPack::Typewriter);
+}

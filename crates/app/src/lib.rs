@@ -68,6 +68,20 @@ const SCENES: &[Scene] = &[
         demo::play(s, demo::Typist::flawless(80.0), Some(4.0));
         s.chrome_hidden = true;
     }),
+    // Glass at full effects: a mesh-gradient page behind a frosted mode bar.
+    ("glass", |s| {
+        s.update_settings(|x| {
+            x.theme = "glass".into();
+            x.effects = runetype_core::EffectsLevel::Full;
+        })
+    }),
+    // A new personal best at full effects: the liquid-gold badge and the sparkle burst.
+    ("gold", |s| {
+        s.update_settings(|x| x.effects = runetype_core::EffectsLevel::Full);
+        demo::finish(s, demo::Typist::new(60.0));
+        s.new_test();
+        demo::finish(s, demo::Typist::flawless(86.0));
+    }),
     ("rune", |s| {
         s.update_settings(|x| {
             x.theme = "rune".into();

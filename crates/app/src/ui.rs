@@ -58,7 +58,10 @@ impl Look {
 
     /// A text button: quiet until hovered, accent when selected. Not focusable.
     pub fn chip(&self, key: impl Into<String>, label: &str, selected: bool) -> El {
-        let ink = if selected { self.t.accent } else { self.t.sub };
+        self.chip_frame(key, label).child(self.chip_label(label, selected))
+    }
+
+    fn chip_frame(&self, key: impl Into<String>, label: &str) -> El {
         row()
             .key(key)
             .role("button")
@@ -70,7 +73,31 @@ impl Look {
             .cursor(Cursor::Pointer)
             .hover_fill(self.t.text.alpha(0.06))
             .press_fill(self.t.text.alpha(0.10))
-            .child(text(label).font(self.mono(13.0)).color(ink))
+    }
+
+    fn chip_label(&self, label: &str, selected: bool) -> El {
+        text(label).font(self.mono(13.0)).color(if selected { self.t.accent } else { self.t.sub })
+    }
+
+    /// A chip that is one choice of a group: the selected one sits on a tinted pill, and when
+    /// the selection changes the pill flies to the new chip on a spring instead of blinking
+    /// from one to the other (`El::matched_in_place`). `group` names the set of choices.
+    pub fn choice(&self, group: &str, key: impl Into<String>, label: &str, selected: bool) -> El {
+        let mut chip = self.chip_frame(key, label);
+        if selected {
+            // Pinned, so it takes no room in the row, and first, so the label is drawn over it.
+            let mut pill = el()
+                .key(format!("{group}-selected"))
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .radius(6.0)
+                .fill(self.t.accent.alpha(0.13))
+                .inert();
+            if self.effects != EffectsLevel::Off {
+                pill = pill.matched(format!("{group}-selected")).matched_in_place().matched_motion(Spring::new(0.26, 0.14));
+            }
+            chip = chip.child(pill);
+        }
+        chip.child(self.chip_label(label, selected))
     }
 
     /// A chip that names what is checked (a toggle in a pill): selected reads as "on".
@@ -85,7 +112,19 @@ impl Look {
 
     /// A pill holding a row of chips.
     pub fn pill(&self) -> El {
-        row().center_y().px(6.0).h(40.0).radius(10.0).fill(self.t.raised()).gap(2.0)
+        let pill = row().center_y().px(6.0).h(40.0).radius(10.0).gap(2.0);
+        if self.glass() {
+            // Frosted glass over a moving background: blur what is behind, tint it lightly.
+            pill.backdrop_blur(18.0).fill(self.t.raised().alpha(0.5)).border(1.0, self.t.text.alpha(0.10))
+        } else {
+            pill.fill(self.t.raised())
+        }
+    }
+
+    /// Whether panels are frosted glass: only where there is something behind them to frost
+    /// (a theme whose surface is a gradient, at an effects level that draws it).
+    pub fn glass(&self) -> bool {
+        self.effects >= EffectsLevel::Full && self.t.surface == crate::theme::Surface::Gradient
     }
 
     /// A keycap for shortcut hints.

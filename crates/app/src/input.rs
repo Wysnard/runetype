@@ -134,7 +134,7 @@ pub fn feed(s: &mut State, key: TestKey, at: f64, tx: &mut Tx) {
     let (c, key) = match key {
         TestKey::Backspace | TestKey::WordBackspace => {
             s.session.apply(key, at);
-            s.sound.key(Tap::Delete, s.settings.sound, level);
+            s.sound.key(Tap::Delete, s.sound_pack(), level);
             return;
         }
         TestKey::Space => (' ', key),
@@ -157,10 +157,10 @@ pub fn feed(s: &mut State, key: TestKey, at: f64, tx: &mut Tx) {
             s.flash = Some((word, now));
             tx.wake_after(Duration::from_secs_f64(FLASH_FOR));
         }
-        s.sound.key(if c == ' ' { Tap::Space } else { Tap::Key }, s.settings.sound, level);
+        s.sound.key(if c == ' ' { Tap::Space } else { Tap::Key }, s.sound_pack(), level);
     } else {
         s.heat.on_error(now);
-        s.sound.key(Tap::Error, s.settings.sound, level);
+        s.sound.key(Tap::Error, s.sound_pack(), level);
         if s.effects() >= EffectsLevel::Subtle && !s.settings.blind {
             let left = s.shake.is_none_or(|shake| !shake.left);
             s.shake = Some(Shake { word, until: now + SHAKE_FOR, left });

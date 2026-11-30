@@ -119,18 +119,42 @@ impl StopOnError {
 pub enum SoundPack {
     #[default]
     Off,
+    /// Whatever suits the theme in use (its `"sound"`): stone on Rune, synth on Neon, and so on.
+    Theme,
     Click,
     Typewriter,
+    /// A deep, soft keypress.
+    Thock,
+    /// A short tap of stone on stone.
+    Stone,
+    /// A clean electronic blip.
+    Synth,
 }
 
 impl SoundPack {
-    pub const ALL: [SoundPack; 3] = [SoundPack::Off, SoundPack::Click, SoundPack::Typewriter];
+    pub const ALL: [SoundPack; 7] =
+        [SoundPack::Off, SoundPack::Theme, SoundPack::Click, SoundPack::Typewriter, SoundPack::Thock, SoundPack::Stone, SoundPack::Synth];
 
     pub fn label(self) -> &'static str {
         match self {
             SoundPack::Off => "off",
+            SoundPack::Theme => "theme",
             SoundPack::Click => "click",
             SoundPack::Typewriter => "typewriter",
+            SoundPack::Thock => "thock",
+            SoundPack::Stone => "stone",
+            SoundPack::Synth => "synth",
+        }
+    }
+
+    /// The pack a name in a theme file selects; anything unknown is a plain click.
+    pub fn named(name: &str) -> SoundPack {
+        match name {
+            "typewriter" => SoundPack::Typewriter,
+            "thock" => SoundPack::Thock,
+            "stone" => SoundPack::Stone,
+            "synth" => SoundPack::Synth,
+            _ => SoundPack::Click,
         }
     }
 }

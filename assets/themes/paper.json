@@ -15,5 +15,6 @@
     "ignition": "plain",
     "error": "shake",
     "surface": "flat"
-  }
+  },
+  "sound": "typewriter"
 }

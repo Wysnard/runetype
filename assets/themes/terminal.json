@@ -15,5 +15,6 @@
     "ignition": "glow",
     "error": "flare",
     "surface": "grain"
-  }
+  },
+  "sound": "synth"
 }

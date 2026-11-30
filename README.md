@@ -35,7 +35,8 @@ the visual and motion concept.
   level steps down to subtle by itself for the session.
 - **Pace ghost:** an optional second caret running at your personal best for the test.
 - **Extras:** optional on-screen keyboard (QWERTY, AZERTY, Dvorak, Colemak), synthesised key
-  sounds (off by default), a command palette for every setting, and your own word lists.
+  sounds (off by default; click, typewriter, thock, stone, synth, or whichever suits the theme),
+  a command palette for every setting, and your own word lists.
 
 ### Keys
 
@@ -153,7 +154,8 @@ rest is optional:
 ```
 
 Use a `"dark"` section instead for a dark theme. Optional colours: `sub` (untyped text),
-`error`, `error-extra`. The bundled themes in `assets/themes/` are written the same way.
+`error`, `error-extra`. Optional `"sound"`: `click`, `typewriter`, `thock`, `stone` or `synth`,
+played when the sound setting is "theme". The bundled themes in `assets/themes/` are written the same way.
 
 ## Metrics
 

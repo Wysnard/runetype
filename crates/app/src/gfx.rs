@@ -15,10 +15,10 @@ use rune::render::{EffectPhase, EffectSite, KIND_EFFECT};
 use rune::{Color, El};
 use rune_fx::{
     ElectricParams, ElectricStyle, FireParams, FireStyle, Fx, FxFrame, FxLayer, FxOptions, FxRenderer, FxSlot, GlowParams, GlowStyle,
-    GrainParams, PlasticParams, Rgb, Shape, SparkleParams,
+    GrainParams, LiquidMetalParams, MeshGradientParams, PlasticParams, Rgb, Shape, SparkleParams, Stops,
 };
 
-use rune_light::{Light, LightRenderer, Scene as LightScene, Settings};
+use rune_light::{Gi, Light, LightRenderer, Prim, Scene as LightScene, Settings};
 
 use crate::state::State;
 
@@ -40,6 +40,18 @@ pub const PLASTIC: u32 = 6;
 /// `[r, g, b, intensity]`. While a lamp is on screen the whole frame is drawn through the
 /// lighting pass instead of the effect layers.
 pub const LAMP: u32 = 7;
+
+/// A slow mesh gradient in the theme's colours filling the slot: `[heat, 0, 0, 0]`.
+pub const MESH: u32 = 8;
+/// Liquid gold filling the slot, flowing for a few seconds from a start time: `[_, _, _, start]`.
+pub const METAL: u32 = 9;
+
+/// An `El::mark` for correctly typed letters. Under the lamp they are emitters: each typed
+/// line lights the page around it.
+pub const TYPED: u32 = 1;
+
+/// How long liquid metal keeps flowing after it appears, before it sets.
+const METAL_FLOWS_FOR: f32 = 3.5;
 
 /// How long a zap lasts, so views know when to remove its slot.
 pub const ZAP_LIFE: f64 = ElectricParams::ZAP_LIFE as f64;
@@ -78,6 +90,16 @@ pub fn plastic(color: Color, roughness: f32) -> El {
     slot(PLASTIC, color, roughness)
 }
 
+/// A mesh-gradient background slot, livelier as `heat` rises.
+pub fn mesh(heat: f32) -> El {
+    rune::effect(MESH).effect_data([heat, 0.0, 0.0, 0.0]).inert()
+}
+
+/// A liquid-gold surface that started flowing at `t0` on the frame clock.
+pub fn metal(t0: f64) -> El {
+    rune::effect(METAL).effect_data([0.0, 0.0, 0.0, t0 as f32]).inert()
+}
+
 /// A lamp slot in `color` at `intensity`. Place it where the light should hang (the caret).
 pub fn lamp(color: Color, intensity: f32) -> El {
     slot(LAMP, color, intensity)
@@ -91,7 +113,8 @@ pub const fn lamp_supported() -> bool {
 
 /// The slot's layer, or `None` for a mark this build doesn't know or an effect that would
 /// draw nothing.
-fn layer(mark: u32, d: [f32; 4], shape: Shape, t: f32) -> Option<FxLayer> {
+fn layer(mark: u32, d: [f32; 4], shape: Shape, cx: &Scene) -> Option<FxLayer> {
+    let t = cx.t;
     // Rune's colours and rune-fx's are both linear-light RGB.
     let color = Rgb([d[0], d[1], d[2]]);
     let white = Rgb([1.0, 1.0, 1.0]);
@@ -120,7 +143,26 @@ fn layer(mark: u32, d: [f32; 4], shape: Shape, t: f32) -> Option<FxLayer> {
         SPARKLES => {
             Fx::sparkles(SparkleParams { color, count: 18, size: 6.0, margin: 46.0, life: 1.1, burst: Some(d[3]), ..Default::default() })
         }
-        GRAIN if d[0] > 0.0 => return Some(Fx::grain(GrainParams { amount: d[0], fps: 12.0, ..Default::default() }).on(shape).at(t)),
+        // Ambient layers run on the ambient clock, which only advances while a test is typed.
+        GRAIN if d[0] > 0.0 => {
+            return Some(Fx::grain(GrainParams { amount: d[0], fps: 12.0, ..Default::default() }).on(shape).at(cx.ambient));
+        }
+        MESH => {
+            let heat = d[0].clamp(0.0, 1.0);
+            let mix = |to: Rgb, k: f32| Rgb(std::array::from_fn(|i| cx.bg.0[i] + (to.0[i] - cx.bg.0[i]) * k));
+            // Quiet on purpose: the text on top must stay as readable as on a flat page.
+            let colors = Stops::new(&[cx.bg, mix(cx.accent, 0.13 + 0.10 * heat), mix(cx.text, 0.035), cx.bg, mix(cx.accent, 0.07)]);
+            let params = MeshGradientParams { colors, speed: 0.22, drift: 0.10 + 0.08 * heat, ..MeshGradientParams::dusk() };
+            return Some(Fx::fill(params).on(shape).at(cx.ambient));
+        }
+        // Flows, then sets: the time stops advancing a few seconds after it appeared.
+        METAL => {
+            // Tuned for a small badge with text on it: broad, calm reflections and a shallow
+            // bevel, where the preset's are sized for a card.
+            let params =
+                LiquidMetalParams { scale: 240.0, flow: 0.35, bevel: 3.0, dome: 0.25, contrast: 0.62, ..LiquidMetalParams::gold() };
+            return Some(Fx::fill(params).on(shape).at(t.min(d[3] + METAL_FLOWS_FOR)));
+        }
         FIRE if d[3] > 0.01 => Fx::fire(FireParams {
             style: FireStyle::Top,
             low: color,
@@ -148,6 +190,8 @@ struct Lit {
     base: wgpu::TextureView,
     /// The glyphs alone: lit like the surface under them, but never crushed or washed out.
     text: wgpu::TextureView,
+    /// The correctly typed glyphs alone: what glows.
+    emission: wgpu::TextureView,
     /// The lit frame, before it is copied to the window.
     lit: wgpu::TextureView,
     light: LightRenderer,
@@ -260,6 +304,27 @@ fn pass<'e>(encoder: &'e mut wgpu::CommandEncoder, view: &'e wgpu::TextureView, 
     })
 }
 
+/// What a layer needs from the frame besides its own slot.
+struct Scene {
+    /// The frame clock.
+    t: f32,
+    /// A clock that only runs while a test is being typed: ambient layers (grain, the mesh
+    /// background) move with it and hold still otherwise, so the app rests when you do.
+    ambient: f32,
+    bg: Rgb,
+    text: Rgb,
+    accent: Rgb,
+}
+
+/// Whether a layer's own animation should keep frames coming this frame.
+fn keeps_moving(mark: u32, d: [f32; 4], layer: &FxLayer, live: bool, t: f32) -> bool {
+    match mark {
+        GRAIN | MESH => live,
+        METAL => t < d[3] + METAL_FLOWS_FOR,
+        _ => layer.is_animating(),
+    }
+}
+
 struct Cache {
     device_key: DeviceKey,
     format: wgpu::TextureFormat,
@@ -272,6 +337,8 @@ pub struct Gfx {
     cache: Option<Cache>,
     /// Whether the last frame drew an effect that moves on its own, so frames must keep coming.
     moving: bool,
+    /// The ambient clock (see [`Scene::ambient`]).
+    ambient: f32,
     lit: Option<Lit>,
     /// When the last frame with effects was drawn, and how the pace has been since.
     last_frame: Option<rune::time::Instant>,
@@ -295,6 +362,7 @@ impl Gfx {
                 format: f.format,
                 base: target(device, "runetype lit base", f.size),
                 text: target(device, "runetype lit text", f.size),
+                emission: target(device, "runetype lit emission", f.size),
                 lit,
                 light: LightRenderer::new(device, queue, f.size.0, f.size.1, HDR),
                 copy,
@@ -305,10 +373,21 @@ impl Gfx {
 
         let mut base = Vec::new();
         let mut text = Vec::new();
-        for i in f.rt.instances.iter().filter(|i| i.params[1] != KIND_EFFECT) {
-            if is_glyph(i) { text.push(*i) } else { base.push(*i) }
+        // Correctly typed letters (marked `TYPED` by the view) are emitters: drawn once more
+        // into their own target, they enter the GI pass as glowing ink and light the page
+        // around each typed line.
+        let mut typed = Vec::new();
+        for (n, i) in f.rt.instances.iter().enumerate().filter(|(_, i)| i.params[1] != KIND_EFFECT) {
+            if !is_glyph(i) {
+                base.push(*i);
+                continue;
+            }
+            text.push(*i);
+            if f.rt.marks.get(n).copied() == Some(TYPED) {
+                typed.push(*i);
+            }
         }
-        let ranges = f.ui.prepare_lists(device, queue, &mut f.rt.text.atlas, &[&base, &text], f.size);
+        let ranges = f.ui.prepare_lists(device, queue, &mut f.rt.text.atlas, &[&base, &text, &typed], f.size);
         let clear = f.rt.clear_color();
         let a = clear[3].max(1e-4);
         {
@@ -318,6 +397,10 @@ impl Gfx {
         {
             let mut p = pass(f.encoder, &lit.text, [0.0; 4]);
             f.ui.draw_range(&mut p, HDR, ranges[1].clone());
+        }
+        {
+            let mut p = pass(f.encoder, &lit.emission, [0.0; 4]);
+            f.ui.draw_range(&mut p, HDR, ranges[2].clone());
         }
 
         // The slot's rect is in device pixels; `k` is device pixels per point there.
@@ -332,8 +415,29 @@ impl Gfx {
             .bulb(0.0);
         // Ambient 1.0 is "exactly as designed": away from the lamp the page looks as it does
         // without lighting, so nothing jumps when the lamp comes and goes.
-        let settings = Settings { ambient: [1.0; 3], contact_ao: 0.0, rim: 0.0, time: f.rt.t as f32, ..Settings::default() };
-        let scene = LightScene { prims: &[], lights: &[light], settings, emission: None };
+        // One hint rect per typed line tells the GI tracer where the glowing ink can be, so it
+        // steps finely there instead of jumping over thin letters.
+        let line_height = (h * 1.3).max(1.0);
+        let mut strips: Vec<[f32; 4]> = Vec::new();
+        for i in &typed {
+            let [gx, gy, gw, gh] = i.rect;
+            let top = y + ((gy + gh / 2.0 - y) / line_height).round() * line_height;
+            match strips.iter_mut().find(|s| (s[1] - top).abs() < 1.0) {
+                Some(strip) => {
+                    strip[0] = strip[0].min(gx);
+                    strip[2] = strip[2].max(gx + gw);
+                }
+                None => strips.push([gx, top, gx + gw, h]),
+            }
+        }
+        let prims: Vec<Prim> =
+            strips.iter().map(|&[x0, top, x1, height]| Prim::from_rune([x0, top, x1 - x0, height], [0.0; 4]).gi_hint()).collect();
+        // The lamp's intensity carries the heat (see `typing::light`): hotter typing glows more.
+        let heat = ((intensity - 0.6) / 1.1).clamp(0.0, 1.0);
+        let gi = (!typed.is_empty()).then(|| Gi { strength: 1.0, air: 0.10, bounce: 0.0, emission: 0.45 + 0.9 * heat, ..Gi::default() });
+        let emission = gi.is_some().then_some(&lit.emission);
+        let settings = Settings { ambient: [1.0; 3], contact_ao: 0.0, rim: 0.0, gi, time: f.rt.t as f32, ..Settings::default() };
+        let scene = LightScene { prims: &prims, lights: &[light], settings, emission };
         // The lamp's own motion comes from the caret's spring: nothing here moves by itself.
         self.moving = false;
         self.last_frame = None;
@@ -368,9 +472,18 @@ impl Compositor<State> for Gfx {
             return;
         }
 
+        let live = f.rt.state.typing_live();
+        if live {
+            self.ambient += f.dt.clamp(0.0, 0.1) as f32;
+        }
+        let theme = f.rt.state.theme();
+        let rgb = |c: Color| Rgb([c.r, c.g, c.b]);
+        let cx = Scene { t, ambient: self.ambient, bg: rgb(theme.bg), text: rgb(theme.text), accent: rgb(theme.accent) };
+
         let mut at: Vec<u32> = Vec::new();
         let mut layers: Vec<FxLayer> = Vec::new();
         let mut slots: Vec<FxSlot> = Vec::new();
+        let mut moving = false;
         for (n, i) in f.rt.instances.iter().enumerate() {
             if i.params[1] != KIND_EFFECT {
                 continue;
@@ -379,12 +492,13 @@ impl Compositor<State> for Gfx {
             let k = i.params[3];
             let [x, y, w, h] = i.rect.map(|v| v / k);
             let radius = i.radii.iter().fold(0.0f32, |a, v| a.max(v.abs())) / k;
-            let Some(layer) = layer(mark, i.uv, Shape::rounded(x, y, w, h, radius), t) else { continue };
+            let Some(layer) = layer(mark, i.uv, Shape::rounded(x, y, w, h, radius), &cx) else { continue };
+            moving |= keeps_moving(mark, i.uv, &layer, live, t);
             at.push(n as u32);
             layers.push(layer);
             slots.push(FxSlot::default().scale(k).clip(i.clip, i.fade));
         }
-        self.moving = layers.iter().any(FxLayer::is_animating);
+        self.moving = moving;
 
         let clear = f.rt.clear_color();
         f.ui.prepare(device, queue, &mut f.rt.text.atlas, &f.rt.instances, size);

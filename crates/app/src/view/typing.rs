@@ -111,30 +111,37 @@ fn mode_bar(s: &State, look: &Look) -> El {
         )
         .child(look.rule());
     for name in ["time", "words", "quote", "zen", "custom"] {
-        bar = bar.child(look.chip(format!("mode-{name}"), name, family == name).checked(family == name).on_press(move |s: &mut State| {
-            let mode = s.settings.mode_for_family(name);
-            s.update_settings(|x| x.set_mode(mode));
-        }));
+        bar = bar.child(look.choice("mode", format!("mode-{name}"), name, family == name).checked(family == name).on_press(
+            move |s: &mut State| {
+                let mode = s.settings.mode_for_family(name);
+                s.update_settings(|x| x.set_mode(mode));
+            },
+        ));
     }
     let pick = |mode: Mode| move |s: &mut State| s.update_settings(|x| x.set_mode(mode));
     match settings.mode {
         Mode::Time(current) => {
             bar = bar.child(look.rule());
             for secs in Mode::TIMES {
-                bar = bar.child(look.chip(format!("time-{secs}"), &secs.to_string(), secs == current).on_press(pick(Mode::Time(secs))));
+                bar = bar.child(
+                    look.choice("param", format!("time-{secs}"), &secs.to_string(), secs == current).on_press(pick(Mode::Time(secs))),
+                );
             }
         }
         Mode::Words(current) => {
             bar = bar.child(look.rule());
             for count in Mode::WORD_COUNTS {
-                bar =
-                    bar.child(look.chip(format!("words-{count}"), &count.to_string(), count == current).on_press(pick(Mode::Words(count))));
+                bar = bar.child(
+                    look.choice("param", format!("words-{count}"), &count.to_string(), count == current).on_press(pick(Mode::Words(count))),
+                );
             }
         }
         Mode::Quote(current) => {
             bar = bar.child(look.rule());
             for len in QuoteLen::ALL {
-                bar = bar.child(look.chip(format!("quote-{}", len.label()), len.label(), len == current).on_press(pick(Mode::Quote(len))));
+                bar = bar.child(
+                    look.choice("param", format!("quote-{}", len.label()), len.label(), len == current).on_press(pick(Mode::Quote(len))),
+                );
             }
         }
         Mode::Custom => {
@@ -180,7 +187,12 @@ fn live_stats(s: &State, look: &Look) -> El {
     };
     stats = stats.child(text(timer_room).key("timer").label("Timer").font(big).color(look.t.accent).live_text(&s.timer_text));
     if s.settings.show_live_wpm {
-        stats = stats.child(text("000").key("live-wpm").label("Words per minute").font(big).color(look.t.accent).live_text(&s.wpm_text));
+        let mut wpm = text("000").key("live-wpm").label("Words per minute").font(big).color(look.t.accent).live_text(&s.wpm_text);
+        if look.effects >= EffectsLevel::Full {
+            // When the test ends, this readout flies to the results and grows into the headline.
+            wpm = wpm.matched("wpm-flight");
+        }
+        stats = stats.child(wpm);
     }
     stats
 }
@@ -314,6 +326,10 @@ fn word(s: &State, look: &Look, w: usize, hide: bool) -> El {
     }
     for (j, cell) in session.char_states(w).enumerate() {
         let mut glyph = text(cell.ch.to_string()).key(format!("{w}:{j}")).font(look.test).color(cell_color(cell.state, look, blind));
+        if cell.state == CharState::Correct && look.effects == EffectsLevel::Unhinged {
+            // Under the lamp, typed letters light the page around them.
+            glyph = glyph.mark(crate::gfx::TYPED);
+        }
         if look.effects >= EffectsLevel::Full && look.t.error_fx == ErrorFx::Flare && cell.state == CharState::Incorrect && !blind {
             // An ember under a wrong letter that stays until it is fixed.
             glyph = glyph.radius(4.0).fill(look.t.error.alpha(0.16));
@@ -457,9 +473,9 @@ pub fn surface(s: &State, look: &Look) -> El {
         Surface::Flat => base,
         // Fine film grain, a little livelier as the page heats up.
         Surface::Grain => base.child(crate::gfx::grain(0.045 + 0.03 * heat).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))),
-        Surface::Gradient => base
-            .linear_gradient(2.4, [(0.0, t.accent.alpha(0.10 + 0.08 * heat)), (0.55, t.accent.alpha(0.0)), (1.0, t.text.alpha(0.05))])
-            .motion(look.spring(Spring::new(0.9, 0.0))),
+        // A slow mesh gradient in the theme's colours. It drifts while you type and holds
+        // still when you stop.
+        Surface::Gradient => base.child(crate::gfx::mesh(heat).key("mesh").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))),
     }
 }
 

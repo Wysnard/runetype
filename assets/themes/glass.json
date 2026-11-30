@@ -15,5 +15,6 @@
     "ignition": "glow",
     "error": "shake",
     "surface": "gradient"
-  }
+  },
+  "sound": "click"
 }

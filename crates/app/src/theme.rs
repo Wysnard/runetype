@@ -58,6 +58,8 @@ pub struct Theme {
     pub ignition: Ignition,
     pub error_fx: ErrorFx,
     pub surface: Surface,
+    /// The key sound that suits it, used when the sound setting is "theme".
+    pub sound: runetype_core::SoundPack,
     /// Whether the user imported it (and so can remove it).
     pub custom: bool,
 }
@@ -134,6 +136,7 @@ impl Theme {
                 "gradient" => Surface::Gradient,
                 _ => Surface::Flat,
             },
+            sound: runetype_core::SoundPack::named(v.get("sound").and_then(Value::as_str).unwrap_or("")),
             custom: false,
         })
     }
@@ -212,6 +215,20 @@ mod tests {
             assert!(contrast(t.sub, t.bg) < contrast(t.text, t.bg), "{}: typing must brighten", t.id);
             assert!(contrast(t.error, t.bg) >= 3.0, "{}: errors {:.1}", t.id, contrast(t.error, t.bg));
         }
+    }
+
+    #[test]
+    fn each_bundled_theme_names_a_sound() {
+        use runetype_core::SoundPack;
+        let sound = |id: &str| Theme::builtin().into_iter().find(|t| t.id == id).unwrap().sound;
+        assert_eq!(sound("rune"), SoundPack::Stone);
+        assert_eq!(sound("neon"), SoundPack::Synth);
+        assert_eq!(sound("paper"), SoundPack::Typewriter);
+        assert_eq!(sound("slate"), SoundPack::Thock);
+        // A theme that names none, or one this build doesn't know, clicks.
+        let plain =
+            Theme::from_json(r##"{"name":"x","dark":{"bg":"#000000","text":"#ffffff","accent":"#ff0000"},"sound":"gong"}"##).unwrap();
+        assert_eq!(plain.sound, SoundPack::Click);
     }
 
     #[test]

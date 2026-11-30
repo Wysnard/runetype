@@ -237,6 +237,20 @@ impl State {
         self.themes.iter().find(|t| t.id == self.settings.theme).unwrap_or(&self.themes[0])
     }
 
+    /// The key sound to play: the chosen pack, or the theme's own when the setting is "theme".
+    pub fn sound_pack(&self) -> runetype_core::SoundPack {
+        match self.settings.sound {
+            runetype_core::SoundPack::Theme => self.theme().sound,
+            pack => pack,
+        }
+    }
+
+    /// Whether a test (or a replay of one) is being typed right now. Ambient effects move
+    /// only while this holds, so the app still draws nothing at rest.
+    pub fn typing_live(&self) -> bool {
+        self.screen == Screen::Typing && self.session.phase == Phase::Running
+    }
+
     /// The effects level in force: the saved setting, unless this session has been capped
     /// lower because frames were dropping.
     pub fn effects(&self) -> runetype_core::EffectsLevel {
