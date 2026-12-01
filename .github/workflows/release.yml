@@ -46,7 +46,6 @@ jobs:
           name=typhra-${{ github.ref_name }}-${{ matrix.name }}
           mkdir "$name"
           cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" LICENSE README.md "$name/"
-          cp assets/fonts/*-LICENSE.txt "$name/"
           if [[ "${{ runner.os }}" == "Windows" ]]; then
             7z a "$name.zip" "$name"
           else

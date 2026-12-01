@@ -208,6 +208,8 @@ pub struct State {
     pub theme_name: TextEdit,
     /// The fonts the palette offers; listed from the OS the first time it opens.
     pub font_choices: Vec<fonts::FontChoice>,
+    /// The fonts themes name, fetched and kept on disk (none in tests and headless runs).
+    pub font_downloads: fonts::Downloads,
     /// The key just pressed and when its highlight ends, for the on-screen keyboard.
     pub tap: Option<(char, f64)>,
     /// The key of the on-screen keyboard heatmap being inspected on the stats screen.
@@ -237,7 +239,10 @@ pub struct State {
 impl State {
     /// State over the platform's persistent store.
     pub fn load() -> State {
-        State::with_store(Store::open(), platform::seed())
+        let mut state = State::with_store(Store::open(), platform::seed());
+        state.font_downloads = fonts::Downloads::open();
+        state.sync_fonts();
+        state
     }
 
     /// State over a store that forgets, with a fixed seed: for tests and headless runs, which
@@ -255,6 +260,8 @@ impl State {
         let mut state = State::ephemeral(7);
         state.settings = job.settings.sanitized();
         state.fonts_dirty = true;
+        state.font_downloads = fonts::Downloads::cached_only();
+        state.sync_fonts();
         state.outcome = Some(Outcome {
             word_spans: job.record.result.word_spans(job.options),
             mistakes: Outcome::mistakes(&job.record),
@@ -273,7 +280,6 @@ impl State {
     }
 
     pub fn with_store(store: Store, seed: u64) -> State {
-        fonts::register();
         let settings = store.settings();
         let history = store.history();
         let mut themes = Theme::builtin();
@@ -333,6 +339,7 @@ impl State {
             renaming_theme: false,
             theme_name: TextEdit::new(""),
             font_choices: Vec::new(),
+            font_downloads: fonts::Downloads::default(),
             tap: None,
             inspect_key: None,
             table: rune_kit::TableState::new().key("history-table"),
@@ -386,6 +393,20 @@ impl State {
         match self.settings.sound {
             typhra_core::SoundPack::Theme => self.theme().sound,
             pack => pack,
+        }
+    }
+
+    /// Makes the fonts the themes and the font setting name available, the one in use first,
+    /// and lets go of the downloaded ones nothing names any more. Run whenever a theme comes
+    /// or goes or the font setting changes.
+    pub fn sync_fonts(&mut self) {
+        let mut wanted: Vec<String> = self.themes.iter().map(|t| t.font.clone()).collect();
+        if !self.settings.font_family.eq_ignore_ascii_case(typhra_core::config::THEME_FONT) {
+            wanted.push(self.settings.font_family.clone());
+        }
+        let active = self.font_family().to_owned();
+        if self.font_downloads.want(&wanted, &active) {
+            self.fonts_dirty = true;
         }
     }
 
@@ -680,6 +701,9 @@ impl State {
         if self.font_family() != font_before {
             self.fonts_dirty = true;
         }
+        if self.font_family() != font_before || self.settings.font_family != before.font_family {
+            self.sync_fonts();
+        }
         if self.settings.theme != before.theme {
             // Choosing a theme is a decision: it lifts this session's automatic pause.
             self.gpu_paused = false;
@@ -807,6 +831,7 @@ impl State {
         let name = theme.name.clone();
         self.themes.retain(|t| t.id != id);
         self.themes.push(theme);
+        self.sync_fonts();
         // Keep the document as pasted, so a theme round-trips exactly and can carry fields
         // this version doesn't read.
         let doc = serde_json::from_str(json).map_err(|e| e.to_string())?;
@@ -955,6 +980,8 @@ impl State {
         if self.settings.theme == id {
             self.update_settings(|s| s.theme = typhra_core::config::DEFAULT_THEME.to_owned());
         }
+        // A font only this theme named is deleted with it.
+        self.sync_fonts();
     }
 
     /// The user's theme documents as stored.

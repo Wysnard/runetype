@@ -239,8 +239,9 @@ fn themes(s: &State, look: &Look) -> El {
         .child(look.chip("theme-copy", "copy as json", false).on_press_tx(|s: &mut State, tx| s.copy_theme(tx)))
 }
 
-/// The theme's font, then a chip for each font that ships with the app, then the rest (the
-/// system's) through the palette. Too many for one band, so they stack in bands of four.
+/// The theme's font, then a chip for each font offered by name (fetched when first needed, and
+/// Inter), then the rest (the system's) through the palette. Too many for one band, so they
+/// stack in bands of four.
 fn font_control(s: &State, look: &Look) -> El {
     let current = &s.settings.font_family;
     let by_theme = current.eq_ignore_ascii_case(THEME_FONT);
@@ -249,14 +250,14 @@ fn font_control(s: &State, look: &Look) -> El {
             .label(format!("The theme's font: {}", s.theme().font))
             .on_press(|s: &mut State| s.update_settings(|x| x.font_family = THEME_FONT.to_owned())),
     ];
-    for bundled in &fonts::BUNDLED {
-        let name = bundled.name;
+    let named = fonts::ONLINE.iter().map(|f| f.name).chain([fonts::SANS_FAMILY]);
+    for name in named {
         chips.push(
             look.toggle_chip(format!("font-{name}"), &name.to_lowercase(), current.eq_ignore_ascii_case(name))
                 .on_press(move |s: &mut State| s.update_settings(|x| x.font_family = name.to_owned())),
         );
     }
-    let other = !by_theme && !fonts::is_bundled(current);
+    let other = !by_theme && !fonts::is_online(current) && !fonts::is_builtin(current);
     let label = if other { format!("{}…", current.to_lowercase()) } else { "system fonts…".to_owned() };
     chips.push(look.toggle_chip("font-more", &label, other).on_press_tx(|s: &mut State, tx| palette::open_with(s, tx, "font ")));
     let mut bands = col().key("fonts").role("radiogroup").gap(6.0).items_end();
@@ -428,7 +429,8 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
     };
     let theme_words = s.themes.iter().map(|t| format!("{} {}", t.name, t.vibe)).collect::<Vec<_>>().join(" ");
     let colour_words = format!("color colors palette hex {}", words(&ColorSlot::ALL, ColorSlot::label));
-    let font_words = format!("typeface family theme {}", fonts::BUNDLED.iter().map(|b| b.name).collect::<Vec<_>>().join(" "));
+    let font_words =
+        format!("typeface family theme {}", fonts::ONLINE.iter().map(|f| f.name).chain([fonts::SANS_FAMILY]).collect::<Vec<_>>().join(" "));
     let on_off = "on off toggle";
 
     let page = Page { look, terms: terms(&s.settings_query.text), body: col().key("settings-body").w_full().pb(32.0), section: "", section_shown: false, last_shown: false, shown: 0 }

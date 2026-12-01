@@ -132,8 +132,6 @@ pub fn spec() -> AppSpec<State> {
 
 /// The app with its options applied, ready to run or to drive headless.
 pub fn app() -> App<State> {
-    // The bundled font must be registered before the first text is laid out.
-    fonts::register();
     App::new(spec()).compositor(gfx::Gfx::default())
 }
 

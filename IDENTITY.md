@@ -59,7 +59,7 @@ are a row of icons centred below, with the line naming the test under them.
 - **One typeface.** The passage, the numerals and every control are in the same font: the
   one the theme names (Sometype Mono on Navy, open-licensed) unless you pick another. Choosing a font in Settings changes all of
   it at once, on every screen. (The mockups still show Archivo for the interface and
-  numerals; it stays bundled as a font you can choose.)
+  numerals; it stays on offer as a font you can choose.)
 - **Chrome disappears.** The mode bar, the menu and the shortcut line are visible before a
   test and vanish on the first keystroke.
 
