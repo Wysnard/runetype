@@ -40,12 +40,21 @@ property-tested.
   fonts) and `SCENES`, the named starting states for headless runs. `app()` adds the effects
   compositor; `start()` runs it.
 - `state.rs`: `State` and every method that changes it. Views read `State`; handlers call
-  these methods. Nothing here draws.
+  these methods. Nothing here draws. `theme_library.rs` holds the themes and their stored
+  documents (import, tweak, rename, remove) and is tested without the UI; `State` wraps it
+  with the notices and settings changes. `history_table.rs` orders the stats table's rows.
 - `view.rs`: the root view (page, header, footer, the current screen, overlays). Screens are in
   `view/`: `typing.rs`, `results.rs`, `stats.rs`, `settings.rs`, `dialogs.rs`, `keyboard.rs`,
   `chart.rs`.
 - `ui.rs`: the shared look (`Look`, margins, type styles) and small controls.
 - `palette.rs`: the command palette and its `Action`s. Every setting is reachable from here.
+- `settings_registry.rs`: every plain on/off or pick-one setting, described once (key, title,
+  help, search words, palette label, how to read and write it). The palette and the settings
+  screen build those rows from it; its doc comment says how to add a setting, and its tests
+  fail if an entry is missing from either place.
+- `keys.rs`: every element key, as a constant or a small function (`keys::setting("theme")`).
+  Use these rather than spelling a key out; `scripts/snapshots.sh` and
+  `crates/app/scripts/session.json` still name a few keys as plain strings.
 - `input.rs`: the window's `on_key` (typed text goes straight to the engine) and the per-frame
   `poll`.
 - `theme.rs`: themes as data (`Theme`, `Tweak`). `fx.rs`: heat, the hidden flow meter.
@@ -68,7 +77,7 @@ its own `AGENTS.md` and `ARCHITECTURE.md`.
 
 - **Views** are functions `fn(&State, &mut Cx<State>) -> El` that rebuild the tree from state.
   Elements are builder chains: `row()`, `col()`, `text(..)`, `el()`, `spacer()`, then
-  `.key("name")`, `.role("link")`, `.label(..)`, `.font(..)`, `.color(..)`, `.gap(..)`,
+  `.key(keys::NAME)`, `.role("link")`, `.label(..)`, `.font(..)`, `.color(..)`, `.gap(..)`,
   `.child(..)` / `.children(..)`. Keys are stable ids: tests, focus, scrolling and layout reads
   find elements by them, so keep a key when you restyle an element.
 - **Handlers** change state: `.on_press(|s: &mut State| ..)`, or `.on_press_tx(|s, tx| ..)`
@@ -77,7 +86,7 @@ its own `AGENTS.md` and `ARCHITECTURE.md`.
   for an element that appears with this change, `tx.scroll_into_view(key)`, `tx.blur()`, and
   `tx.instant()` / `tx.animated()` to land a change at once or on its springs (input commits
   animate by default).
-- **`Cx`** reads the last layout while building: `cx.layout_size("stage")` gives a keyed
+- **`Cx`** reads the last layout while building: `cx.layout_size(keys::STAGE)` gives a keyed
   element's size, `None` on the first frame, so always have a fallback.
 - **`LiveText`** (in `State`, bound with `.live_text(&s.timer_text)`) redraws a label without
   rebuilding the view; the timer and live WPM use it from `poll`.
@@ -100,8 +109,10 @@ scripts/snapshots.sh                                              # every scene 
 Open the PNGs to look at a visual change. A new screen or state worth seeing gets a scene in
 `SCENES`.
 
-- `crates/app/tests/ui.rs`: the real app in a headless `Runtime`, driven by keys and presses on
-  a virtual clock. Add a test here for anything a user does.
+- `crates/app/tests/ui/`: the real app in a headless `Runtime`, driven by keys and presses on
+  a virtual clock. One test binary: `main.rs` has the helpers, and each module holds one
+  topic (`typing`, `results`, `stats`, `settings`, `palette`, `themes`, `navigation`). Add a
+  test for anything a user does; run one module with `cargo test -p typhra --test ui themes::`.
 - `crates/app/tests/link.rs`: links and history, on `State` alone.
 - `crates/core/tests/properties.rs`: proptest properties of the engine and stats. Unit tests
   sit beside the code in `#[cfg(test)]` modules.
