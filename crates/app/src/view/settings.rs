@@ -244,6 +244,13 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
         ))
         .child(setting(
             look,
+            "progress-bar",
+            "Progress bar",
+            "A thin line along the top that fills as the test runs.",
+            switch(look, "progressbar", x.show_progress_bar, |x, v| x.show_progress_bar = v),
+        ))
+        .child(setting(
+            look,
             "ghost",
             "Pace ghost",
             "A faint second caret moving at your best speed for the test on screen. Race yourself.",
