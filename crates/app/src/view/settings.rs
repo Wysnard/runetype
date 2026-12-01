@@ -1,6 +1,6 @@
 //! The settings screen: every option as a row of choices. Changes apply and save at once.
 
-use rune::{Cx, El, ScrollSpec, col, el, row, text};
+use rune::{Cx, El, ScrollSpec, TextEdit, col, el, row, text, text_input};
 use rune_kit::{ColorPicker, Hsv};
 use typhra_core::config::FONT_SIZE_RANGE;
 use typhra_core::{CaretStyle, Counter, Funbox, IconStyle, KeyboardLayout, Motion, Settings, SoundPack, StopOnError, WordList};
@@ -274,69 +274,182 @@ fn font_size(s: &State, look: &Look) -> El {
         )
 }
 
+/// The words a query is matched against: lower case, split on whitespace.
+pub fn terms(query: &str) -> Vec<String> {
+    query.to_lowercase().split_whitespace().map(str::to_owned).collect()
+}
+
+/// Whether every term is found somewhere in `haystack` (any case). No terms match everything.
+pub fn matches(terms: &[String], haystack: &[&str]) -> bool {
+    let haystack = haystack.join(" ").to_lowercase();
+    terms.iter().all(|term| haystack.contains(term.as_str()))
+}
+
+/// The option labels of a row of choices, as words a search can find it by.
+fn words<T: Copy>(all: &[T], label: impl Fn(T) -> &'static str) -> String {
+    all.iter().map(|v| label(*v)).collect::<Vec<_>>().join(" ")
+}
+
+/// The settings page as it is built: each setting goes in only if it matches the search, and a
+/// section's heading only above the first of its settings that does.
+struct Page<'a> {
+    look: &'a Look,
+    terms: Vec<String>,
+    body: El,
+    section: &'static str,
+    section_shown: bool,
+    /// Whether the last setting offered went in, for what hangs under it (the colour picker).
+    last_shown: bool,
+    shown: usize,
+}
+
+impl Page<'_> {
+    fn section(mut self, title: &'static str) -> Self {
+        self.section = title;
+        self.section_shown = false;
+        self
+    }
+
+    /// A setting, found by its name, its help, its section and `extra` (its options' labels and
+    /// other words someone might look for it by).
+    fn setting(mut self, key: &str, title: &str, help: &str, extra: &str, control: El) -> Self {
+        self.last_shown = matches(&self.terms, &[self.section, title, help, extra]);
+        if self.last_shown {
+            if !self.section_shown {
+                self.body = self.body.child(section(self.look, self.section));
+                self.section_shown = true;
+            }
+            self.body = self.body.child(setting(self.look, key, title, help, control));
+            self.shown += 1;
+        }
+        self
+    }
+
+    /// Something under the last setting that shows only when it does.
+    fn under(mut self, e: Option<El>) -> Self {
+        if self.last_shown {
+            self.body = self.body.children(e);
+        }
+        self
+    }
+}
+
+/// Keys in the search field: Escape empties it, or leaves it when it is empty. Tab moves on to
+/// the settings that are left.
+fn search_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
+    match ev.key {
+        rune::Key::Escape if !s.settings_query.text.is_empty() => {
+            s.settings_query = TextEdit::new("");
+            tx.instant();
+            true
+        }
+        rune::Key::Escape => {
+            tx.blur();
+            true
+        }
+        _ => false,
+    }
+}
+
+/// The search field over the settings. Typing anywhere on the screen lands here too
+/// (`input::on_key`).
+fn search(s: &State, look: &Look) -> El {
+    let t = &look.t;
+    let field = text_input(&s.settings_query, look.ui(15.0))
+        .key("settings-search")
+        .label("Search settings")
+        .placeholder("search settings…", t.sub)
+        .color(t.text)
+        .grow(1.0)
+        .h(40.0)
+        .align_y(rune::Align::Center)
+        .on_edit(|s: &mut State| &mut s.settings_query)
+        // The list narrows in place; nothing should slide.
+        .on_input_change(|_: &mut State, tx| tx.instant())
+        .on_input_key(search_key);
+    let mut bar = row()
+        .key("settings-search-box")
+        .role("search")
+        .w_full()
+        .h(40.0)
+        .pl(14.0)
+        .pr(6.0)
+        .gap(10.0)
+        .center_y()
+        .radius(10.0)
+        .fill(t.raised())
+        .border(1.0, look.rule_color())
+        .child(text("/").font(look.mono_bold(15.0)).color(t.accent))
+        .child(field);
+    if !s.settings_query.text.is_empty() {
+        bar = bar.child(look.chip("settings-search-clear", "×", false).label("Clear the search").on_press_tx(|s: &mut State, tx| {
+            s.settings_query = TextEdit::new("");
+            tx.focus("settings-search", false);
+            tx.instant();
+        }));
+    }
+    bar
+}
+
 pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
     let x = &s.settings;
     let t = s.theme();
     let mut word_lists = look.pill().role("radiogroup");
-    for name in s.word_list_names() {
-        let label = WordList::display_name(&name);
+    let names = s.word_list_names();
+    for name in &names {
+        let label = WordList::display_name(name);
         let chosen = name.clone();
         word_lists = word_lists.child(
-            look.toggle_chip(format!("list-{name}"), &label, x.word_list == name)
+            look.toggle_chip(format!("list-{name}"), &label, x.word_list == *name)
                 .on_press(move |s: &mut State| s.update_settings(|x| x.word_list = chosen.clone())),
         );
     }
+    let list_words = names.iter().map(|n| WordList::display_name(n)).collect::<Vec<_>>().join(" ");
     let lists_help = match s.store.word_lists_location() {
         Some(folder) => {
             format!("Where time and words tests draw their words from. Add your own lists (any language) as JSON files in {folder}")
         }
         None => "Where time and words tests draw their words from.".to_owned(),
     };
+    let theme_words = s.themes.iter().map(|t| format!("{} {}", t.name, t.vibe)).collect::<Vec<_>>().join(" ");
+    let colour_words = format!("color colors palette hex {}", words(&ColorSlot::ALL, ColorSlot::label));
+    let font_words = format!("typeface family {}", BUNDLED_FONTS.join(" "));
+    let on_off = "on off toggle";
 
-    let body = col()
-        .key("settings-body")
-        .w_full()
-        .pb(32.0)
-        .child(section(look, "Test"))
-        .child(setting(look, "word-list", "Word list", &lists_help, word_lists))
-        .child(setting(
-            look,
+    let page = Page { look, terms: terms(&s.settings_query.text), body: col().key("settings-body").w_full().pb(32.0), section: "", section_shown: false, last_shown: false, shown: 0 }
+        .section("Test")
+        .setting("word-list", "Word list", &lists_help, &format!("language words {list_words}"), word_lists)
+        .setting(
             "stop-on-error",
             "Stop on error",
             "Letter: a wrong key is not accepted. Word: space waits until the word is right.",
+            &words(&StopOnError::ALL, StopOnError::label),
             choices(look, "stop", &StopOnError::ALL.map(|v| (v, v.label())), x.stop_on_error, |x, v| x.stop_on_error = v),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting(
             "confidence",
             "Confidence mode",
             "Backspace is disabled: commit to every key.",
+            on_off,
             switch(look, "confidence", x.confidence, |x, v| x.confidence = v),
-        ))
-        .child(setting(
-            look,
-            "blind",
-            "Blind mode",
-            "Mistakes are not highlighted while you type.",
-            switch(look, "blind", x.blind, |x, v| x.blind = v),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting("blind", "Blind mode", "Mistakes are not highlighted while you type.", on_off, switch(look, "blind", x.blind, |x, v| x.blind = v))
+        .setting(
             "allow-skip",
             "Allow skipping words",
             "Space on a word with nothing typed moves past it.",
+            on_off,
             switch(look, "skip", x.allow_skip, |x, v| x.allow_skip = v),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting(
             "weak-keys",
             "Weak keys practice",
             "Favour words with the keys you miss most or type slowest, from your history.",
+            on_off,
             switch(look, "weak", x.weak_keys, |x, v| x.weak_keys = v),
-        ))
-        .child(section(look, "Appearance"))
-        .child(setting(
-            look,
+        )
+        .section("Appearance")
+        .setting(
             "theme",
             "Theme",
             if s.gpu_paused {
@@ -344,133 +457,133 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             } else {
                 "A preset for the colours and the look below. Change anything below and you get your own copy, which you can double-click to rename; the preset stays as it was."
             },
+            &format!("dark light import json {theme_words}"),
             themes(s, look),
-        ))
-        .child(setting(look, "colours", "Colours", readability(t).unwrap_or("The theme's colours. Pick one to change it."), colours(s, look)))
-        .children(s.color_edit.map(|(slot, last)| row().w_full().pl(NAMES).justify_end().pb(12.0).child(colour_picker(s, look, slot, last))))
-        .child(setting(
-            look,
+        )
+        .setting("colours", "Colours", readability(t).unwrap_or("The theme's colours. Pick one to change it."), &colour_words, colours(s, look))
+        .under(s.color_edit.map(|(slot, last)| row().w_full().pl(NAMES).justify_end().pb(12.0).child(colour_picker(s, look, slot, last))))
+        .setting(
             "background",
             "Background",
             "Flat, film grain, or a soft gradient. It never moves while you type.",
+            &words(Surface::ALL, Surface::label),
             look_choices(look, "background", Surface::ALL, Surface::label, t.surface, Tweak::Surface),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting(
             "typed-letters",
             "Typed letters",
             "Glow puts a soft light behind what you have typed. It never reaches the letters ahead.",
+            &words(Ignition::ALL, Ignition::label),
             look_choices(look, "ignition", Ignition::ALL, Ignition::label, t.ignition, Tweak::Ignition),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting(
             "mistakes",
             "Mistakes",
             "A mistake is always red and underlined. Ember adds a faint glow under the wrong letter.",
+            &format!("errors {}", words(ErrorFx::ALL, ErrorFx::label)),
             look_choices(look, "mistakes", ErrorFx::ALL, ErrorFx::label, t.error_fx, Tweak::Mistakes),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting(
             "caret-glow",
             "Caret glow",
             "A small soft glow around the caret, the same at every speed.",
+            &format!("cursor {}", words(CaretGlow::ALL, CaretGlow::label)),
             look_choices(look, "caret-glow", CaretGlow::ALL, CaretGlow::label, t.caret, Tweak::Caret),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting(
             "keycaps",
             "Keycaps",
             "How the keys of the on-screen keyboard look.",
+            &words(Keycaps::ALL, Keycaps::label),
             look_choices(look, "keycaps", Keycaps::ALL, Keycaps::label, t.keycaps, Tweak::Keycaps),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting(
             "celebration",
             "Personal best",
             "Small underlines a new best; big adds sparks around the number.",
+            &format!("pb record celebration {}", words(Celebration::ALL, Celebration::label)),
             look_choices(look, "celebration", Celebration::ALL, Celebration::label, t.celebration, Tweak::Celebration),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting(
             "motion",
             "Motion",
             "How things move: the caret, screen changes, shakes and reveals. Off moves nothing.",
+            &format!("animation reduce {}", words(&Motion::ALL, Motion::label)),
             choices(look, "motion", &Motion::ALL.map(|v| (v, v.label())), x.motion, |x, v| x.motion = v),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting(
             "caret",
             "Caret shape",
             "A line, a block or an underline.",
+            &format!("cursor {}", words(&CaretStyle::ALL, CaretStyle::label)),
             choices(look, "caret", &CaretStyle::ALL.map(|v| (v, v.label())), x.caret, |x, v| x.caret = v),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting(
             "icons",
             "Icons",
             "How the icons are drawn: cut has square ends and sharp corners, round has curves.",
+            &words(&IconStyle::ALL, IconStyle::label),
             choices(look, "icons", &IconStyle::ALL.map(|v| (v, v.label())), x.icons, |x, v| x.icons = v),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting(
             "font",
             "Font",
             "The typeface of the whole app: the passage, the numbers and the controls. Any installed font works.",
+            &font_words,
             font_control(s, look),
-        ))
-        .child(setting(look, "font-size", "Passage size", "The size of the text you type, in points.", font_size(s, look)))
-        .child(setting(
-            look,
+        )
+        .setting("font-size", "Passage size", "The size of the text you type, in points.", "font text bigger smaller larger", font_size(s, look))
+        .setting(
             "counter",
             "Counter",
             "Where the countdown sits while you type. Poster is one huge number bottom right, cut by the edge; corner is smaller and whole; above is a small number just over the text.",
+            &format!("timer clock {}", words(&Counter::ALL, Counter::label)),
             choices(look, "counter", &Counter::ALL.map(|v| (v, v.label())), x.counter, |x, v| x.counter = v),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting(
             "live-wpm",
             "Live speed",
             "Show words a minute while you type.",
+            "wpm on off",
             switch(look, "livewpm", x.show_live_wpm, |x, v| x.show_live_wpm = v),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting(
             "progress-bar",
             "Progress bar",
             "A thin line along the top that fills as the test runs.",
+            on_off,
             switch(look, "progressbar", x.show_progress_bar, |x, v| x.show_progress_bar = v),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting(
             "ghost",
             "Pace ghost",
             "A faint second caret moving at your best speed for the test on screen. Race yourself.",
+            on_off,
             switch(look, "ghost", x.pace_ghost, |x, v| x.pace_ghost = v),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting(
             "funbox",
             "Funbox",
             "Toys. Upside down turns the text over; hidden hides words you have typed and lines you have not reached.",
+            &words(&Funbox::ALL, Funbox::label),
             choices(look, "funbox", &Funbox::ALL.map(|v| (v, v.label())), x.funbox, |x, v| x.funbox = v),
-        ))
-        .child(section(look, "Keyboard and sound"))
-        .child(setting(
-            look,
+        )
+        .section("Keyboard and sound")
+        .setting(
             "keyboard",
             "On-screen keyboard",
             "Shows the key you pressed and hints the next one. It pulls your eyes down, so it is off by default.",
+            on_off,
             switch(look, "keyboard", x.show_keyboard, |x, v| x.show_keyboard = v),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting(
             "layout",
             "Keyboard layout",
             "The layout the on-screen keyboard and the heatmap draw.",
+            &words(&KeyboardLayout::ALL, KeyboardLayout::label),
             choices(look, "layout", &KeyboardLayout::ALL.map(|v| (v, v.label())), x.keyboard_layout, |x, v| x.keyboard_layout = v),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting(
             "sound",
             "Key sounds",
             if s.sound.unavailable() {
@@ -478,29 +591,42 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             } else {
                 "A sound on every key, pitched a little higher as you heat up. \"theme\" picks the one that suits the theme."
             },
+            &format!("audio volume mute {}", words(&SoundPack::ALL, SoundPack::label)),
             choices(look, "sound", &SoundPack::ALL.map(|v| (v, v.label())), x.sound, |x, v| x.sound = v),
-        ))
-        .child(section(look, "Data"))
-        .child(setting(
-            look,
+        )
+        .section("Data")
+        .setting(
             "storage",
             "Saved in",
             &s.store.describe(),
+            "storage history clear delete results",
             look.pill().child(
                 look.chip("clear-history", "clear history", false)
                     .disabled(s.history.results.is_empty())
                     .on_press(|s: &mut State| s.clear_history()),
             ),
-        ))
-        .child(setting(
-            look,
+        )
+        .setting(
             "reset",
             "Reset settings",
             "Put every setting back to its default.",
+            "defaults restore",
             look.pill().child(
                 look.chip("reset-settings", "reset", false).on_press(|s: &mut State| s.update_settings(|x| *x = Settings::default())),
             ),
-        ));
+        );
+
+    let mut body = page.body;
+    if page.shown == 0 {
+        body = body.child(
+            row().key("settings-none").w_full().pl(NAMES).pt(24.0).child(
+                text(format!("No setting matches \u{201c}{}\u{201d}.", s.settings_query.text.trim()))
+                    .font(look.ui(16.0))
+                    .color(look.t.sub)
+                    .wrap(),
+            ),
+        );
+    }
 
     col().key("stage").w_full().grow(1.0).min_h(0.0).child(
         look.screen(col())
@@ -508,8 +634,29 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             .w_full()
             .grow(1.0)
             .min_h(0.0)
-            .scroll(ScrollSpec { stick_bottom: false })
-            .scroll_edge_fade(16.0)
-            .child(row().w_full().px(look.gutter).child(body)),
+            .child(row().w_full().px(look.gutter).pb(6.0).child(search(s, look)))
+            .child(
+                col()
+                    .key("settings-scroll")
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .scroll(ScrollSpec { stick_bottom: false })
+                    .scroll_edge_fade(16.0)
+                    .child(row().w_full().px(look.gutter).child(body)),
+            ),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_term_must_be_found_in_any_case() {
+        assert!(matches(&terms(""), &["Theme"]));
+        assert!(matches(&terms("  THEME "), &["Appearance", "Theme"]));
+        assert!(matches(&terms("app them"), &["Appearance", "Theme"]));
+        assert!(!matches(&terms("theme zzz"), &["Appearance", "Theme"]));
+    }
 }
