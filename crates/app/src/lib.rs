@@ -18,6 +18,7 @@ pub mod palette;
 pub mod platform;
 pub mod replay;
 pub mod route;
+pub mod settings_registry;
 pub mod sound;
 pub mod state;
 pub mod theme;
