@@ -18,8 +18,15 @@ pub fn scrim(look: &Look, panel: El, top: f32) -> El {
         .child(panel)
 }
 
-fn dialog(look: &Look, key: &str, title: &str, help: &str) -> El {
+/// A dialog's panel: its title with a close button at the right, and a line of help.
+fn dialog(s: &State, look: &Look, key: &str, title: &str, help: &str) -> El {
     let t = &look.t;
+    let heading = row()
+        .w_full()
+        .center_y()
+        .child(text(title).font(look.ui_strong(16.0)).color(t.text))
+        .child(spacer())
+        .child(look.icon_button(s, &format!("{key}-close"), &crate::icons::CLOSE, "Close", t.sub, (32.0, 18.0)).on_press_tx(close));
     col()
         .key(key.to_owned())
         .role("dialog")
@@ -32,7 +39,7 @@ fn dialog(look: &Look, key: &str, title: &str, help: &str) -> El {
         .border(1.0, t.line())
         .shadow(18.0, 48.0, rune::Color::BLACK.alpha(if t.dark { 0.5 } else { 0.18 }))
         .modal_tx(true, |s: &mut State, tx| close(s, tx))
-        .child(text(title).font(look.ui_strong(16.0)).color(t.text))
+        .child(heading)
         .child(text(help).font(look.ui(13.0)).color(t.sub).wrap())
 }
 
@@ -83,14 +90,13 @@ pub fn custom_text(s: &State, look: &Look) -> El {
         .on_edit(|s: &mut State| &mut s.custom_edit)
         .build(&look.k)
         .key("custom-text-input");
-    let panel = dialog(look, "custom-text-dialog", "custom text", "Type your own text. Line breaks become spaces.").child(area).child(
+    let panel = dialog(s, look, "custom-text-dialog", "custom text", "Type your own text. Line breaks become spaces.").child(area).child(
         row()
             .w_full()
             .center_y()
             .gap(8.0)
             .child(text(format!("{words} words")).key("custom-count").font(look.ui(13.0)).color(look.t.sub))
             .child(spacer())
-            .child(look.button("custom-cancel", "cancel", false).on_press_tx(close))
             .child(look.button("custom-save", "use this text", true).on_press_tx(save_custom_text)),
     );
     scrim(look, panel, 110.0)
@@ -124,18 +130,12 @@ pub fn theme_import(s: &State, look: &Look) -> El {
         .key("theme-import-input");
     let help = "Paste a theme as JSON: a name, and a \"dark\" or \"light\" section with bg, text and accent colours. \
                 Optional: sub, error, error-extra, and \"effects\": { \"ignition\": \"glow\", \"error\": \"flare\", \"surface\": \"grain\" }.";
-    let mut panel = dialog(look, "theme-import-dialog", "import a theme", help).child(area);
+    let mut panel = dialog(s, look, "theme-import-dialog", "import a theme", help).child(area);
     if let Some(error) = &s.import_error {
         panel = panel.child(text(error.clone()).key("theme-import-error").role("alert").font(look.ui(13.0)).color(t.error).wrap());
     }
-    let panel = panel.child(
-        row()
-            .w_full()
-            .gap(8.0)
-            .child(spacer())
-            .child(look.button("import-cancel", "cancel", false).on_press_tx(close))
-            .child(look.button("import-save", "add theme", true).on_press_tx(import)),
-    );
+    let panel =
+        panel.child(row().w_full().gap(8.0).child(spacer()).child(look.button("import-save", "add theme", true).on_press_tx(import)));
     scrim(look, el().child(panel), 110.0)
 }
 

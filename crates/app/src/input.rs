@@ -40,7 +40,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     // Tab moves through the controls. With nothing focused, the first Tab goes to the
-    // reset button (or "Go again" on the results), so the next test is always Tab, Enter.
+    // reset button (or "Next test" on the results), so the next test is always Tab, Enter.
     // After that Rune's own traversal takes over: Tab on, Shift+Tab back, Enter to press.
     if ev.key == Key::Tab && s.overlay == Overlay::None && s.replay.is_none() && !s.has_focus {
         match s.screen {

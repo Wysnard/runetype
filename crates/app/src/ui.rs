@@ -7,7 +7,7 @@ use std::cell::RefCell;
 
 use rune::{Color, Cursor, El, Icon, Spring, TextStyle, Transition, el, row, text};
 use rune_kit::Kit;
-use typhra_core::EffectsLevel;
+use typhra_core::{EffectsLevel, IconStyle};
 
 use crate::state::State;
 use crate::theme::Theme;
@@ -20,6 +20,14 @@ pub const MARGIN: f32 = 56.0;
 /// their left and right edges.
 pub const MEASURE: f32 = 1040.0;
 
+/// How an icon button answers the pointer or the focus: its plate fades in on the first spring,
+/// and its icon grows to `ICON_POINTED` on the second, with a little overshoot so it feels
+/// picked up. A press sinks the whole button to `ICON_PRESSED`.
+const PLATE_MOTION: Spring = Spring::new(0.18, 0.0);
+const ICON_MOTION: Spring = Spring::new(0.32, 0.38);
+const ICON_POINTED: f32 = 1.14;
+const ICON_PRESSED: f32 = 0.9;
+
 /// How far a screen travels as it comes in, in points: enough to say where it came from,
 /// short enough that the page never looks like it is sliding.
 const SCREEN_TRAVEL: f32 = 18.0;
@@ -29,13 +37,6 @@ const SCREEN_ENTER_DELAY: f32 = 0.06;
 /// The new screen settles on the first spring; the old one fades on the second, much shorter.
 const SCREEN_ENTER: Spring = Spring::new(0.34, 0.0);
 const SCREEN_EXIT: Spring = Spring::new(0.11, 0.0);
-
-/// A circular arrow, for the reset button.
-pub static RESTART: Icon = Icon {
-    name: "restart",
-    view: 256.0,
-    body: r#"<path d="M224,128a96,96,0,0,1-94.71,96H128A95.38,95.38,0,0,1,62.1,197.8a8,8,0,0,1,11-11.63A80,80,0,1,0,71.43,71.39a3.07,3.07,0,0,1-.26.25L44.59,96H72a8,8,0,0,1,0,16H24a8,8,0,0,1-8-8V56a8,8,0,0,1,16,0V85.8L60.25,60A96,96,0,0,1,224,128Z" fill="currentColor"/>"#,
-};
 
 /// The logo's key (assets/logo/logo.svg, without the name): its base in the darker yellow, its
 /// top face in the accent yellow, a navy T as the legend. It names its own colours, so it
@@ -50,6 +51,8 @@ pub struct Look {
     pub t: Theme,
     pub k: Kit,
     pub effects: EffectsLevel,
+    /// Which of the two icon sets to draw (`icons`).
+    pub icons: IconStyle,
     /// The room on each side of the page's column: the margin, or more in a wide window.
     pub gutter: f32,
     /// The side the current screen came in from, as a unit step (`Screen::enters_from`).
@@ -81,6 +84,7 @@ impl Look {
             t,
             k,
             effects: s.effects(),
+            icons: s.settings.icons,
             gutter: MARGIN.max((page_width - MEASURE) / 2.0),
             enters_from: s.screen.enters_from(s.came_from),
             test: TextStyle::new(size, 400.0).mono().lh((size * 1.8).round()),
@@ -101,6 +105,52 @@ impl Look {
             .transition_motion(SCREEN_ENTER, SCREEN_EXIT)
             .enter_delay(SCREEN_ENTER_DELAY)
             .enter_in_instant()
+    }
+
+    /// `glyph` in the icon set the user chose, `size` points square, in the colour set on it.
+    pub fn icon(&self, glyph: &'static crate::icons::Glyph, size: f32) -> El {
+        rune::icon(glyph.of(self.icons), size)
+    }
+
+    /// A button that is only an icon: `(box, icon)` gives the button's square and the icon's, in
+    /// points.
+    /// It is drawn in `ink`. While it is hovered or focused a faint plate fades in behind it and
+    /// the icon springs a little larger in the text colour, and a label under it names it
+    /// (`view::tooltip`); screen readers read `label`. With effects off nothing moves.
+    pub fn icon_button(
+        &self,
+        s: &State,
+        key: &str,
+        glyph: &'static crate::icons::Glyph,
+        label: &str,
+        ink: Color,
+        (box_size, icon_size): (f32, f32),
+    ) -> El {
+        let is = |slot: &Option<(String, String)>| slot.as_ref().is_some_and(|(k, _)| k == key);
+        let pointed = is(&s.hovered) || is(&s.focused);
+        let on_hover = (key.to_owned(), label.to_owned());
+        let on_focus = on_hover.clone();
+        self.tab_stop(row())
+            .key(key.to_owned())
+            .role("button")
+            .label(label)
+            .size(box_size, box_size)
+            .center()
+            .radius(8.0)
+            .cursor(Cursor::Pointer)
+            .fill(if pointed { self.t.text.alpha(0.08) } else { Color::TRANSPARENT })
+            .motion(self.spring(PLATE_MOTION))
+            .press_fill(self.t.text.alpha(0.14))
+            .press_scale(if self.effects == EffectsLevel::Off { 1.0 } else { ICON_PRESSED })
+            .on_hover_change(move |s: &mut State, inside, _tx: &mut rune::Tx| track(&mut s.hovered, &on_hover, inside))
+            .on_focus_change(move |s: &mut State, focused, _tx: &mut rune::Tx| track(&mut s.focused, &on_focus, focused))
+            .child(
+                self.icon(glyph, icon_size)
+                    .key(format!("{key}-icon"))
+                    .color(if pointed { self.t.text } else { ink })
+                    .scale(if pointed && self.effects != EffectsLevel::Off { ICON_POINTED } else { 1.0 })
+                    .motion(self.spring(ICON_MOTION)),
+            )
     }
 
     /// Interface text. It is in the font the user chose, like the passage: both font slots
@@ -174,7 +224,8 @@ impl Look {
         figure
     }
 
-    /// An action as underlined text (IDENTITY.md §3): "Go again".
+    /// An action as underlined text, with an accent line that slides in on hover or focus:
+    /// "Practise these keys" on the Stats screen.
     pub fn link(&self, state: &State, key: &'static str, label: &str) -> El {
         self.tab_stop(row())
             .key(key)
@@ -326,6 +377,16 @@ impl Look {
             .hover(Color::WHITE.alpha(0.08))
             .press(Color::BLACK.alpha(0.10))
             .child(text(label).font(self.ui_strong(14.0)).color(ink))
+    }
+}
+
+/// Sets `slot` to `button` (key, name) when it turns on, and clears it when it turns off and
+/// still holds that button (another one may already have taken it).
+fn track(slot: &mut Option<(String, String)>, button: &(String, String), on: bool) {
+    if on {
+        *slot = Some(button.clone());
+    } else if slot.as_ref().is_some_and(|(k, _)| *k == button.0) {
+        *slot = None;
     }
 }
 

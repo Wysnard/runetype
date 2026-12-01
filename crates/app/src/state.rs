@@ -137,6 +137,10 @@ pub struct State {
     pub has_focus: bool,
     pub hovered_link: Option<&'static str>,
     pub focused_link: Option<&'static str>,
+    /// The icon button under the pointer, and the one with keyboard focus, as (key, name): a
+    /// label under it names it (`view::tooltip`), since icon buttons carry no text of their own.
+    pub hovered: Option<(String, String)>,
+    pub focused: Option<(String, String)>,
     /// Whether the chrome is hidden right now; `poll` keeps it in step with [`State::focused`].
     pub chrome_hidden: bool,
     pub heat: Heat,
@@ -259,6 +263,8 @@ impl State {
             has_focus: false,
             hovered_link: None,
             focused_link: None,
+            hovered: None,
+            focused: None,
             chrome_hidden: false,
             heat: Heat::default(),
             shake: None,
@@ -477,6 +483,8 @@ impl State {
         if screen != self.screen {
             self.hovered_link = None;
             self.focused_link = None;
+            self.hovered = None;
+            self.focused = None;
             self.came_from = self.screen;
             self.screen = screen;
         }

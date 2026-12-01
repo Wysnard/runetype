@@ -214,11 +214,20 @@ fn finishing_the_words_shows_the_result() {
     assert_eq!(element(&rt, "result-mistakes").text.as_deref(), Some("0"));
     assert_eq!(rt.state.history.results.len(), 1, "and it is in the history");
 
+    // Pointing at an action names it; moving away clears the name.
+    let (x, y) = rt.find("watch-replay").expect("the replay action is there");
+    rt.pointer_move(x, y);
+    settle(&mut rt, 0.1);
+    assert_eq!(element(&rt, "tooltip-text").text.as_deref(), Some("Watch the replay"));
+    rt.pointer_move(1.0, 1.0);
+    settle(&mut rt, 0.4);
+    assert!(!has(&rt, "tooltip"), "moving away takes the label down");
+
     key(&mut rt, Key::Tab);
     settle(&mut rt, 0.1);
-    assert_eq!(rt.state.screen, Screen::Results, "tab on the results focuses \"go again\"");
+    assert_eq!(rt.state.screen, Screen::Results, "tab on the results focuses \"next test\"");
     assert!(element(&rt, "next-test").focused);
-    assert!((element(&rt, "accent-line").rect[2] - element(&rt, "next-test").rect[2]).abs() < 1.0);
+    assert_eq!(element(&rt, "tooltip-text").text.as_deref(), Some("Next test"), "the focused icon is named under it");
     key(&mut rt, Key::Enter);
     assert_eq!(rt.state.screen, Screen::Typing, "and enter starts the next test");
     assert_eq!(rt.state.session.phase, Phase::Idle);
@@ -826,6 +835,81 @@ fn tab_moves_through_the_controls_and_enter_presses_the_focused_one() {
 }
 
 #[test]
+fn the_restart_button_starts_a_new_test() {
+    let mut rt = app_with(|_| {});
+    let words = |rt: &Runtime<State>| -> Vec<String> { rt.state.session.words.iter().take(10).map(|w| w.text()).collect() };
+    let first = words(&rt);
+    let typed = first[0].clone();
+    type_text(&mut rt, &typed);
+    // The buttons hide while a test runs; Tab brings them up.
+    key(&mut rt, Key::Tab);
+    settle(&mut rt, 0.6);
+    assert_eq!(element(&rt, "reset").label.as_deref(), Some("Restart"));
+    press(&mut rt, "reset");
+    assert_eq!(rt.state.session.phase, Phase::Idle);
+    assert_ne!(words(&rt), first, "with new words");
+}
+
+#[test]
+fn repeat_this_test_on_the_results_loads_the_same_words() {
+    let mut rt = app();
+    let words = |rt: &Runtime<State>| -> Vec<String> { rt.state.session.words.iter().map(|w| w.text()).collect() };
+    let taken = words(&rt);
+    for c in "the quick brown fox jumps over the lazy dog".chars() {
+        key(&mut rt, Key::Text(c.to_string()));
+        settle(&mut rt, 0.05);
+    }
+    assert_eq!(rt.state.screen, Screen::Results);
+    settle(&mut rt, 1.0);
+    press(&mut rt, "repeat-test");
+    assert_eq!(rt.state.screen, Screen::Typing);
+    assert_eq!(rt.state.session.phase, Phase::Idle, "nothing typed yet");
+    assert_eq!(words(&rt), taken, "the same words as the test just taken");
+}
+
+#[test]
+fn an_icon_springs_up_when_pointed_at_and_settles_back() {
+    let mut rt = app();
+    settle(&mut rt, 0.5);
+    assert!((element(&rt, "nav-stats-icon").scale - 1.0).abs() < 0.01, "at rest it is its own size");
+    let (x, y) = rt.find("nav-stats").expect("the stats icon is there");
+    rt.pointer_move(x, y);
+    settle(&mut rt, 0.05);
+    let mid = element(&rt, "nav-stats-icon").scale;
+    assert!(mid > 1.0 && mid < 1.13, "it grows, not jumps: {mid}");
+    settle(&mut rt, 0.8);
+    assert!((element(&rt, "nav-stats-icon").scale - 1.14).abs() < 0.01, "and settles a little larger");
+    rt.pointer_move(1.0, 1.0);
+    settle(&mut rt, 0.8);
+    assert!((element(&rt, "nav-stats-icon").scale - 1.0).abs() < 0.01, "then back when the pointer leaves");
+}
+
+#[test]
+fn with_effects_off_icons_do_not_move() {
+    let mut rt = app_with(|s| s.update_settings(|x| x.effects = typhra_core::EffectsLevel::Off));
+    let (x, y) = rt.find("nav-stats").expect("the stats icon is there");
+    rt.pointer_move(x, y);
+    settle(&mut rt, 0.8);
+    assert!((element(&rt, "nav-stats-icon").scale - 1.0).abs() < 0.01);
+    assert_eq!(element(&rt, "tooltip-text").text.as_deref(), Some("Stats"), "but it is still named");
+}
+
+#[test]
+fn the_menu_is_icons_named_when_focused() {
+    let mut rt = app();
+    settle(&mut rt, 0.2);
+    assert!(!has(&rt, "tooltip"), "nothing is named at rest");
+    key(&mut rt, Key::Tab);
+    key(&mut rt, Key::Tab);
+    settle(&mut rt, 0.2);
+    assert!(element(&rt, "nav-test").focused);
+    assert_eq!(element(&rt, "tooltip-text").text.as_deref(), Some("Practice"));
+    key(&mut rt, Key::Tab);
+    settle(&mut rt, 0.2);
+    assert_eq!(element(&rt, "tooltip-text").text.as_deref(), Some("Stats"));
+}
+
+#[test]
 fn typing_takes_the_keyboard_back_from_a_focused_control() {
     let mut rt = app();
     key(&mut rt, Key::Tab);
@@ -885,7 +969,7 @@ fn the_timed_result_is_stationary_while_the_chart_reveals() {
     let (x, y) = rt.find("next-test").unwrap();
     rt.pointer_move(x, y);
     settle(&mut rt, 0.3);
-    assert!((element(&rt, "accent-line").rect[2] - element(&rt, "next-test").rect[2]).abs() < 1.0);
+    assert_eq!(element(&rt, "tooltip-text").text.as_deref(), Some("Next test"), "pointing at an action names it mid-reveal");
     assert!(element(&rt, "bar0").rect[3] > 0.0);
     assert!(element(&rt, "bar2").rect[3] > 0.0);
     press(&mut rt, "next-test");

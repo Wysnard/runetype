@@ -142,21 +142,32 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
         .child(column(look, unit, caption("Consistency"), plain("result-consistency", format!("{:.0}%", r.consistency))))
         .child(column(look, unit, caption("Mistakes"), plain("result-mistakes", outcome.mistakes.to_string())));
 
-    // What to do next, as underlined text. Tab focuses the first; Enter presses it.
-    let mut actions = row().key("actions").w(width).items_center().gap(28.0);
-    actions = actions.child(look.link(s, "next-test", "Go again").on_press_tx(|s: &mut State, tx| {
+    // What to do next, as a centred row of icons, each named by a label when pointed at or
+    // focused. Tab focuses the first; Enter presses it.
+    let exporting = if s.export.is_some() { "Rendering the video…" } else { "Export a video" };
+    let button = |key: &str, glyph, label: &str| look.icon_button(s, key, glyph, label, t.text, (40.0, 22.0));
+    let mut actions = row().key("actions").items_center().gap(4.0);
+    actions = actions.child(button("next-test", &crate::icons::NEXT, "Next test").on_press_tx(|s: &mut State, tx| {
         s.new_test();
         tx.instant();
         tx.blur();
     }));
+    actions = actions.child(button("repeat-test", &crate::icons::REPEAT, "Repeat this test").on_press_tx(|s: &mut State, tx| {
+        s.restart();
+        tx.instant();
+        tx.blur();
+    }));
     if !spans.is_empty() {
-        actions = actions.child(look.link(s, "practise-slow", "Practise the slow words").on_press(|s: &mut State| s.practise_slow_words()));
+        actions = actions.child(
+            button("practise-slow", &crate::icons::SLOW_WORDS, "Practise the slow words").on_press(|s: &mut State| s.practise_slow_words()),
+        );
     }
     if !r.keystrokes.is_empty() {
-        actions = actions.child(look.link(s, "watch-replay", "Watch the replay").on_press(|s: &mut State| crate::replay::start(s, 1.0)));
+        actions = actions.child(
+            button("watch-replay", &crate::icons::REPLAY, "Watch the replay").on_press(|s: &mut State| crate::replay::start(s, 1.0)),
+        );
         if cfg!(not(target_arch = "wasm32")) {
-            let label = if s.export.is_some() { "Rendering the video…" } else { "Export a video" };
-            actions = actions.child(look.link(s, "export-video", label).on_press(crate::export::start));
+            actions = actions.child(button("export-video", &crate::icons::EXPORT, exporting).on_press(crate::export::start));
         }
     }
 
@@ -176,6 +187,6 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     if !spans.is_empty() {
         column = column.child(chart::words(look, spans, r.wpm, width, 220.0, progress as f32));
     }
-    column = column.child(numbers).child(col().gap(14.0).child(actions).child(notes));
+    column = column.child(numbers).child(col().w(width).gap(14.0).items_center().child(actions).child(notes));
     col().key("stage").w_full().grow(1.0).min_h(0.0).justify_center().child(column)
 }
