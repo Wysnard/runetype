@@ -1,8 +1,8 @@
 //! Fonts: where they come from, and the list a user can choose from.
 //!
-//! One typeface carries the whole app (IDENTITY.md §3): the one the theme names (Sometype
-//! Mono on the default theme) unless the user picks another, for the passage, the numerals
-//! and every control alike.
+//! One typeface carries the whole app (IDENTITY.md §3), for the passage, the numerals and
+//! every control alike. Choosing a theme sets it to the one the theme names (Sometype Mono on
+//! the default theme); the user can pick another afterwards.
 //!
 //! No font file ships with the app. A family is either already there (Rune's own Inter, or
 //! one installed on the system) or fetched from the web ([`url`], Fontsource's copies of the

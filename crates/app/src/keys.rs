@@ -380,8 +380,6 @@ pub fn colour(slot: &str) -> String {
 pub const COLOR_PICKER: &str = "color-picker";
 /// The bands of font chips.
 pub const FONTS: &str = "fonts";
-/// The chip for the theme's own font.
-pub const FONT_THEME: &str = "font-theme";
 /// The chip that opens the palette on the system's fonts.
 pub const FONT_MORE: &str = "font-more";
 

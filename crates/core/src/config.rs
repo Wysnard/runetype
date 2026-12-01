@@ -246,8 +246,9 @@ impl Funbox {
 
 pub const FONT_SIZE_RANGE: (f32, f32) = (16.0, 48.0);
 pub const DEFAULT_FONT: &str = "Sometype Mono";
-/// The `font_family` that means "whatever the theme names", as `"theme"` does for sound.
-pub const THEME_FONT: &str = "theme";
+/// What `font_family` said when the font followed whichever theme was in use. The font is now
+/// set by choosing a theme, and the app turns this into the active theme's font by name.
+pub const LEGACY_THEME_FONT: &str = "theme";
 pub const DEFAULT_THEME: &str = "navy";
 pub const DEFAULT_WORD_LIST: &str = "english_200";
 
@@ -268,7 +269,7 @@ pub struct Settings {
     pub numbers: bool,
     pub custom_text: String,
     pub theme: String,
-    /// A family name, or [`THEME_FONT`] for the one the theme names.
+    /// A family name. Choosing a theme sets it to the font the theme names.
     pub font_family: String,
     /// Size of the test text in points.
     pub font_size: f32,
@@ -312,7 +313,7 @@ impl Default for Settings {
             numbers: false,
             custom_text: String::new(),
             theme: DEFAULT_THEME.to_owned(),
-            font_family: THEME_FONT.to_owned(),
+            font_family: DEFAULT_FONT.to_owned(),
             font_size: 28.0,
             motion: Motion::Smooth,
             caret: CaretStyle::Line,
@@ -350,9 +351,9 @@ impl Settings {
             settings.show_live_wpm = true;
         }
         // Version 3: before themes named a font, the default was Sometype Mono by name. A file
-        // that still says so never chose it, so it follows the theme now.
-        if version.unwrap_or(0) < 3 && settings.font_family == DEFAULT_FONT {
-            settings.font_family = THEME_FONT.to_owned();
+        // that still says so never chose it, so it takes the theme's font (the app resolves this).
+        if version.unwrap_or(0) < 3 && value.get("font_family").and_then(serde_json::Value::as_str) == Some(DEFAULT_FONT) {
+            settings.font_family = LEGACY_THEME_FONT.to_owned();
         }
         settings.sanitized()
     }
@@ -376,7 +377,7 @@ impl Settings {
             other => other,
         };
         if self.font_family.trim().is_empty() {
-            self.font_family = THEME_FONT.to_owned();
+            self.font_family = DEFAULT_FONT.to_owned();
         }
         if self.theme.trim().is_empty() {
             self.theme = DEFAULT_THEME.to_owned();
@@ -475,7 +476,7 @@ mod tests {
         let s = Settings::from_json(r#"{"font_size":900,"mode":{"kind":"time","value":0},"font_family":"  "}"#);
         assert_eq!(s.font_size, FONT_SIZE_RANGE.1);
         assert_eq!(s.mode, Mode::Time(1));
-        assert_eq!(s.font_family, THEME_FONT);
+        assert_eq!(s.font_family, DEFAULT_FONT);
     }
 
     #[test]
@@ -487,10 +488,10 @@ mod tests {
     }
 
     #[test]
-    fn the_old_default_font_follows_the_theme_but_a_chosen_one_stays() {
-        assert_eq!(Settings::default().font_family, THEME_FONT);
+    fn the_old_default_font_takes_the_themes_but_a_chosen_one_stays() {
+        assert_eq!(Settings::default().font_family, DEFAULT_FONT);
         let old = |font: &str| Settings::from_json(&format!(r#"{{"version":2,"font_family":"{font}"}}"#)).font_family;
-        assert_eq!(old(DEFAULT_FONT), THEME_FONT);
+        assert_eq!(old(DEFAULT_FONT), LEGACY_THEME_FONT);
         assert_eq!(old("Inter"), "Inter");
         // Picked by name after themes named fonts: kept.
         let s = Settings { font_family: DEFAULT_FONT.into(), ..Settings::default() };

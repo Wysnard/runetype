@@ -124,20 +124,32 @@ fn the_theme_sound_setting_follows_the_theme() {
 }
 
 #[test]
-fn the_theme_font_setting_follows_the_theme() {
+fn choosing_a_theme_sets_its_font() {
     let mut s = State::ephemeral(3);
     s.update_settings(|x| x.theme = "terminal".into());
-    assert_eq!(s.font_family(), "VT323", "the font follows the theme by default");
+    assert_eq!(s.font_family(), "VT323", "a theme is a preset: it brings its font");
+    assert_eq!(s.store.settings().font_family, "VT323", "and the font setting says so");
     s.fonts_dirty = false;
     s.update_settings(|x| x.theme = "rune".into());
     assert_eq!(s.font_family(), "Crimson Text");
     assert!(s.fonts_dirty, "a theme with another font swaps the slots");
-    // A font chosen by name wins over the theme.
+    // A font picked afterwards is the user's, until they choose a theme again.
     s.update_settings(|x| x.font_family = "Inter".into());
-    s.fonts_dirty = false;
+    s.tweak_theme(typhra::theme::Tweak::Caret(typhra::theme::CaretGlow::Plain));
+    assert!(s.theme().custom);
+    assert_eq!(s.font_family(), "Inter", "editing the theme makes a copy but keeps the font");
     s.update_settings(|x| x.theme = "terminal".into());
-    assert_eq!(s.font_family(), "Inter");
-    assert!(!s.fonts_dirty, "nothing to swap");
+    assert_eq!(s.font_family(), "VT323");
+}
+
+#[test]
+fn a_font_that_followed_the_theme_keeps_the_themes_font_by_name() {
+    use typhra_storage::{MemoryStorage, Storage, Store};
+    let memory = MemoryStorage::new();
+    memory.save("settings", r#"{"version":3,"theme":"terminal","font_family":"theme"}"#).unwrap();
+    let s = State::with_store(Store::new(Box::new(memory)), 3);
+    assert_eq!(s.settings.font_family, "VT323");
+    assert_eq!(s.store.settings().font_family, "VT323", "saved, so it is settled");
 }
 
 #[test]

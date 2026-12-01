@@ -161,8 +161,6 @@ pub fn commands(s: &State) -> Vec<Command> {
     }
     c.add("clear history".into(), "", Action::ClearHistory);
     // Fonts last: on a desktop there can be hundreds.
-    let theme_font = typhra_core::config::THEME_FONT;
-    c.add(format!("font: {theme_font}"), current(x.font_family.eq_ignore_ascii_case(theme_font)), Action::Font(theme_font.to_owned()));
     for choice in &s.font_choices {
         let on = x.font_family.eq_ignore_ascii_case(&choice.name);
         c.add(format!("font: {}", choice.name.to_lowercase()), current(on), Action::Font(choice.name.clone()));
