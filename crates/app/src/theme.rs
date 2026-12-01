@@ -1,41 +1,171 @@
 //! Themes as data. A theme is a small JSON file in Rune's theme format (`rune::Theme`): a
-//! palette section for one appearance, plus the *material* choices from CONCEPT.md §4: what
-//! ignition, errors and the surface look like. The same format loads the built-in themes and
-//! the ones a user imports.
+//! palette section for one appearance, plus a handful of *look* settings (CONCEPT.md §4): the
+//! background, what typed letters and mistakes look like, the caret's glow, the keycaps and
+//! how big a personal best is celebrated. Every one is a plain named choice the settings
+//! screen shows and lets you change, so a theme can be read and audited, not just picked.
+//! The same format loads the built-in themes and the ones a user imports or edits.
 
 use rune::Color;
 use rune_kit::{Kit, PaletteSeed};
-use serde_json::Value;
+use serde_json::{Value, json};
 
-/// What a correctly typed letter does beyond changing colour.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Ignition {
-    /// The letter brightens to full contrast. Nothing else.
-    #[default]
-    Plain,
-    /// The letter also glows, and typed text lights the page around it (at `Full` and above).
-    Glow,
+/// A theme setting with a fixed set of named choices, stored in a theme's `"effects"` object.
+macro_rules! choice {
+    ($(#[$doc:meta])* $name:ident, $key:literal, { $($(#[$vdoc:meta])* $variant:ident = $label:literal $(| $alias:literal)*),+ $(,)? }) => {
+        $(#[$doc])*
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+        pub enum $name {
+            #[default]
+            $($(#[$vdoc])* $variant),+
+        }
+
+        impl $name {
+            pub const ALL: &'static [$name] = &[$($name::$variant),+];
+            /// The key in a theme's `"effects"` object.
+            pub const KEY: &'static str = $key;
+
+            pub fn label(self) -> &'static str {
+                match self {
+                    $($name::$variant => $label),+
+                }
+            }
+
+            /// The choice a theme file names; anything unknown is the first (the plain one).
+            pub fn named(name: &str) -> $name {
+                match name {
+                    $($label $(| $alias)* => $name::$variant,)+
+                    _ => $name::default(),
+                }
+            }
+        }
+    };
 }
 
-/// What a mistake does beyond turning red.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ErrorFx {
-    /// A small spring shake of the word.
-    #[default]
-    Shake,
-    /// A shake plus a red flare under the letter (at `Full` and above).
-    Flare,
+choice!(
+    /// What is behind the text. It never moves while you type.
+    Surface, "surface", {
+        Flat = "flat",
+        /// Fine film grain, like stone or paper.
+        Grain = "grain",
+        /// A soft mesh gradient from the theme's colours.
+        Gradient = "gradient",
+    }
+);
+
+choice!(
+    /// What a correctly typed letter does beyond brightening.
+    Ignition, "ignition", {
+        Plain = "plain",
+        /// A soft light behind the typed part of the line, never past the caret.
+        Glow = "glow",
+    }
+);
+
+choice!(
+    /// What a mistake looks like beyond red ink and an underline.
+    ErrorFx, "error", {
+        Underline = "underline" | "shake",
+        /// A faint ember under the wrong letter until it is fixed.
+        Ember = "ember" | "flare",
+    }
+);
+
+choice!(
+    /// Whether the caret glows. The glow is small and the same at every speed.
+    CaretGlow, "caret", {
+        Plain = "plain",
+        Glow = "glow",
+    }
+);
+
+choice!(
+    /// The on-screen keyboard's keycaps.
+    Keycaps, "keycaps", {
+        Flat = "flat",
+        /// Moulded plastic, glossy at rest and matte while pressed.
+        Plastic = "plastic",
+    }
+);
+
+choice!(
+    /// How a new personal best is marked on the results screen.
+    Celebration, "celebration", {
+        /// An accent line under the number.
+        Small = "small",
+        /// Sparks that fly out from the number.
+        Big = "big",
+    }
+);
+
+/// One of a theme's colours the user can change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColorSlot {
+    Bg,
+    Text,
+    Sub,
+    Accent,
+    Error,
 }
 
-/// What is behind the text.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Surface {
-    #[default]
-    Flat,
-    /// A soft vignette, like light falling off across stone or paper.
-    Grain,
-    /// A slow two-colour wash from the accent.
-    Gradient,
+impl ColorSlot {
+    pub const ALL: [ColorSlot; 5] = [ColorSlot::Bg, ColorSlot::Text, ColorSlot::Sub, ColorSlot::Accent, ColorSlot::Error];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ColorSlot::Bg => "background",
+            ColorSlot::Text => "text",
+            ColorSlot::Sub => "untyped",
+            ColorSlot::Accent => "accent",
+            ColorSlot::Error => "error",
+        }
+    }
+
+    pub fn get(self, t: &Theme) -> Color {
+        match self {
+            ColorSlot::Bg => t.bg,
+            ColorSlot::Text => t.text,
+            ColorSlot::Sub => t.sub,
+            ColorSlot::Accent => t.accent,
+            ColorSlot::Error => t.error,
+        }
+    }
+}
+
+/// One change to a theme's look, from the settings screen or the command palette.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Tweak {
+    Color(ColorSlot, Color),
+    Surface(Surface),
+    Ignition(Ignition),
+    Mistakes(ErrorFx),
+    Caret(CaretGlow),
+    Keycaps(Keycaps),
+    Celebration(Celebration),
+}
+
+impl Tweak {
+    pub fn apply(self, t: &mut Theme) {
+        match self {
+            Tweak::Color(slot, c) => match slot {
+                ColorSlot::Bg => t.bg = c,
+                ColorSlot::Text => t.text = c,
+                ColorSlot::Sub => t.sub = c,
+                ColorSlot::Accent => t.accent = c,
+                ColorSlot::Error => {
+                    t.error = c;
+                    // The dimmer red for extra letters follows, as it does in a theme that
+                    // doesn't name one.
+                    t.error_extra = t.bg.mix(c, 0.55);
+                }
+            },
+            Tweak::Surface(v) => t.surface = v,
+            Tweak::Ignition(v) => t.ignition = v,
+            Tweak::Mistakes(v) => t.error_fx = v,
+            Tweak::Caret(v) => t.caret = v,
+            Tweak::Keycaps(v) => t.keycaps = v,
+            Tweak::Celebration(v) => t.celebration = v,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -58,6 +188,9 @@ pub struct Theme {
     pub ignition: Ignition,
     pub error_fx: ErrorFx,
     pub surface: Surface,
+    pub caret: CaretGlow,
+    pub keycaps: Keycaps,
+    pub celebration: Celebration,
     /// The key sound that suits it, used when the sound setting is "theme".
     pub sound: typhra_core::SoundPack,
     /// Whether the user imported it (and so can remove it).
@@ -130,16 +263,62 @@ impl Theme {
             sub: t.authored("sub").unwrap_or_else(|| bg.mix(text, 0.38)),
             error,
             error_extra: t.authored("error-extra").unwrap_or_else(|| bg.mix(error, 0.55)),
-            ignition: if effect("ignition") == "glow" { Ignition::Glow } else { Ignition::Plain },
-            error_fx: if effect("error") == "flare" { ErrorFx::Flare } else { ErrorFx::Shake },
-            surface: match effect("surface") {
-                "grain" => Surface::Grain,
-                "gradient" => Surface::Gradient,
-                _ => Surface::Flat,
-            },
+            ignition: Ignition::named(effect(Ignition::KEY)),
+            error_fx: ErrorFx::named(effect(ErrorFx::KEY)),
+            surface: Surface::named(effect(Surface::KEY)),
+            caret: CaretGlow::named(effect(CaretGlow::KEY)),
+            keycaps: Keycaps::named(effect(Keycaps::KEY)),
+            celebration: Celebration::named(effect(Celebration::KEY)),
             sound: typhra_core::SoundPack::named(v.get("sound").and_then(Value::as_str).unwrap_or("")),
             custom: false,
         })
+    }
+
+    /// The theme as a JSON document in the format [`Theme::from_value`] reads, every colour
+    /// and look setting written out.
+    pub fn to_value(&self) -> Value {
+        let palette = json!({
+            "bg": self.bg.hex(),
+            "text": self.text.hex(),
+            "sub": self.sub.hex(),
+            "accent": self.accent.hex(),
+            "error": self.error.hex(),
+            "error-extra": self.error_extra.hex(),
+        });
+        let mut v = json!({
+            "name": self.name,
+            "id": self.id,
+            "appearance": if self.dark { "dark" } else { "light" },
+            "vibe": self.vibe,
+            "effects": {
+                "surface": self.surface.label(),
+                "ignition": self.ignition.label(),
+                "error": self.error_fx.label(),
+                "caret": self.caret.label(),
+                "keycaps": self.keycaps.label(),
+                "celebration": self.celebration.label(),
+            },
+            "sound": self.sound.label(),
+        });
+        v[if self.dark { "dark" } else { "light" }] = palette;
+        v
+    }
+
+    /// An edited copy of this theme, with a name and id not in `taken`: "Rune (edited)",
+    /// then "Rune (edited 2)" and so on.
+    pub fn copy_for_editing(&self, taken: &[Theme]) -> Theme {
+        let mut copy = self.clone();
+        for n in 1.. {
+            let name = if n == 1 { format!("{} (edited)", self.name) } else { format!("{} (edited {n})", self.name) };
+            let id = slug(&name);
+            if !taken.iter().any(|t| t.id == id) {
+                copy.name = name;
+                copy.id = id;
+                break;
+            }
+        }
+        copy.custom = true;
+        copy
     }
 
     /// The themes that ship with the app. Navy, the default, comes first.
@@ -175,6 +354,12 @@ impl Theme {
         kit
     }
 
+    /// The WCAG contrast ratio between two colours, from 1 to 21.
+    pub fn contrast(a: Color, b: Color) -> f32 {
+        let (a, b) = (a.luminance(), b.luminance());
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
     /// A slightly raised surface on this theme: panels, pills, keycaps.
     pub fn raised(&self) -> Color {
         // Mixed towards the muted colour, not the text: it keeps the background's hue (navy
@@ -202,15 +387,12 @@ mod tests {
         assert!(themes[0].dark && !themes[2].dark);
         assert_eq!(themes[0].ignition, Ignition::Plain, "the default theme is the quiet one");
         assert_eq!(themes[3].ignition, Ignition::Glow);
-        assert_eq!(themes[3].error_fx, ErrorFx::Flare);
+        assert_eq!(themes[3].error_fx, ErrorFx::Ember);
     }
 
     #[test]
     fn every_bundled_theme_keeps_its_text_readable() {
-        let contrast = |a: Color, b: Color| {
-            let (a, b) = (a.luminance(), b.luminance());
-            (a.max(b) + 0.05) / (a.min(b) + 0.05)
-        };
+        let contrast = Theme::contrast;
         for t in Theme::builtin() {
             assert!(contrast(t.text, t.bg) >= 7.0, "{}: typed text {:.1}", t.id, contrast(t.text, t.bg));
             // Untyped text is quiet but must stay legible: it is what you read next.
@@ -241,6 +423,55 @@ mod tests {
         assert!(!t.dark);
         assert_ne!(t.sub, t.text);
         assert_eq!(t.surface, Surface::Flat);
+    }
+
+    #[test]
+    fn a_theme_round_trips_through_its_json() {
+        for t in Theme::builtin() {
+            let back = Theme::from_value(&t.to_value()).unwrap();
+            assert_eq!(back.id, t.id);
+            assert_eq!(
+                (back.surface, back.ignition, back.error_fx, back.caret, back.keycaps, back.celebration, back.sound, back.dark),
+                (t.surface, t.ignition, t.error_fx, t.caret, t.keycaps, t.celebration, t.sound, t.dark),
+                "{}",
+                t.id
+            );
+            for slot in ColorSlot::ALL {
+                assert_eq!(slot.get(&back).hex(), slot.get(&t).hex(), "{}: {slot:?}", t.id);
+            }
+        }
+    }
+
+    #[test]
+    fn every_bundled_theme_names_every_look_setting() {
+        // Built-in themes are presets: each says what it does, so nothing rests on a default.
+        for src in BUILTIN {
+            let v: Value = serde_json::from_str(src).unwrap();
+            for key in [Surface::KEY, Ignition::KEY, ErrorFx::KEY, CaretGlow::KEY, Keycaps::KEY, Celebration::KEY] {
+                let named = v["effects"][key].as_str();
+                assert!(named.is_some(), "{} does not name its {key:?}", v["id"]);
+            }
+        }
+    }
+
+    #[test]
+    fn older_effect_names_still_load() {
+        let t =
+            Theme::from_json(r##"{"name":"x","dark":{"bg":"#000000","text":"#ffffff","accent":"#ff0000"},"effects":{"error":"flare"}}"##)
+                .unwrap();
+        assert_eq!(t.error_fx, ErrorFx::Ember);
+        assert_eq!(t.caret, CaretGlow::Plain);
+    }
+
+    #[test]
+    fn an_edited_copy_gets_a_name_of_its_own() {
+        let mut themes = Theme::builtin();
+        let rune = themes.iter().find(|t| t.id == "rune").unwrap().clone();
+        let first = rune.copy_for_editing(&themes);
+        assert_eq!((first.name.as_str(), first.id.as_str(), first.custom), ("Rune (edited)", "rune-edited", true));
+        themes.push(first);
+        let second = rune.copy_for_editing(&themes);
+        assert_eq!(second.id, "rune-edited-2");
     }
 
     #[test]

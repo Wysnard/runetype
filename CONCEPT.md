@@ -2,8 +2,15 @@
 
 > [IDENTITY.md](IDENTITY.md) sits above this document and wins where the two disagree. The
 > default theme (Navy) is flat and quiet, and the layout of every screen comes from the
-> identity brief. What follows describes the optional effects levels and the material themes
-> (Rune, Neon, Glass, Chrome, Terminal), which stay available.
+> identity brief. What follows describes the material themes (Rune, Neon, Glass, Chrome,
+> Terminal), which stay available.
+>
+> **Update (Dec 2026):** the `Off · Subtle · Full · Unhinged` effects levels are gone. At
+> `Full` and `Unhinged` the text became hard to read, so the app broke rule 1 below. A theme now
+> names its look as plain settings anyone can read and change (§4), and **Motion** sets how
+> things move. The lamp caret, caret flame, error zap and word shimmer described in §3 were
+> built, then removed for drawing over or beside the letters about to be typed. §3 is kept as
+> the original wish list.
 
 Most typing apps are flat text on a flat background. With the effects turned up, Typhra is **a typing app that
 feels like an instrument**: the screen reacts to *how* you type, with real GPU effects, light and
@@ -55,18 +62,19 @@ It is the theme for screenshots and the trailer, but the default theme is a calm
    *looks* different from a sloppy one, and that difference is the reward.
 4. **Physical, not canned.** Motion uses springs (Rune's native model), not tweens. Things have
    weight, overshoot and settle.
-5. **Always optional, subtle by default.** An **Effects** setting: `Off · Subtle · Full ·
-   Unhinged`, **defaulting to `Subtle`**, plus respect for the OS reduced-motion setting (Rune
-   holds a static pose).
+5. **Always optional, and every part of it visible.** A theme's look is a set of named
+   settings (§4) the user can see and change, and **Motion** (`Off · Snappy · Smooth ·
+   Bouncy`, default `Smooth`) sets how things move, plus respect for the OS reduced-motion
+   setting (Rune holds a static pose).
 
-### What each Effects level means
+### What the typing area may and may not do
 
-| Level | During typing | Big moments |
-| --- | --- | --- |
-| Off | Colour changes only; caret moves without animation | Plain results screen |
-| **Subtle** (default) | Spring caret, soft colour fade on ignition, gentle error shake; static background; heat only changes caret glow slightly | Rolling WPM number, chart draws in, small sparkle on a PB |
-| Full | Glow on ignition, error zaps, word shimmer, background reacts to heat | Text-to-WPM flight, PB shockwave |
-| Unhinged | Everything, plus caret fire, simulated flames and lighting GI | All of the above, louder |
+- Nothing is drawn over the current word or anything after it on the line. A glow sits only
+  behind text already typed, clipped to the typed part of the active line.
+- Nothing behind the text moves while you type: grain and gradients are drawn still.
+- Nothing grows with speed. Heat pitches the key sounds; it no longer changes what you see.
+- A UI test (`no_effect_reaches_the_letters_still_to_be_typed`) checks every theme with every
+  look setting on.
 
 ---
 
@@ -124,21 +132,34 @@ motion blur, so you are literally racing your best self.
 
 ## 4. Themes are *materials*
 
-A theme is more than a palette: it picks a colour palette, a background fill, an "ignition"
-style, an error effect and (later) a sound pack.
+A theme is more than a palette, but nothing in it is hidden. It is a preset of named settings,
+each shown on the settings screen and changeable there. Changing one on a built-in theme makes
+the user's own copy ("Rune (edited)") and leaves the preset as it was.
 
-| Theme | Surface | Ignition | Error | Vibe |
-| --- | --- | --- | --- | --- |
-| **Navy** (default) | navy, flat | cream text brightens to full contrast, no glow | yellow underlined text + small shake | ruled grid, one accent |
-| **Slate** | dark neutral, flat | text brightens to full contrast, no glow | red text + small shake | clean, minimal, quiet |
-| **Rune** (showcase) | dark slate, subtle grain | warm amber glow, lights its neighbours | ember + zap | engraved stone, firelight |
-| **Neon** | near-black | `GlowStyle::Neon` cyan/magenta | electric arc | synthwave |
-| **Paper** | cream paper, halftone/dither | ink darkens (no glow) | red ink blot | calm, print, light theme |
-| **Glass** | frosted fluted glass over a mesh gradient | soft white bloom | refracted ripple | modern, airy |
-| **Chrome** | liquid-metal accents | letters turn polished chrome | dent wobble | flashy |
-| **Terminal** | Bayer dither, phosphor green | phosphor bloom | glitch / static | retro CRT |
+| Setting | Choices | What it does |
+| --- | --- | --- |
+| Colours | background, text, untyped, accent, error | Edited with a colour picker; a note warns when text gets hard to read |
+| Background | flat · grain · gradient | Drawn still, never moving while you type |
+| Typed letters | plain · glow | Glow is a soft band behind typed text, stopping at the caret |
+| Mistakes | underline · ember | Always red and underlined; ember adds a faint fill under the wrong letter |
+| Caret glow | plain · glow | One small fixed glow |
+| Keycaps | flat · plastic | The on-screen keyboard, through `rune-fx` |
+| Personal best | small · big | Small underlines the number; big adds sparks |
 
-Users can make their own themes from JSON (palette + chosen effect presets).
+The presets:
+
+| Theme | Background | Typed letters | Mistakes | Caret | Keycaps | Best |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Navy** (default) | flat | plain | underline | plain | flat | small |
+| **Slate** | flat | plain | underline | plain | flat | small |
+| **Paper** | flat | plain | underline | plain | flat | small |
+| **Rune** (showcase) | grain | glow | ember | glow | plastic | big |
+| **Neon** | flat | glow | ember | glow | plastic | big |
+| **Glass** | gradient | glow | underline | glow | plastic | big |
+| **Chrome** | gradient | plain | underline | glow | plastic | big |
+| **Terminal** | grain | glow | ember | glow | flat | small |
+
+Users can also import themes as JSON, written the same way (README, "Your own themes").
 
 ---
 

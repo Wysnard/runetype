@@ -12,9 +12,12 @@
     "error-extra": "#9c5f66"
   },
   "effects": {
+    "surface": "gradient",
     "ignition": "glow",
-    "error": "shake",
-    "surface": "gradient"
+    "error": "underline",
+    "caret": "glow",
+    "keycaps": "plastic",
+    "celebration": "big"
   },
   "sound": "click"
 }

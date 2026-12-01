@@ -10,7 +10,7 @@ pub mod typing;
 
 use rune::{Cx, El, TextStyle, col, el, row, spacer, text};
 use rune::{Spring, Transition};
-use typhra_core::{EffectsLevel, Mode, Phase};
+use typhra_core::{Mode, Phase};
 
 use crate::state::{Overlay, Screen, State};
 use crate::ui::{Look, chord};
@@ -115,7 +115,7 @@ fn tooltip(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
         .fill(look.t.text)
         .inert()
         .child(text(name.clone()).key("tooltip-text").font(look.ui_strong(13.0)).color(look.t.bg));
-    if look.effects == EffectsLevel::Off {
+    if !look.moves() {
         return Some(label);
     }
     // It drops in from just under the icon as it fades in, and only fades as it goes.
@@ -123,7 +123,7 @@ fn tooltip(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
     Some(
         label
             .transition(Transition::asymmetric(enter, Transition::opacity()))
-            .transition_motion(Spring::new(0.2, 0.0), Spring::new(0.08, 0.0)),
+            .transition_motion(look.spring(Spring::new(0.2, 0.0)), look.spring(Spring::new(0.08, 0.0))),
     )
 }
 
@@ -142,7 +142,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .w_full()
         .h_full()
         .fill(look.t.bg)
-        .child(typing::surface(s, &look))
+        .child(typing::surface(&look))
         .child(typing::time_line(s, &look))
         .child(header(s, &look, hidden))
         .child(screen)

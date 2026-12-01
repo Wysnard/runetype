@@ -3,7 +3,7 @@
 //! are missed most or typed slowest.
 
 use rune::{Cursor, El, Spring, col, row, text};
-use typhra_core::{EffectsLevel, Phase};
+use typhra_core::Phase;
 
 use crate::state::State;
 use crate::ui::Look;
@@ -40,7 +40,7 @@ fn keycap(s: &State, look: &Look, mode: Mode, ch: char, width: f32) -> El {
             if pressed {
                 fill = t.accent;
                 ink = t.bg;
-                if look.effects != EffectsLevel::Off {
+                if look.moves() {
                     // The key sinks while held and springs back.
                     cap = cap.offset(0.0, 2.0);
                 }
@@ -72,7 +72,7 @@ fn keycap(s: &State, look: &Look, mode: Mode, ch: char, width: f32) -> El {
             cap = cap.role("button").label(format!("{label}: {} presses, {:.0}% missed", stat.presses(), stat.error_rate() * 100.0));
         }
     }
-    if look.effects >= EffectsLevel::Full {
+    if look.gpu && t.keycaps == crate::theme::Keycaps::Plastic {
         if ink == t.sub {
             // The moulded surface is lighter than the flat one: the legend needs more ink.
             ink = t.text.alpha(0.8);

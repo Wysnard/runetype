@@ -2,9 +2,10 @@
 //! to do next as underlined text.
 
 use rune::{Cx, El, Spring, col, el, row, text};
-use typhra_core::{EffectsLevel, Mode, PbOutcome, WordList};
+use typhra_core::{Mode, PbOutcome, WordList};
 
 use crate::state::{Outcome, State};
+use crate::theme::Celebration;
 use crate::ui::Look;
 use crate::view::chart;
 
@@ -28,16 +29,15 @@ fn standing(look: &Look, outcome: &Outcome) -> Option<El> {
     }
 }
 
-/// The burst around the WPM number on a new personal best: sparks that fly out and fade, and
-/// at `Unhinged` a ring that expands through them. Each piece simply has a different resting
-/// place per stage and a spring to get there.
+/// The burst around the WPM number on a new personal best, on a theme that celebrates big:
+/// sparks that fly out and fade. Each piece simply has a different resting place per stage
+/// and a spring to get there.
 fn burst(look: &Look, stage: u8) -> Vec<El> {
     let t = &look.t;
-    let (count, reach, size) = match look.effects {
-        EffectsLevel::Off | EffectsLevel::Subtle => return Vec::new(),
-        EffectsLevel::Full => (8, 62.0, 4.0),
-        EffectsLevel::Unhinged => (22, 140.0, 6.0),
-    };
+    if t.celebration != Celebration::Big || !look.moves() {
+        return Vec::new();
+    }
+    let (count, reach, size) = (12, 80.0, 5.0);
     let (out, alpha) = match stage {
         0 => (0.0, 0.0),
         1 => (1.0, 1.0),
@@ -56,22 +56,8 @@ fn burst(look: &Look, stage: u8) -> Vec<El> {
                 .fill(t.accent)
                 .absolute(centre[0] + angle.cos() * r - size / 2.0, centre[1] + angle.sin() * r - size / 2.0)
                 .opacity(alpha)
-                .motion(Spring::new(0.5, 0.18))
-                .opacity_motion(Spring::new(if stage == 1 { 0.12 } else { 0.5 }, 0.0))
-                .inert(),
-        );
-    }
-    if look.effects == EffectsLevel::Unhinged {
-        let d = if stage == 0 { 24.0 } else { reach * 2.6 };
-        pieces.push(
-            el().key("shockwave")
-                .size(d, d)
-                .radius(d / 2.0)
-                .border(2.0, t.accent)
-                .absolute(centre[0] - d / 2.0, centre[1] - d / 2.0)
-                .opacity(if stage == 1 { 0.55 } else { 0.0 })
-                .motion(Spring::new(0.7, 0.0))
-                .opacity_motion(Spring::new(0.6, 0.0))
+                .motion(look.spring(Spring::new(0.5, 0.18)))
+                .opacity_motion(look.spring(Spring::new(if stage == 1 { 0.12 } else { 0.5 }, 0.0)))
                 .inert(),
         );
     }
@@ -110,8 +96,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     // The ruled row: words a minute (largest), accuracy, consistency, mistakes.
     let unit = width / 4.5;
     let caption = |label: &str| text(label).font(look.ui(14.0)).color(t.sub);
-    let progress =
-        if shown || look.effects == EffectsLevel::Off { 1.0 } else { f64::from(outcome.build_step) / f64::from(Outcome::BUILD_STEPS) };
+    let progress = if shown || !look.moves() { 1.0 } else { f64::from(outcome.build_step) / f64::from(Outcome::BUILD_STEPS) };
     let progress = progress * (0.75 + 0.25 * progress);
     let wpm = text(format!("{:.0}", r.wpm.round() * progress)).key("result-wpm").font(look.numeral(104.0)).color(t.text);
     let mut first = column(look, unit * 1.5, caption("Words a minute"), wpm).key("headlines");
@@ -120,13 +105,16 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
         first = first.child(standing);
     }
     if outcome.pb.is_new_best() {
-        if look.effects == EffectsLevel::Subtle {
-            first = first.child(
-                el().key("pb-underline").size(if shown { 42.0 } else { 0.0 }, 2.0).fill(t.accent).motion(Spring::new(0.18, 0.0)).inert(),
-            );
-        }
+        // Every best gets the line under the number; a big celebration adds sparks around it.
+        first = first.child(
+            el().key("pb-underline")
+                .size(if shown { 42.0 } else { 0.0 }, 2.0)
+                .fill(t.accent)
+                .motion(look.spring(Spring::new(0.18, 0.0)))
+                .inert(),
+        );
         first = first.children(burst(look, outcome.stage));
-        if look.effects == EffectsLevel::Unhinged && outcome.stage == 1 {
+        if t.celebration == Celebration::Big && look.gpu && outcome.stage == 1 {
             // GPU sparkles around the number, on top of the spring burst.
             first =
                 first.child(crate::gfx::sparkles(t.accent, outcome.stage_at).key("pb-sparkles").absolute(10.0, 30.0).size(170.0, 110.0));

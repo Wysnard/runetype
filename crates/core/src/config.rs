@@ -8,30 +8,31 @@ use crate::engine::{Mode, QuoteLen, SessionOptions};
 /// Bumped when a field changes meaning. New fields only need a `#[serde(default)]`.
 pub const SETTINGS_VERSION: u32 = 1;
 
-/// How much motion and GPU flair the app shows. See CONCEPT.md §2.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+/// How things move: the springs behind the caret, screen changes, shakes and reveals. What
+/// the app *looks* like (glow, backgrounds, keycaps) belongs to the theme, not to this.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum EffectsLevel {
-    /// Colour changes only; the caret moves without animation.
+pub enum Motion {
+    /// Nothing moves: every change lands at once.
     Off,
-    /// Spring caret, soft colour fades, a gentle shake on errors.
+    /// Quick and firm, no overshoot.
+    Snappy,
+    /// The calm default.
     #[default]
-    Subtle,
-    /// Glow on ignition, error flares, word shimmer, a background that follows heat.
-    Full,
-    /// Everything, louder.
-    Unhinged,
+    Smooth,
+    /// Slower, with a little overshoot.
+    Bouncy,
 }
 
-impl EffectsLevel {
-    pub const ALL: [EffectsLevel; 4] = [EffectsLevel::Off, EffectsLevel::Subtle, EffectsLevel::Full, EffectsLevel::Unhinged];
+impl Motion {
+    pub const ALL: [Motion; 4] = [Motion::Off, Motion::Snappy, Motion::Smooth, Motion::Bouncy];
 
     pub fn label(self) -> &'static str {
         match self {
-            EffectsLevel::Off => "off",
-            EffectsLevel::Subtle => "subtle",
-            EffectsLevel::Full => "full",
-            EffectsLevel::Unhinged => "unhinged",
+            Motion::Off => "off",
+            Motion::Snappy => "snappy",
+            Motion::Smooth => "smooth",
+            Motion::Bouncy => "bouncy",
         }
     }
 }
@@ -231,7 +232,7 @@ pub struct Settings {
     pub font_family: String,
     /// Size of the test text in points.
     pub font_size: f32,
-    pub effects: EffectsLevel,
+    pub motion: Motion,
     pub caret: CaretStyle,
     pub icons: IconStyle,
     pub show_keyboard: bool,
@@ -268,7 +269,7 @@ impl Default for Settings {
             theme: DEFAULT_THEME.to_owned(),
             font_family: DEFAULT_FONT.to_owned(),
             font_size: 28.0,
-            effects: EffectsLevel::Subtle,
+            motion: Motion::Smooth,
             caret: CaretStyle::Line,
             icons: IconStyle::Cut,
             show_keyboard: false,
@@ -291,7 +292,13 @@ impl Settings {
     /// Parses a stored document. Anything unreadable gives the defaults, and out-of-range
     /// values are brought back into range, so a hand-edited file can't break the app.
     pub fn from_json(json: &str) -> Settings {
-        serde_json::from_str::<Settings>(json).unwrap_or_default().sanitized()
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(json) else { return Settings::default() };
+        let mut settings = serde_json::from_value::<Settings>(value.clone()).unwrap_or_default();
+        // Before motion had its own setting, `"effects": "off"` was how to stop everything moving.
+        if value.get("motion").is_none() && value.get("effects").and_then(serde_json::Value::as_str) == Some("off") {
+            settings.motion = Motion::Off;
+        }
+        settings.sanitized()
     }
 
     pub fn to_json(&self) -> String {
@@ -360,7 +367,7 @@ mod tests {
     fn defaults_follow_the_plan() {
         let s = Settings::default();
         assert_eq!(s.mode, Mode::Time(30));
-        assert_eq!(s.effects, EffectsLevel::Subtle);
+        assert_eq!(s.motion, Motion::Smooth);
         assert_eq!(s.theme, "navy");
         assert!(!s.show_keyboard, "the on-screen keyboard is off by default");
         assert_eq!(s.sound, SoundPack::Off);
@@ -370,7 +377,7 @@ mod tests {
     fn a_round_trip_keeps_everything() {
         let mut s = Settings::default();
         s.set_mode(Mode::Words(50));
-        s.effects = EffectsLevel::Full;
+        s.motion = Motion::Bouncy;
         s.font_family = "Menlo".into();
         s.keyboard_layout = KeyboardLayout::Colemak;
         assert_eq!(Settings::from_json(&s.to_json()), s);
@@ -383,6 +390,14 @@ mod tests {
         assert_eq!(s.mode, Mode::Time(30));
         assert_eq!(s.icons, IconStyle::Cut, "a file from before the icon sets takes the default");
         assert_eq!(Settings::from_json(r#"{"icons":"round"}"#).icons, IconStyle::Round);
+    }
+
+    #[test]
+    fn effects_off_from_an_older_build_becomes_motion_off() {
+        assert_eq!(Settings::from_json(r#"{"effects":"off"}"#).motion, Motion::Off);
+        // The louder levels are now the theme's business: motion stays at its default.
+        assert_eq!(Settings::from_json(r#"{"effects":"unhinged"}"#).motion, Motion::Smooth);
+        assert_eq!(Settings::from_json(r#"{"effects":"off","motion":"snappy"}"#).motion, Motion::Snappy);
     }
 
     #[test]

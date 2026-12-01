@@ -5,7 +5,8 @@
 use rune::{Color, ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
 use typhra::state::{Screen, State};
 use typhra::theme::Theme;
-use typhra_core::{EffectsLevel, Mode, Phase};
+use typhra::theme::{CaretGlow, ErrorFx, Ignition, Surface, Tweak};
+use typhra_core::{Mode, Motion, Phase};
 
 const SIZE: (f32, f32) = (1100.0, 720.0);
 const FRAME: f64 = 1.0 / 60.0;
@@ -285,7 +286,7 @@ fn the_caret_follows_real_glyph_positions_in_a_proportional_font() {
             x.set_mode(Mode::Custom);
             x.custom_text = "illuminate wide mammoth".into();
             x.font_family = "Inter".into();
-            x.effects = EffectsLevel::Off;
+            x.motion = Motion::Off;
         })
     });
     settle(&mut rt, 0.1);
@@ -304,19 +305,19 @@ fn the_caret_follows_real_glyph_positions_in_a_proportional_font() {
 }
 
 #[test]
-fn with_effects_off_the_caret_lands_at_once() {
+fn with_motion_off_the_caret_lands_at_once() {
     let mut rt = app_with(|s| {
         s.update_settings(|x| {
             x.set_mode(Mode::Custom);
             x.custom_text = "the quick brown fox".into();
-            x.effects = EffectsLevel::Off;
+            x.motion = Motion::Off;
         })
     });
     key(&mut rt, Key::Text("t".into()));
     let caret = element(&rt, "caret");
     assert!((caret.rect[0] - caret.target[0]).abs() < 0.5, "no spring: {:?} vs {:?}", caret.rect, caret.target);
 
-    // At the default level the same key leaves the caret mid-flight a frame later.
+    // With the default motion the same key leaves the caret mid-flight a frame later.
     let mut rt = app();
     key(&mut rt, Key::Text("t".into()));
     let caret = element(&rt, "caret");
@@ -364,8 +365,10 @@ fn settings_change_the_theme_and_persist() {
     settle(&mut rt, 1.0);
     press(&mut rt, "font-larger");
     assert_eq!(rt.state.settings.font_size, 30.0);
-    press(&mut rt, "effects-off");
-    assert_eq!(rt.state.settings.effects, EffectsLevel::Off);
+    rt.update(|_, tx| tx.scroll_into_view("set-motion"));
+    settle(&mut rt, 1.0);
+    press(&mut rt, "motion-off");
+    assert_eq!(rt.state.settings.motion, Motion::Off);
 
     key(&mut rt, Key::Escape);
     assert_eq!(rt.state.screen, Screen::Typing, "escape goes back to the test");
@@ -562,29 +565,72 @@ fn a_replay_types_the_test_again_and_returns_to_the_result() {
 }
 
 #[test]
-fn full_effects_place_gpu_effect_slots_and_lower_levels_do_not() {
-    let custom = |effects: EffectsLevel| {
+fn a_glowing_theme_lights_the_typed_line_and_nothing_crackles() {
+    let custom = |theme: &'static str| {
         app_with(move |s| {
             s.update_settings(|x| {
                 x.set_mode(Mode::Custom);
                 x.custom_text = "the quick brown fox".into();
-                x.theme = "rune".into();
-                x.effects = effects;
+                x.theme = theme.into();
             })
         })
     };
-    let mut rt = custom(EffectsLevel::Full);
+    let mut rt = custom("rune");
+    assert!(!has(&rt, "trail"), "nothing glows before the test starts");
     type_text(&mut rt, "thx");
     rt.frame(FRAME);
-    assert!(has(&rt, "lamp") && has(&rt, "trail"), "the caret and the typed line glow");
-    assert!(has(&rt, "zap"), "a mistake crackles");
-    settle(&mut rt, 1.0);
-    assert!(!has(&rt, "zap"), "briefly");
+    assert!(has(&rt, "trail"), "the typed line glows");
+    // The old loud effects are gone: no zap on a mistake, no word flash, no lamp or flame.
+    for gone in ["zap", "flash", "lamp", "flame"] {
+        assert!(!has(&rt, gone), "{gone}");
+    }
 
-    let mut rt = custom(EffectsLevel::Subtle);
+    let mut rt = custom("slate");
     type_text(&mut rt, "thx");
     rt.frame(FRAME);
-    assert!(!has(&rt, "lamp") && !has(&rt, "trail") && !has(&rt, "zap"));
+    assert!(!has(&rt, "trail"), "a plain theme's typed letters don't glow");
+}
+
+#[test]
+fn no_effect_reaches_the_letters_still_to_be_typed() {
+    // Every theme, with every look setting turned up: an edited copy of each.
+    for theme in Theme::builtin() {
+        let id = theme.id.clone();
+        let mut rt = app_with(move |s| {
+            s.update_settings(|x| {
+                x.set_mode(Mode::Custom);
+                x.custom_text = "the quick brown fox jumps over the lazy dog again and again".into();
+                x.theme = id;
+            });
+            for tweak in [
+                Tweak::Ignition(Ignition::Glow),
+                Tweak::Mistakes(ErrorFx::Ember),
+                Tweak::Caret(CaretGlow::Glow),
+                Tweak::Surface(Surface::Grain),
+            ] {
+                s.tweak_theme(tweak);
+            }
+        });
+        type_text(&mut rt, "the quick bx");
+        settle(&mut rt, 0.6);
+        let caret = rt.presented("caret").unwrap().0;
+        let word = element(&rt, "w2").rect;
+        let window = element(&rt, "trail-window").rect;
+        let id = &rt.state.theme().id;
+        assert!(window[0] + window[2] <= caret[0] + caret[2] + 0.5, "{id}: the light stops at the caret: {window:?} vs {caret:?}");
+        assert!(
+            window[1] >= word[1] - 0.5 && window[1] + window[3] <= word[1] + word[3] + 0.5,
+            "{id}: the light stays on the active line: {window:?} vs {word:?}"
+        );
+        // The letters still to be typed sit wholly outside it.
+        for j in 2..5 {
+            let glyph = element(&rt, &format!("2:{j}")).rect;
+            assert!(glyph[0] >= window[0] + window[2] - 0.5, "{id}: letter {j} is under the light");
+        }
+        for gone in ["zap", "flash", "lamp", "flame"] {
+            assert!(!has(&rt, gone), "{id}: {gone}");
+        }
+    }
 }
 
 #[test]
@@ -619,80 +665,79 @@ fn the_pace_ghost_races_at_the_personal_best() {
 }
 
 #[test]
-fn dropping_frames_lowers_the_effects_for_the_session_only() {
+fn dropping_frames_pauses_gpu_effects_for_the_session_only() {
     let mut s = State::ephemeral(9);
-    s.update_settings(|x| x.effects = EffectsLevel::Full);
-    s.limit_effects();
-    assert_eq!(s.effects(), EffectsLevel::Full, "a headless run never judges frame times");
+    s.update_settings(|x| x.theme = "rune".into());
+    s.pause_gpu_effects();
+    assert!(s.gpu_effects(), "a headless run never judges frame times");
 
     s.headless = false;
-    s.limit_effects();
-    assert_eq!(s.effects(), EffectsLevel::Subtle);
-    assert_eq!(s.settings.effects, EffectsLevel::Full, "the saved setting is untouched");
-    assert_eq!(s.store.settings().effects, EffectsLevel::Full);
+    s.pause_gpu_effects();
+    assert!(!s.gpu_effects());
+    assert_eq!(s.settings.theme, "rune", "the theme is untouched");
     assert!(s.notice.as_ref().is_some_and(|(message, _)| message.contains("frames were dropping")));
 
-    // Choosing a level again is a decision that lifts the cap, even the same level.
-    s.update_settings(|x| x.effects = EffectsLevel::Unhinged);
-    assert_eq!(s.effects(), EffectsLevel::Unhinged);
-
-    // At subtle or off there is nothing to lower.
-    s.update_settings(|x| x.effects = EffectsLevel::Subtle);
-    s.notice = None;
-    s.limit_effects();
-    assert!(s.effects_cap.is_none() && s.notice.is_none());
+    // Choosing a theme is a decision that lifts the pause.
+    s.update_settings(|x| x.theme = "neon".into());
+    assert!(s.gpu_effects());
 }
 
 #[test]
-fn keycaps_are_plastic_at_full_effects() {
-    let keyboard = |effects: EffectsLevel| {
+fn keycaps_are_plastic_on_a_theme_that_says_so() {
+    let keyboard = |theme: &'static str| {
         app_with(move |s| {
             s.update_settings(|x| {
                 x.show_keyboard = true;
-                x.effects = effects;
+                x.theme = theme.into();
             })
         })
     };
-    let rt = keyboard(EffectsLevel::Full);
+    let rt = keyboard("rune");
     assert!(has(&rt, "plastic-a") && has(&rt, "plastic-space"));
-    let rt = keyboard(EffectsLevel::Subtle);
+    let rt = keyboard("navy");
     assert!(has(&rt, "key-a") && !has(&rt, "plastic-a"));
 }
 
 #[test]
-fn the_caret_is_a_real_lamp_at_unhinged_on_a_glowing_theme() {
-    let lit = |theme: &'static str, effects: EffectsLevel| {
-        let mut rt = app_with(move |s| {
-            s.update_settings(|x| {
-                x.set_mode(Mode::Custom);
-                x.custom_text = "the quick brown fox".into();
-                x.theme = theme.into();
-                x.effects = effects;
-            })
-        });
-        type_text(&mut rt, "th");
-        rt.frame(FRAME);
-        rt
-    };
-    // One slot, the lamp: it replaces the glow layers rather than adding to them.
-    let mut rt = lit("rune", EffectsLevel::Unhinged);
-    assert!(has(&rt, "lamp") && !has(&rt, "trail"));
-    let lamp = element(&rt, "lamp").rect;
-    let caret = rt.presented("caret").unwrap().0;
-    assert!((lamp[0] - caret[0]).abs() < 12.0, "the lamp hangs over the caret: {lamp:?} vs {caret:?}");
+fn changing_a_built_in_theme_makes_an_edited_copy() {
+    let mut rt = app_with(|s| s.update_settings(|x| x.theme = "rune".into()));
+    press(&mut rt, "nav-settings");
+    settle(&mut rt, 0.5);
+    rt.update(|_, tx| tx.scroll_into_view("set-typed-letters"));
+    settle(&mut rt, 1.0);
 
-    // With an overlay open the lighting pass would let text show through it, so the glow
-    // layers take over until it closes.
-    command_p(&mut rt);
-    assert!(has(&rt, "palette"));
-    assert!(has(&rt, "trail"), "back to the glow while the palette is open");
-    key(&mut rt, Key::Escape);
-    settle(&mut rt, 0.4);
-    assert!(!has(&rt, "trail"));
+    // Choosing what the preset already has changes nothing.
+    press(&mut rt, "ignition-glow");
+    assert_eq!(rt.state.settings.theme, "rune");
 
-    // Quiet themes and lower levels never get one.
-    assert!(has(&lit("rune", EffectsLevel::Full), "trail"));
-    assert!(!has(&lit("slate", EffectsLevel::Unhinged), "trail"));
+    press(&mut rt, "ignition-plain");
+    assert_eq!(rt.state.settings.theme, "rune-edited", "the change went to a copy");
+    assert_eq!(rt.state.theme().name, "Rune (edited)");
+    assert_eq!(rt.state.theme().ignition, Ignition::Plain);
+    let rune = rt.state.themes.iter().find(|t| t.id == "rune").unwrap();
+    assert_eq!(rune.ignition, Ignition::Glow, "the preset is as it was");
+
+    // The next change edits the same copy, and it is all saved.
+    rt.update(|_, tx| tx.scroll_into_view("set-mistakes"));
+    settle(&mut rt, 1.0);
+    press(&mut rt, "mistakes-underline");
+    assert_eq!(rt.state.theme().error_fx, ErrorFx::Underline);
+    assert_eq!(rt.state.settings.theme, "rune-edited");
+    assert_eq!(rt.state.themes.iter().filter(|t| t.custom).count(), 1);
+    let stored = Theme::custom_from_json(&rt.state.store.custom_themes().unwrap(), &Theme::builtin());
+    assert_eq!(stored.len(), 1);
+    assert_eq!((stored[0].ignition, stored[0].error_fx), (Ignition::Plain, ErrorFx::Underline));
+    assert_eq!(stored[0].surface, Surface::Grain, "what was not changed is kept");
+
+    // A colour opens a picker; it changes the copy too.
+    rt.update(|_, tx| tx.scroll_into_view("set-colours"));
+    settle(&mut rt, 1.0);
+    press(&mut rt, "color-accent");
+    assert!(has(&rt, "color-picker"));
+    rt.state.tweak_theme(Tweak::Color(typhra::theme::ColorSlot::Accent, rune::oklch(0.6, 0.2, 260.0)));
+    rt.frame(FRAME);
+    assert_eq!(rt.state.settings.theme, "rune-edited");
+    assert!(has(&rt, "color-picker"), "the picker stays open while you edit");
 }
 
 #[test]
@@ -717,34 +762,29 @@ fn the_selection_pill_follows_the_chosen_mode() {
 }
 
 #[test]
-fn glass_gets_a_mesh_background_and_a_frosted_mode_bar_at_full_effects() {
-    let themed = |theme: &'static str, effects: EffectsLevel| {
-        app_with(move |s| {
-            s.update_settings(|x| {
-                x.theme = theme.into();
-                x.effects = effects;
-            })
-        })
-    };
-    let rt = themed("glass", EffectsLevel::Full);
+fn glass_gets_a_mesh_background_and_a_frosted_mode_bar() {
+    let themed = |theme: &'static str| app_with(move |s| s.update_settings(|x| x.theme = theme.into()));
+    let rt = themed("glass");
     assert!(has(&rt, "mesh"));
     assert!(element(&rt, "mode-bar").backdrop_blur > 1.0, "the mode bar frosts what is behind it");
 
-    // At the calm default there is nothing behind it to frost, and on a flat theme never.
-    let rt = themed("glass", EffectsLevel::Subtle);
+    // With GPU effects paused there is nothing behind it to frost, and on a flat theme never.
+    let mut rt = themed("glass");
+    rt.update(|s, _| s.gpu_paused = true);
+    rt.frame(FRAME);
     assert!(!has(&rt, "mesh"));
     assert_eq!(element(&rt, "mode-bar").backdrop_blur, 0.0);
-    let rt = themed("slate", EffectsLevel::Full);
+    let rt = themed("slate");
     assert!(!has(&rt, "mesh"));
     assert_eq!(element(&rt, "mode-bar").backdrop_blur, 0.0);
 }
 
 #[test]
-fn a_new_best_counts_up_before_the_full_effects_burst() {
+fn a_new_best_counts_up_before_the_big_celebration() {
     let mut rt = app_with(|s| {
         s.update_settings(|x| {
             x.set_mode(Mode::Words(10));
-            x.effects = EffectsLevel::Full;
+            x.theme = "rune".into();
             x.show_live_wpm = true;
         });
         typhra::demo::finish(s, typhra::demo::Typist::flawless(50.0));
@@ -767,7 +807,7 @@ fn a_new_best_counts_up_before_the_full_effects_burst() {
     assert!(0 < first && first < later && later < outcome.record.result.wpm.round() as u32);
     settle(&mut rt, 0.55);
     assert!(has(&rt, "pb-badge") && has(&rt, "spark0"));
-    assert!(!has(&rt, "pb-sparkles") && !has(&rt, "shockwave"));
+    assert!(has(&rt, "pb-underline"));
     settle(&mut rt, 2.0);
     // The headline landed where the results put it, showing the real number.
     let shown = element(&rt, "result-wpm");
@@ -885,8 +925,8 @@ fn an_icon_springs_up_when_pointed_at_and_settles_back() {
 }
 
 #[test]
-fn with_effects_off_icons_do_not_move() {
-    let mut rt = app_with(|s| s.update_settings(|x| x.effects = typhra_core::EffectsLevel::Off));
+fn with_motion_off_icons_do_not_move() {
+    let mut rt = app_with(|s| s.update_settings(|x| x.motion = Motion::Off));
     let (x, y) = rt.find("nav-stats").expect("the stats icon is there");
     rt.pointer_move(x, y);
     settle(&mut rt, 0.8);
@@ -991,12 +1031,150 @@ fn a_screen_changed_from_the_command_palette_still_comes_in() {
 }
 
 #[test]
-fn with_effects_off_screens_cut() {
-    let mut rt = app_with(|s| s.update_settings(|x| x.effects = EffectsLevel::Off));
+fn with_motion_off_screens_cut() {
+    let mut rt = app_with(|s| s.update_settings(|x| x.motion = Motion::Off));
     settle(&mut rt, 0.2);
     press(&mut rt, "nav-settings");
     rt.frame(FRAME);
     let ([x, ..], opacity) = drawn(&rt, "settings");
     assert!(x.abs() < 0.5 && opacity > 0.99, "there at once: {x}, {opacity}");
     assert!(rt.presented("typing").is_none_or(|(_, opacity)| opacity < 0.01), "and the old screen is not");
+}
+
+fn double_press(rt: &mut Runtime<State>, key: &str) {
+    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("nothing to press at {key:?}"));
+    rt.pointer_move(x, y);
+    for _ in 0..2 {
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+    }
+    rt.frame(FRAME);
+}
+
+fn edited_rune_in_settings() -> Runtime<State> {
+    let mut rt = app_with(|s| {
+        s.update_settings(|x| x.theme = "rune".into());
+        s.tweak_theme(Tweak::Ignition(Ignition::Plain));
+    });
+    press(&mut rt, "nav-settings");
+    settle(&mut rt, 0.5);
+    rt.update(|_, tx| tx.scroll_into_view("set-theme"));
+    settle(&mut rt, 1.0);
+    rt
+}
+
+#[test]
+fn double_clicking_your_own_theme_renames_it_in_place() {
+    let mut rt = edited_rune_in_settings();
+    // Built-in themes keep their name: a double-click only chooses them.
+    double_press(&mut rt, "theme-neon");
+    assert!(!rt.state.renaming_theme && !has(&rt, "theme-rename"));
+    press(&mut rt, "theme-rune-edited");
+
+    double_press(&mut rt, "theme-rune-edited");
+    settle(&mut rt, 0.1);
+    assert!(has(&rt, "theme-rename"), "the swatch's label became a field");
+    assert_eq!(rt.state.theme_name.text, "Rune (edited)");
+    for _ in 0.."(edited)".len() {
+        key(&mut rt, Key::Backspace);
+    }
+    type_text(&mut rt, "by night");
+    assert_eq!(rt.state.screen, Screen::Settings, "typing in the field never starts a test");
+    assert_eq!(rt.state.theme().name, "Rune (edited)", "nothing changes until Enter");
+    key(&mut rt, Key::Enter);
+    settle(&mut rt, 0.1);
+    assert!(!rt.state.renaming_theme && !has(&rt, "theme-rename"));
+    assert_eq!(rt.state.theme().name, "Rune by night");
+    assert_eq!(rt.state.settings.theme, "rune-edited", "the id stays, so nothing loses track of it");
+    let stored = Theme::custom_from_json(&rt.state.store.custom_themes().unwrap(), &Theme::builtin());
+    assert_eq!((stored[0].id.as_str(), stored[0].name.as_str()), ("rune-edited", "Rune by night"));
+
+    // Escape puts the name back and stays on settings.
+    double_press(&mut rt, "theme-rune-edited");
+    settle(&mut rt, 0.1);
+    type_text(&mut rt, "zzz");
+    key(&mut rt, Key::Escape);
+    assert_eq!(rt.state.screen, Screen::Settings);
+    assert!(!rt.state.renaming_theme);
+    assert_eq!(rt.state.theme().name, "Rune by night");
+
+    // A name in use keeps the field open after Enter and says why.
+    double_press(&mut rt, "theme-rune-edited");
+    settle(&mut rt, 0.1);
+    for _ in 0.."Rune by night".len() {
+        key(&mut rt, Key::Backspace);
+    }
+    type_text(&mut rt, "slate");
+    key(&mut rt, Key::Enter);
+    assert!(rt.state.renaming_theme, "still open to fix it");
+    assert!(rt.state.notice.as_ref().is_some_and(|(message, _)| message.contains("already called")));
+    // Clicking away gives up on it.
+    press(&mut rt, "nav-settings");
+    settle(&mut rt, 0.1);
+    assert!(!rt.state.renaming_theme);
+    assert_eq!(rt.state.theme().name, "Rune by night");
+}
+
+#[test]
+fn the_palette_can_rename_your_own_theme() {
+    let mut rt = app_with(|s| {
+        s.update_settings(|x| x.theme = "rune".into());
+        s.tweak_theme(Tweak::Ignition(Ignition::Plain));
+    });
+    command_p(&mut rt);
+    type_text(&mut rt, "rename");
+    key(&mut rt, Key::Enter);
+    settle(&mut rt, 0.5);
+    assert_eq!(rt.state.screen, Screen::Settings);
+    assert!(has(&rt, "theme-rename"));
+    type_text(&mut rt, " 2");
+    key(&mut rt, Key::Enter);
+    assert_eq!(rt.state.theme().name, "Rune (edited) 2");
+}
+
+#[test]
+fn a_theme_name_must_be_new_and_not_empty() {
+    let mut s = State::ephemeral(5);
+    assert!(s.rename_theme("Mine").is_err(), "a built-in theme keeps its name");
+    s.update_settings(|x| x.theme = "neon".into());
+    s.tweak_theme(Tweak::Caret(CaretGlow::Plain));
+    assert!(s.rename_theme("  ").is_err());
+    assert!(s.rename_theme("slate").unwrap_err().contains("already called"));
+    assert!(s.rename_theme("Neon (edited)").is_ok(), "its own name is fine");
+    assert!(s.rename_theme("  Night drive ").is_ok());
+    assert_eq!(s.theme().name, "Night drive");
+}
+
+#[test]
+fn copying_a_theme_as_json_brings_it_back_through_import() {
+    let clipboard = rune::clipboard::memory();
+    let mut rt = app_with(|s| {
+        s.update_settings(|x| x.theme = "glass".into());
+        s.tweak_theme(Tweak::Surface(Surface::Grain));
+        s.tweak_theme(Tweak::Mistakes(ErrorFx::Ember));
+        s.rename_theme("Frost").unwrap();
+    });
+    rt.use_clipboard(&clipboard);
+    press(&mut rt, "nav-settings");
+    settle(&mut rt, 0.5);
+    rt.update(|_, tx| tx.scroll_into_view("set-theme"));
+    settle(&mut rt, 1.0);
+    press(&mut rt, "theme-copy");
+    settle(&mut rt, 0.1);
+    let json = clipboard.text().expect("the theme is on the clipboard").to_string();
+    assert!(rt.state.notice.as_ref().is_some_and(|(message, _)| message.contains("copied")));
+
+    // Into a fresh app, as on another device.
+    let mut other = State::ephemeral(6);
+    other.import_theme(&json).unwrap();
+    let t = other.theme();
+    assert_eq!(t.name, "Frost");
+    assert_eq!((t.surface, t.error_fx, t.ignition), (Surface::Grain, ErrorFx::Ember, Ignition::Glow));
+    assert_eq!(t.accent.hex(), rt.state.theme().accent.hex());
+
+    // A built-in theme copies too, every setting written out.
+    let s = State::ephemeral(7);
+    let v: serde_json::Value = serde_json::from_str(&s.theme_json()).unwrap();
+    assert_eq!(v["name"], "Navy");
+    assert_eq!(v["effects"]["caret"], "plain");
 }

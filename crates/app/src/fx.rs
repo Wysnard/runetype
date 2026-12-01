@@ -1,6 +1,6 @@
 //! The motion language's hidden state: *heat*, a flow meter that rises with sustained fast,
-//! clean typing and cools when you pause or slip (CONCEPT.md §3). Views read it to scale the
-//! caret's glow and, at higher effects levels, the background.
+//! clean typing and cools when you pause or slip (CONCEPT.md §3). It pitches the key sounds;
+//! nothing on screen follows it, so the page looks the same at every speed.
 
 /// Heat loses half its value every this many seconds without a key.
 const HALF_LIFE: f64 = 1.2;

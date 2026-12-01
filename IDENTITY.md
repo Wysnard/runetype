@@ -131,7 +131,7 @@ Everything can be done without the mouse.
 - **Every icon is named when you point at it or Tab to it:** a faint plate fades in behind it,
   the icon springs a little larger (with a slight overshoot) in the text colour, and a small
   label in the text colour drops in just under it with its name. A press sinks the button a
-  little. With effects off nothing moves, but the plate and the label still show.
+  little. With motion off nothing moves, but the plate and the label still show.
   Nothing is named at rest. Screen readers read the same names.
 
 ## 4. Voice
