@@ -37,14 +37,19 @@ fn title(look: &Look, key: &'static str, name: &'static str) -> El {
 }
 
 /// The logo, top left: the yellow key with its T, and the name beside it (assets/logo). The
-/// key keeps its own colours in every theme; the name takes the theme's text colour.
+/// key keeps its own colours in every theme; the name takes the theme's text colour. It is
+/// also the way home: pressing it opens a fresh practice test, like the menu's Practice.
 fn logo(look: &Look) -> El {
-    row()
+    look.tab_stop(row())
         .key("logo")
-        .role("img")
-        .label("Typhra")
+        .role("link")
+        .label("Typhra, practice")
         .gap(12.0)
         .center_y()
+        .radius(8.0)
+        .cursor(rune::Cursor::Pointer)
+        .press_scale(if look.moves() { 0.97 } else { 1.0 })
+        .on_press(|s: &mut State| s.go(Screen::Typing))
         .child(rune::icon(&crate::ui::KEY, 30.0))
         .child(text("Typhra").font(TextStyle::new(22.0, 700.0).tracking(-0.01 * 22.0)).color(look.t.text))
 }

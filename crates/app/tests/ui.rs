@@ -856,8 +856,8 @@ fn tab_moves_through_the_controls_and_enter_presses_the_focused_one() {
     settle(&mut rt, 0.2);
     assert!(rt.state.has_focus, "the first tab focuses the reset button");
 
-    // On from the reset button: the menu (Practice, Stats, Settings), then the mode bar.
-    for _ in 0..4 {
+    // On from the reset button: the logo, the menu (Practice, Stats, Settings), then the mode bar.
+    for _ in 0..5 {
         key(&mut rt, Key::Tab);
         settle(&mut rt, 0.1);
     }
@@ -872,6 +872,16 @@ fn tab_moves_through_the_controls_and_enter_presses_the_focused_one() {
     key(&mut rt, Key::Enter);
     settle(&mut rt, 0.2);
     assert_eq!(rt.state.screen, Screen::Settings);
+}
+
+#[test]
+fn the_logo_takes_you_home_to_practice() {
+    let mut rt = app();
+    rt.state.go(Screen::Stats);
+    settle(&mut rt, 1.0);
+    press(&mut rt, "logo");
+    assert_eq!(rt.state.screen, Screen::Typing);
+    assert_eq!(element(&rt, "logo").role, "link");
 }
 
 #[test]
@@ -949,8 +959,10 @@ fn the_menu_is_icons_named_when_focused() {
     let mut rt = app();
     settle(&mut rt, 0.2);
     assert!(!has(&rt, "tooltip"), "nothing is named at rest");
-    key(&mut rt, Key::Tab);
-    key(&mut rt, Key::Tab);
+    // The reset button, then the logo, then the menu.
+    for _ in 0..3 {
+        key(&mut rt, Key::Tab);
+    }
     settle(&mut rt, 0.2);
     assert!(element(&rt, "nav-test").focused);
     assert_eq!(element(&rt, "tooltip-text").text.as_deref(), Some("Practice"));
