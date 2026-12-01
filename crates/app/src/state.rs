@@ -141,6 +141,10 @@ pub struct State {
     /// label under it names it (`view::tooltip`), since icon buttons carry no text of their own.
     pub hovered: Option<(String, String)>,
     pub focused: Option<(String, String)>,
+    /// For each icon button (by key) that has been hovered or focused: how many times, and
+    /// when on the frame clock the last time began. Each time, its icon plays its move
+    /// (`Look::icon_button`).
+    pub icon_plays: std::collections::HashMap<String, (u32, f64)>,
     /// Whether the chrome is hidden right now; `poll` keeps it in step with [`State::focused`].
     pub chrome_hidden: bool,
     pub heat: Heat,
@@ -268,6 +272,7 @@ impl State {
             hovered_link: None,
             focused_link: None,
             hovered: None,
+            icon_plays: Default::default(),
             focused: None,
             chrome_hidden: false,
             heat: Heat::default(),
@@ -479,6 +484,20 @@ impl State {
             // The results screen is only reached by finishing a test.
             Screen::Results if self.outcome.is_none() => {}
             _ => self.show(screen),
+        }
+    }
+
+    /// Records that the icon button `button` (key, name) became, or stopped being, hovered or
+    /// focused: `slot` picks which. Turning off clears the slot only if it still holds that
+    /// button (another one may already have taken it).
+    pub(crate) fn point_at(&mut self, slot: fn(&mut State) -> &mut Option<(String, String)>, button: &(String, String), on: bool) {
+        if on {
+            *slot(self) = Some(button.clone());
+            let clock = self.clock;
+            let plays = self.icon_plays.entry(button.0.clone()).or_default();
+            *plays = (plays.0.wrapping_add(1), clock);
+        } else if slot(self).as_ref().is_some_and(|(k, _)| *k == button.0) {
+            *slot(self) = None;
         }
     }
 
