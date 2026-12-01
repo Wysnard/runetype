@@ -8,26 +8,28 @@ pub mod settings;
 pub mod stats;
 pub mod typing;
 
-use rune::{Cursor, Cx, El, TextStyle, col, el, row, spacer, text};
-use typhra_core::{Mode, Phase};
+use rune::{Cx, El, TextStyle, col, el, row, spacer, text};
+use rune::{Spring, Transition};
+use typhra_core::{EffectsLevel, Mode, Phase};
 
 use crate::state::{Overlay, Screen, State};
 use crate::ui::{Look, chord};
 
-fn nav(look: &Look, key: &'static str, label: &'static str, current: bool, to: Screen) -> El {
-    let font = if current { look.ui_strong(15.0) } else { look.ui(15.0) };
-    look.tab_stop(row())
-        .key(key)
-        .role("button")
-        .label(label)
-        .h(32.0)
-        .px(4.0)
-        .center_y()
-        .radius(6.0)
-        .cursor(Cursor::Pointer)
-        .hover_fill(look.t.text.alpha(0.06))
-        .on_press(move |s: &mut State| s.go(to))
-        .child(text(label).font(font).color(if current { look.t.text } else { look.t.sub }))
+/// The menu's buttons: key, icon, name, the screen it opens.
+const MENU: [(&str, &crate::icons::Glyph, &str, Screen); 3] = [
+    ("nav-test", &crate::icons::PRACTICE, "Practice", Screen::Typing),
+    ("nav-stats", &crate::icons::STATS, "Stats", Screen::Stats),
+    ("nav-settings", &crate::icons::SETTINGS, "Settings", Screen::Settings),
+];
+
+/// One of the menu's icons: the screen you are on in the text colour, the others muted.
+fn nav(s: &State, look: &Look, (key, glyph, label, to): (&str, &'static crate::icons::Glyph, &str, Screen)) -> El {
+    let current = match to {
+        Screen::Typing => matches!(s.screen, Screen::Typing | Screen::Results),
+        other => s.screen == other,
+    };
+    let ink = if current { look.t.text } else { look.t.sub };
+    look.icon_button(s, key, glyph, label, ink, (36.0, 20.0)).on_press(move |s: &mut State| s.go(to))
 }
 
 fn title(look: &Look, key: &'static str, name: &'static str) -> El {
@@ -50,13 +52,7 @@ fn logo(look: &Look) -> El {
 /// The top of the page: the logo on the left, the menu on the right whenever you are not
 /// typing. While a test runs the countdown takes the logo's place.
 fn header(s: &State, look: &Look, hidden: bool) -> El {
-    let menu = row()
-        .key("header")
-        .gap(18.0)
-        .center_y()
-        .child(nav(look, "nav-test", "Practice", matches!(s.screen, Screen::Typing | Screen::Results), Screen::Typing))
-        .child(nav(look, "nav-stats", "Stats", s.screen == Screen::Stats, Screen::Stats))
-        .child(nav(look, "nav-settings", "Settings", s.screen == Screen::Settings, Screen::Settings));
+    let menu = row().key("header").gap(4.0).center_y().children(MENU.map(|item| nav(s, look, item)));
     let menu = if hidden { menu.opacity(0.0).inert() } else { menu.opacity(1.0) };
     let mut bar = row().key("top").w_full().h(96.0).px(look.gutter).center_y();
     // The logo gives way to the countdown, which sits in the same place.
@@ -84,7 +80,7 @@ fn footer(s: &State, look: &Look) -> El {
             }
         }
         Screen::Results => {
-            hints = hints.child(look.hint(&["Tab", "Enter"], "go again"));
+            hints = hints.child(look.hint(&["Tab", "Enter"], "next test"));
         }
         Screen::Stats | Screen::Settings => hints = hints.child(look.hint(&["Esc"], "back to practice")),
     }
@@ -97,6 +93,38 @@ fn footer(s: &State, look: &Look) -> El {
         line = line.child(spacer()).child(text(message.clone()).key("notice").role("status").font(look.ui(14.0)).color(look.t.text));
     }
     col().key("footer").w_full().px(look.gutter).pb(22.0).child(line)
+}
+
+/// The name of the icon button under the pointer (or else the one with keyboard focus), in a
+/// small label just under it. None while nothing is pointed at, or while a test runs.
+fn tooltip(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
+    let (key, name) = s.hovered.as_ref().or(s.focused.as_ref())?;
+    if s.chrome_hidden && !s.has_focus {
+        return None;
+    }
+    // The button may have just left the page (a screen change): no label then.
+    cx.layout_size(key)?;
+    let label = row()
+        .key("tooltip")
+        .role("tooltip")
+        .anchored(key.clone(), rune::Side::Bottom, rune::Align::Center, 6.0)
+        .h(26.0)
+        .px(9.0)
+        .center_y()
+        .radius(6.0)
+        .fill(look.t.text)
+        .inert()
+        .child(text(name.clone()).key("tooltip-text").font(look.ui_strong(13.0)).color(look.t.bg));
+    if look.effects == EffectsLevel::Off {
+        return Some(label);
+    }
+    // It drops in from just under the icon as it fades in, and only fades as it goes.
+    let enter = Transition::offset(0.0, -4.0).combined(Transition::opacity());
+    Some(
+        label
+            .transition(Transition::asymmetric(enter, Transition::opacity()))
+            .transition_motion(Spring::new(0.2, 0.0), Spring::new(0.08, 0.0)),
+    )
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -126,6 +154,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         Overlay::CustomText => layer.push(dialogs::custom_text(s, &look)),
         Overlay::ThemeImport => layer.push(dialogs::theme_import(s, &look)),
     }
+    layer.extend(tooltip(s, cx, &look));
     el().key("root")
         .w_full()
         .h_full()

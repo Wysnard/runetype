@@ -10,7 +10,7 @@ use typhra_core::{CaretStyle, CharState, EffectsLevel, Funbox, Mode, Phase, Quot
 
 use crate::state::State;
 use crate::theme::{ErrorFx, Ignition, Surface};
-use crate::ui::{Look, MEASURE, RESTART};
+use crate::ui::{Look, MEASURE};
 use crate::view::keyboard;
 
 /// Lines of text shown at once; the active line is the middle one once past the first.
@@ -169,7 +169,10 @@ fn replay_bar(s: &State, look: &Look) -> El {
                 .on_press(move |s: &mut State| crate::replay::set_speed(s, option)),
         );
     }
-    bar.child(look.rule()).child(look.chip("replay-stop", "back to result", false).on_press(crate::replay::stop))
+    bar.child(look.rule()).child(
+        look.icon_button(s, "replay-stop", &crate::icons::BACK, "Back to the result", look.t.sub, (32.0, 18.0))
+            .on_press(crate::replay::stop),
+    )
 }
 
 /// The countdown, top left: seconds left in a time test, words left otherwise, words typed
@@ -212,27 +215,15 @@ pub fn time_line(s: &State, look: &Look) -> El {
         .inert()
 }
 
-/// The reset button under the passage: it starts the next test (new words). The first Tab
-/// focuses it and Enter presses it.
-/// While a test runs it is hidden until Tab brings it up.
+/// The restart button under the passage: it starts a new test (new words). The first Tab
+/// focuses it and Enter presses it. While a test runs it is hidden until Tab brings it up.
 fn restart_button(s: &State, look: &Look) -> El {
-    let focused = s.has_focus;
-    let shown = s.tab_armed || focused || !s.chrome_hidden;
-    let button = look
-        .tab_stop(row())
-        .key("reset")
-        .role("button")
-        .label("Next test")
-        .size(40.0, 40.0)
-        .center()
-        .radius(8.0)
-        .cursor(rune::Cursor::Pointer)
-        .hover_fill(look.t.text.alpha(0.06))
-        .on_press_tx(|s: &mut State, tx| {
+    let shown = s.tab_armed || s.has_focus || !s.chrome_hidden;
+    let button =
+        look.icon_button(s, "reset", &crate::icons::RESTART, "Restart", look.t.sub, (40.0, 20.0)).on_press_tx(|s: &mut State, tx| {
             s.new_test();
             tx.blur();
-        })
-        .child(rune::icon(&RESTART, 20.0).color(look.t.sub));
+        });
     if shown { button.opacity(1.0) } else { button.opacity(0.0).inert() }
 }
 

@@ -30,7 +30,7 @@ motion and effects of the optional themes.
   measured glyph positions, so any font works, monospace or not.
 - **Results:** a word chart first (one block per word: wide is slow, tall is fast, the accent
   colour marks a mistake), then words a minute, accuracy, consistency and mistakes in one ruled
-  row. From there: go again (a new test), a drill of the words that were slow or wrong, a
+  row. From there: the next test, the same test again, a drill of the words that were slow or wrong, a
   replay of the run at 1×, 2× or 4×, and (on desktop, with `ffmpeg` installed) export of that
   replay as a video.
 - **Stats:** totals, personal bests per kind of test, speed and accuracy test by test, a
@@ -38,7 +38,7 @@ motion and effects of the optional themes.
   bias practice words toward them).
 - **Look:** eight themes (Navy is the default; Slate is the old charcoal and yellow, Paper is
   light; Rune, Neon, Glass, Chrome and Terminal add materials), themes importable from JSON,
-  any installed font for the whole app, three caret shapes,
+  any installed font for the whole app, three caret shapes, two icon sets (cut and round),
   and an **Effects** level: `off · subtle · full · unhinged` (subtle by default; full and above
   add GPU glow, error zaps, grain and plastic keycaps through `rune-fx`; unhinged on a glowing
   theme turns the caret into a real lamp with `rune-light`). If frames start dropping, the
@@ -52,7 +52,7 @@ motion and effects of the optional themes.
 
 | Key | Does |
 | --- | --- |
-| `Tab` then `Enter` | next test with new words (the first `Tab` focuses the reset button) |
+| `Tab` then `Enter` | next test with new words (the first `Tab` focuses the restart button) |
 | `Tab` / `Shift` + `Tab` | move on through the mode bar, the menu and the actions; `Enter` presses |
 | `Esc` | next test too |
 | `Ctrl`/`Option` + `Backspace` | delete the word |

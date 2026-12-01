@@ -57,6 +57,28 @@ impl CaretStyle {
     }
 }
 
+/// How the app's icons are drawn. Both sets hold the same icons.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IconStyle {
+    /// Square-ended lines with sharp corners and no curves.
+    #[default]
+    Cut,
+    /// Rounded lines, with circles and curves.
+    Round,
+}
+
+impl IconStyle {
+    pub const ALL: [IconStyle; 2] = [IconStyle::Cut, IconStyle::Round];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            IconStyle::Cut => "cut",
+            IconStyle::Round => "round",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum KeyboardLayout {
@@ -211,6 +233,7 @@ pub struct Settings {
     pub font_size: f32,
     pub effects: EffectsLevel,
     pub caret: CaretStyle,
+    pub icons: IconStyle,
     pub show_keyboard: bool,
     pub keyboard_layout: KeyboardLayout,
     pub show_live_wpm: bool,
@@ -247,6 +270,7 @@ impl Default for Settings {
             font_size: 28.0,
             effects: EffectsLevel::Subtle,
             caret: CaretStyle::Line,
+            icons: IconStyle::Cut,
             show_keyboard: false,
             keyboard_layout: KeyboardLayout::Qwerty,
             show_live_wpm: false,
@@ -357,6 +381,8 @@ mod tests {
         let s = Settings::from_json(r#"{"theme":"paper","some_future_field":[1,2,3]}"#);
         assert_eq!(s.theme, "paper");
         assert_eq!(s.mode, Mode::Time(30));
+        assert_eq!(s.icons, IconStyle::Cut, "a file from before the icon sets takes the default");
+        assert_eq!(Settings::from_json(r#"{"icons":"round"}"#).icons, IconStyle::Round);
     }
 
     #[test]

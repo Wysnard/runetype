@@ -2,7 +2,7 @@
 
 use rune::{Cx, El, ScrollSpec, col, el, row, text};
 use typhra_core::config::FONT_SIZE_RANGE;
-use typhra_core::{CaretStyle, EffectsLevel, Funbox, KeyboardLayout, Settings, SoundPack, StopOnError, WordList};
+use typhra_core::{CaretStyle, EffectsLevel, Funbox, IconStyle, KeyboardLayout, Settings, SoundPack, StopOnError, WordList};
 
 use crate::state::State;
 use crate::ui::Look;
@@ -226,6 +226,13 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             "Caret",
             "The shape of the caret.",
             choices(look, "caret", &CaretStyle::ALL.map(|v| (v, v.label())), x.caret, |x, v| x.caret = v),
+        ))
+        .child(setting(
+            look,
+            "icons",
+            "Icons",
+            "How the icons are drawn: cut has square ends and sharp corners, round has curves.",
+            choices(look, "icons", &IconStyle::ALL.map(|v| (v, v.label())), x.icons, |x, v| x.icons = v),
         ))
         .child(setting(
             look,

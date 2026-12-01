@@ -31,7 +31,7 @@ things that stay the same in every theme:
 
 1. **The clean typing screen.** While you type there are three things on screen: the passage, a
    countdown number, and a thin line along the top edge that grows with elapsed time. Nothing
-   else, unless you press Tab to bring up the reset button.
+   else, unless you press Tab to bring up the restart button.
 2. **The word chart.** Results show the run as one block for each word: wide is slow, tall is
    fast, and colour marks a mistake. It tells you which words to practise, and "Practise the slow
    words" turns it into the next test.
@@ -39,8 +39,8 @@ things that stay the same in every theme:
    rules. The countdown is the only number on the typing screen.
 
 **Results layout:** the word chart fills the top half, with a dashed line at your average. Under
-it, one ruled row holds words a minute (largest), accuracy, consistency and mistakes. Actions
-are underlined text below.
+it, one ruled row holds words a minute (largest), accuracy, consistency and mistakes. The actions
+are a row of icons centred below, with the line naming the test under them.
 
 ## 3. Visual principles
 
@@ -55,8 +55,7 @@ are underlined text below.
   (cut out of the band), never on a tint of the accent.
 - **The mode bar is kept from the original app.** One centred row above the passage: the punctuation and
   numbers toggles, the five modes, then the lengths, in a rounded band with the current choices
-  tinted. Only its colours change. Actions elsewhere (for example "Go again" on the results
-  screen) are underlined text.
+  tinted. Only its colours change. Actions elsewhere are icons (§3c).
 - **One typeface.** The passage, the numerals and every control are in the same font: Sometype
   Mono (open-licensed) unless you pick another. Choosing a font in Settings changes all of
   it at once, on every screen. (The mockups still show Archivo for the interface and
@@ -83,11 +82,13 @@ labelled "percent loaded". It uses the saved theme's colours. Mockup:
 
 Everything can be done without the mouse.
 
-- **Reset button.** A small ↻ button sits centred under the passage. The first Tab focuses
-  it and Enter starts the next test with new words, so the next test is always *Tab, Enter*. While typing the
-  button is hidden; pressing Tab shows it already focused, and any other key carries on typing.
-- **Results.** The first Tab focuses "Go again" (the results screen's reset: it starts the next test), so *Tab, Enter*
-  goes again here too.
+- **Restart button.** One small icon button sits centred under the passage: restart, which
+  starts a new test with new words. The first Tab focuses it and Enter presses it, so the next
+  test is always *Tab, Enter*. While typing the button is hidden; pressing Tab shows it already
+  focused, and any other key carries on typing. (Starting over with the same words is "repeat
+  test" in the commands, and "Repeat this test" on the results.)
+- **Results.** The first Tab focuses "Next test", so *Tab, Enter* starts the next test here
+  too. "Repeat this test", beside it, loads the test you just took again: the same words.
 - **Tab moves, Enter chooses.** After that first Tab, Tab and ⇧ Tab move a focus outline through
   everything else you can choose: the mode bar, the menu and the results actions.
 - **Shortcut line.** Whenever you are not typing, a line along the bottom names the keys (*Tab
@@ -110,6 +111,28 @@ Everything can be done without the mouse.
   test runs, the countdown takes its place.
 - The options that were explored are in `design/set-aside/icon-options.html` and
   `design/set-aside/icon-agents/`.
+
+## 3c. Icons
+
+- **Seventeen icons, two sets.** Each icon is drawn on a 24-unit square in one colour, taken from
+  the text around it, so it follows every theme. **Cut** is the default: square-ended lines two
+  units thick, sharp corners, no curves (the weight of the ruled lines). **Round** has the same
+  icons with rounded lines and curves. "Icons" in Settings chooses between them.
+- The icons: next test, restart, repeat, slow words, replay, export, back, close, commands, practice,
+  stats, settings, and the five modes. Source: `crates/app/src/icons.rs`; the drawings, and what
+  each one shows, are in [design/app-icons.html](design/app-icons.html).
+- **Icons replace words where an action repeats.** The menu (practice, stats, settings; the
+  screen you are on in the text colour), the restart button under the passage, the results
+  actions (next test, repeat this test, slow words, replay, export), "back to the result" in the replay bar, and
+  close in the dialogs.
+- **Words stay where the word is the content:** the mode bar (half of it is numbers), the
+  commands list, the shortcut line and Settings. "Practise these keys" on Stats stays
+  underlined text.
+- **Every icon is named when you point at it or Tab to it:** a faint plate fades in behind it,
+  the icon springs a little larger (with a slight overshoot) in the text colour, and a small
+  label in the text colour drops in just under it with its name. A press sinks the button a
+  little. With effects off nothing moves, but the plate and the label still show.
+  Nothing is named at rest. Screen readers read the same names.
 
 ## 4. Voice
 

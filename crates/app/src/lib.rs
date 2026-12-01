@@ -12,6 +12,7 @@ pub mod export;
 pub mod fonts;
 pub mod fx;
 pub mod gfx;
+pub mod icons;
 pub mod input;
 pub mod palette;
 pub mod platform;

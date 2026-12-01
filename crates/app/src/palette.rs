@@ -2,7 +2,7 @@
 //! app can be driven without leaving the keyboard.
 
 use rune::{Cx, El, Key, KeyEvent, TextEdit, Tx, col, el, row, spacer, text, text_input};
-use typhra_core::{CaretStyle, EffectsLevel, Funbox, KeyboardLayout, Mode, QuoteLen, SoundPack, StopOnError, WordList};
+use typhra_core::{CaretStyle, EffectsLevel, Funbox, IconStyle, KeyboardLayout, Mode, QuoteLen, SoundPack, StopOnError, WordList};
 
 use crate::state::{Overlay, Screen, State};
 use crate::ui::Look;
@@ -22,6 +22,7 @@ pub enum Action {
     Theme(String),
     Effects(EffectsLevel),
     Caret(CaretStyle),
+    Icons(IconStyle),
     Font(String),
     FontSize(f32),
     Keyboard,
@@ -67,7 +68,7 @@ pub fn commands(s: &State) -> Vec<Command> {
     let current = |on: bool| if on { "current" } else { "" };
 
     add("new test".into(), "", Action::NewTest);
-    add("restart test".into(), "", Action::Restart);
+    add("repeat test (the same words)".into(), "", Action::Restart);
     for secs in Mode::TIMES {
         add(format!("mode: time {secs}"), current(x.mode == Mode::Time(secs)), Action::Mode(Mode::Time(secs)));
     }
@@ -94,6 +95,9 @@ pub fn commands(s: &State) -> Vec<Command> {
     }
     for caret in CaretStyle::ALL {
         add(format!("caret: {}", caret.label()), current(x.caret == caret), Action::Caret(caret));
+    }
+    for icons in IconStyle::ALL {
+        add(format!("icons: {}", icons.label()), current(x.icons == icons), Action::Icons(icons));
     }
     add("font size: larger".into(), "", Action::FontSize(2.0));
     add("font size: smaller".into(), "", Action::FontSize(-2.0));
@@ -202,6 +206,7 @@ pub fn run(s: &mut State, action: Action, tx: &mut Tx) {
         Action::Theme(id) => s.update_settings(|x| x.theme = id),
         Action::Effects(level) => s.update_settings(|x| x.effects = level),
         Action::Caret(caret) => s.update_settings(|x| x.caret = caret),
+        Action::Icons(icons) => s.update_settings(|x| x.icons = icons),
         Action::Font(name) => s.update_settings(|x| x.font_family = name),
         Action::FontSize(delta) => s.update_settings(|x| x.font_size += delta),
         Action::Keyboard => s.update_settings(|x| x.show_keyboard = !x.show_keyboard),
@@ -358,6 +363,7 @@ mod tests {
     fn every_term_must_match_and_word_starts_rank_first() {
         let s = State::ephemeral(1);
         assert_eq!(labels(&s, "theme pa"), ["theme: paper"]);
+        assert_eq!(labels(&s, "icons"), ["icons: cut", "icons: round"]);
         let time = labels(&s, "time");
         assert_eq!(time[..4], ["mode: time 15", "mode: time 30", "mode: time 60", "mode: time 120"]);
         assert!(labels(&s, "zzzz").is_empty());
