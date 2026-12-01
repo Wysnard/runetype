@@ -365,7 +365,11 @@ fn search(s: &State, look: &Look) -> El {
         .align_y(rune::Align::Center)
         .on_edit(|s: &mut State| &mut s.settings_query)
         // The list narrows in place; nothing should slide.
-        .on_input_change(|_: &mut State, tx| tx.instant())
+        .on_input_change(|s: &mut State, tx| {
+            // No longer than a link can carry.
+            s.cap_search();
+            tx.instant();
+        })
         .on_input_key(search_key);
     let mut bar = row()
         .key("settings-search-box")

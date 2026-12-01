@@ -6,6 +6,7 @@ use typhra_core::{GenOptions, Generator, Heatmap, History, Mode, PbOutcome, Phas
 use typhra_storage::Store;
 
 use crate::fx::Heat;
+use crate::route::{self, Link};
 use crate::theme::{ColorSlot, Theme, Tweak};
 use crate::{fonts, platform};
 
@@ -223,6 +224,10 @@ pub struct State {
     pub export_replay_at: Option<f64>,
     /// A replay of the last result in progress.
     pub replay: Option<crate::replay::Replay>,
+    /// What the browser's address bar says right now, once it has been written or read
+    /// ([`State::sync_link`] writes only when the app has moved on from it); `None` until then,
+    /// or when the address says something the app couldn't follow and is to be rewritten.
+    pub link: Option<Link>,
     pub sound: crate::sound::Sound,
 }
 
@@ -333,6 +338,7 @@ impl State {
             export: None,
             export_replay_at: None,
             replay: None,
+            link: None,
             sound: crate::sound::Sound::default(),
         };
         state.resort_table();
@@ -520,6 +526,72 @@ impl State {
         }
     }
 
+    /// Where the app is now, as a link: the screen, on the typing screen how the test is set up,
+    /// and on the settings screen what they are searched for.
+    pub fn link_now(&self) -> Link {
+        Link::of(self.screen, &self.settings, &self.settings_query.text)
+    }
+
+    /// Goes where a link (a query string, as the address bar has it) says. The test setup it
+    /// names becomes this session's, with a new test, as any change of it makes; what it doesn't
+    /// mention stays as it was, and a word list this install doesn't have is left out. Nothing is
+    /// saved: someone else's link doesn't replace your own setup for next time (until you change
+    /// a setting yourself, which saves them all as they are). Then its screen is shown.
+    pub fn open_link(&mut self, query: &str) {
+        let link = Link::parse(query);
+        if let Some(test) = &link.test {
+            let list = test.list.as_ref().and_then(|wanted| self.word_list_names().into_iter().find(|name| name == wanted));
+            self.change_settings(false, |x| {
+                x.set_mode(test.mode);
+                if let Some(list) = list {
+                    x.word_list = list;
+                }
+                if let Some(on) = test.punctuation {
+                    x.punctuation = on;
+                }
+                if let Some(on) = test.numbers {
+                    x.numbers = on;
+                }
+            });
+        }
+        self.go(link.screen);
+        if self.screen == Screen::Settings && route::clip_search(&self.settings_query.text) != link.search {
+            self.settings_query = TextEdit::new(link.search.as_str());
+        }
+        // The address bar already shows this, so there is nothing to write, unless it says more
+        // or other than the app could do (a list this install lacks, a length out of range, other
+        // parameters, a hand-written order): then the entry is rewritten to what is on screen.
+        let now = self.link_now();
+        self.link = (now.query().trim_start_matches('?') == query.trim_start_matches('?')).then_some(now);
+    }
+
+    /// Brings the address bar in step with the app. When the app has moved on from it, `write`
+    /// gets the new query and whether it is a new history entry (a different screen, so Back
+    /// returns to the old one) rather than the current entry rewritten (the same screen with
+    /// another test setup, or another search: Back skips the letters typed into it). `write`
+    /// returns whether the browser took it; if not, this returns true and the next call tries
+    /// again.
+    pub fn sync_link(&mut self, write: impl FnOnce(&str, bool) -> bool) -> bool {
+        if self.link.as_ref().is_some_and(|link| link.is_of(self.screen, &self.settings, &self.settings_query.text)) {
+            return false;
+        }
+        let now = self.link_now();
+        let push = self.link.as_ref().is_some_and(|before| before.screen != now.screen);
+        if !write(&now.query(), push) {
+            return true;
+        }
+        self.link = Some(now);
+        false
+    }
+
+    /// Keeps the settings search within what a link can hold.
+    pub fn cap_search(&mut self) {
+        if self.settings_query.text.chars().count() > route::MAX_SEARCH {
+            let kept: String = self.settings_query.text.chars().take(route::MAX_SEARCH).collect();
+            self.settings_query = TextEdit::new(kept);
+        }
+    }
+
     /// Records that the icon button `button` (key, name) became, or stopped being, hovered or
     /// focused: `slot` picks which. Turning off clears the slot only if it still holds that
     /// button (another one may already have taken it).
@@ -554,6 +626,11 @@ impl State {
     /// Changes settings, saves them, and starts a new test when the change affects the words
     /// or the rules (anything else leaves a test in progress alone).
     pub fn update_settings(&mut self, change: impl FnOnce(&mut Settings)) {
+        self.change_settings(true, change);
+    }
+
+    /// [`State::update_settings`], saving the settings or not.
+    fn change_settings(&mut self, save: bool, change: impl FnOnce(&mut Settings)) {
         let before = self.settings.clone();
         change(&mut self.settings);
         self.settings = self.settings.clone().sanitized();
@@ -577,7 +654,7 @@ impl State {
             || s.custom_text != before.custom_text
             || s.weak_keys != before.weak_keys
             || s.session_options() != before.session_options();
-        if let Err(error) = self.store.save_settings(&self.settings) {
+        if save && let Err(error) = self.store.save_settings(&self.settings) {
             self.notify(format!("Settings were not saved: {error}"));
         }
         if test_changed && self.screen != Screen::Settings && self.screen != Screen::Stats {
