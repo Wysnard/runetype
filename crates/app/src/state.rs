@@ -66,10 +66,28 @@ pub struct Outcome {
     pub options: typhra_core::SessionOptions,
     /// Whether the result was stored (a test with nothing right in it is shown, not kept).
     pub kept: bool,
-    /// The reveal: 0 as the screen mounts (numbers at zero), 1 once revealed (numbers roll
-    /// up, a new best bursts), 2 when the celebration has faded. `poll` advances it.
+    /// Computed once since deriving the word chart replays the whole keystroke log.
+    pub word_spans: Vec<typhra_core::WordSpan>,
+    pub mistakes: usize,
+    /// Current beat of the result entrance.
+    pub build_step: u8,
+    /// 0 during the count-up, 1 during the celebration, 2 once settled.
     pub stage: u8,
     pub stage_at: f64,
+}
+
+impl Outcome {
+    pub const BUILD_STEPS: u8 = 16;
+    pub const BUILD_TIME: f64 = 0.48;
+
+    fn mistakes(record: &Record) -> usize {
+        record
+            .result
+            .keystrokes
+            .iter()
+            .filter(|k| !k.correct && !matches!(k.key, typhra_core::Key::Backspace | typhra_core::Key::WordBackspace))
+            .count()
+    }
 }
 
 /// A word being shaken after a wrong key; cleared a few frames later so it springs back.
@@ -117,6 +135,8 @@ pub struct State {
     /// Whether a control has keyboard focus. Tab moves it, Enter presses what it is on, and
     /// typing drops it so the keys reach the test again.
     pub has_focus: bool,
+    pub hovered_link: Option<&'static str>,
+    pub focused_link: Option<&'static str>,
     /// Whether the chrome is hidden right now; `poll` keeps it in step with [`State::focused`].
     pub chrome_hidden: bool,
     pub heat: Heat,
@@ -185,11 +205,14 @@ impl State {
         state.settings = job.settings.sanitized();
         state.fonts_dirty = true;
         state.outcome = Some(Outcome {
+            word_spans: job.record.result.word_spans(job.options),
+            mistakes: Outcome::mistakes(&job.record),
             record: job.record,
             pb: PbOutcome::Unranked,
             source: job.source,
             options: job.options,
             kept: true,
+            build_step: 0,
             stage: 2,
             stage_at: 0.0,
         });
@@ -234,6 +257,8 @@ impl State {
             last_key: f64::NEG_INFINITY,
             tab_armed: false,
             has_focus: false,
+            hovered_link: None,
+            focused_link: None,
             chrome_hidden: false,
             heat: Heat::default(),
             shake: None,
@@ -378,7 +403,7 @@ impl State {
     /// It runs as a custom test, so it never counts towards a personal best.
     pub fn practise_slow_words(&mut self) {
         let Some(outcome) = &self.outcome else { return };
-        let mut spans = outcome.record.result.word_spans(outcome.options);
+        let mut spans = outcome.word_spans.clone();
         spans.retain(|w| w.word.chars().count() >= 2);
         spans.sort_by(|a, b| (b.mistakes > 0).cmp(&(a.mistakes > 0)).then(a.wpm.total_cmp(&b.wpm)));
         let mut words: Vec<String> = Vec::new();
@@ -450,6 +475,8 @@ impl State {
     /// comes through here, so the view always knows which way the new one enters.
     pub(crate) fn show(&mut self, screen: Screen) {
         if screen != self.screen {
+            self.hovered_link = None;
+            self.focused_link = None;
             self.came_from = self.screen;
             self.screen = screen;
         }
@@ -521,11 +548,14 @@ impl State {
         // With effects off there is no reveal: the numbers are simply there.
         let stage = if self.effects() == typhra_core::EffectsLevel::Off { 2 } else { 0 };
         self.outcome = Some(Outcome {
+            word_spans: record.result.word_spans(self.session.options),
+            mistakes: Outcome::mistakes(&record),
             record,
             pb,
             source: self.quote_source.clone(),
             options: self.session.options,
             kept: keep,
+            build_step: 0,
             stage,
             stage_at: self.clock,
         });

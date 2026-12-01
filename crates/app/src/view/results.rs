@@ -2,25 +2,11 @@
 //! to do next as underlined text.
 
 use rune::{Cx, El, Spring, col, el, row, text};
-use rune_kit::RollingText;
-use typhra_core::{EffectsLevel, Key, Mode, PbOutcome, WordList};
+use typhra_core::{EffectsLevel, Mode, PbOutcome, WordList};
 
 use crate::state::{Outcome, State};
 use crate::ui::Look;
 use crate::view::chart;
-
-/// A number that mounts showing zero and rolls up to its value when the outcome's stage
-/// advances, like an odometer.
-fn rolling(look: &Look, key: &str, value: f64, suffix: &str, shown: bool, size: f32) -> El {
-    let font = look.numeral(size);
-    let now = if shown { value.round() } else { 0.0 };
-    let label = format!("{now:.0}{suffix}");
-    if look.effects == EffectsLevel::Off {
-        text(label).key(key.to_owned()).font(font).color(look.t.text)
-    } else {
-        RollingText::new(key, label).value(now).font(font).color(look.t.text).spring(Spring::new(0.55, 0.0)).stagger(0.03).build(&look.k)
-    }
-}
 
 /// One column of the ruled row: a caption over a big numeral, with a rule down its left.
 fn column(look: &Look, width: f32, caption: El, number: El) -> El {
@@ -43,14 +29,13 @@ fn standing(look: &Look, outcome: &Outcome) -> Option<El> {
 }
 
 /// The burst around the WPM number on a new personal best: sparks that fly out and fade, and
-/// at `Full` a ring that expands through them. Each piece simply has a different resting
+/// at `Unhinged` a ring that expands through them. Each piece simply has a different resting
 /// place per stage and a spring to get there.
 fn burst(look: &Look, stage: u8) -> Vec<El> {
     let t = &look.t;
     let (count, reach, size) = match look.effects {
-        EffectsLevel::Off => return Vec::new(),
-        EffectsLevel::Subtle => (8, 74.0, 4.0),
-        EffectsLevel::Full => (14, 104.0, 5.0),
+        EffectsLevel::Off | EffectsLevel::Subtle => return Vec::new(),
+        EffectsLevel::Full => (8, 62.0, 4.0),
         EffectsLevel::Unhinged => (22, 140.0, 6.0),
     };
     let (out, alpha) = match stage {
@@ -76,7 +61,7 @@ fn burst(look: &Look, stage: u8) -> Vec<El> {
                 .inert(),
         );
     }
-    if look.effects >= EffectsLevel::Full {
+    if look.effects == EffectsLevel::Unhinged {
         let d = if stage == 0 { 24.0 } else { reach * 2.6 };
         pieces.push(
             el().key("shockwave")
@@ -120,25 +105,28 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     let r = &outcome.record.result;
     let shown = outcome.stage >= 1;
     let width = (cx.layout_size("stage").map_or(960.0, |[w, _]| w) - 2.0 * look.gutter).max(320.0);
-    let spans = r.word_spans(outcome.options);
-    let mistakes = r.keystrokes.iter().filter(|k| !k.correct && !matches!(k.key, Key::Backspace | Key::WordBackspace)).count();
+    let spans = &outcome.word_spans;
 
     // The ruled row: words a minute (largest), accuracy, consistency, mistakes.
     let unit = width / 4.5;
     let caption = |label: &str| text(label).font(look.ui(14.0)).color(t.sub);
-    let mut wpm = rolling(look, "result-wpm", r.wpm, "", shown, 104.0);
-    if look.effects >= EffectsLevel::Full {
-        // The live WPM readout flies here and grows into the result.
-        wpm = wpm.matched("wpm-flight");
-    }
+    let progress =
+        if shown || look.effects == EffectsLevel::Off { 1.0 } else { f64::from(outcome.build_step) / f64::from(Outcome::BUILD_STEPS) };
+    let progress = progress * (0.75 + 0.25 * progress);
+    let wpm = text(format!("{:.0}", r.wpm.round() * progress)).key("result-wpm").font(look.numeral(104.0)).color(t.text);
     let mut first = column(look, unit * 1.5, caption("Words a minute"), wpm).key("headlines");
     if let Some(standing) = standing(look, outcome) {
         // Under the number, like the line under a personal best on the Stats screen.
         first = first.child(standing);
     }
     if outcome.pb.is_new_best() {
+        if look.effects == EffectsLevel::Subtle {
+            first = first.child(
+                el().key("pb-underline").size(if shown { 42.0 } else { 0.0 }, 2.0).fill(t.accent).motion(Spring::new(0.18, 0.0)).inert(),
+            );
+        }
         first = first.children(burst(look, outcome.stage));
-        if look.effects >= EffectsLevel::Full && outcome.stage >= 1 {
+        if look.effects == EffectsLevel::Unhinged && outcome.stage == 1 {
             // GPU sparkles around the number, on top of the spring burst.
             first =
                 first.child(crate::gfx::sparkles(t.accent, outcome.stage_at).key("pb-sparkles").absolute(10.0, 30.0).size(170.0, 110.0));
@@ -150,24 +138,25 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
         .w(width)
         .items_start()
         .child(first)
-        .child(column(look, unit, caption("Accuracy"), rolling(look, "result-acc", r.accuracy, "%", shown, 52.0)))
+        .child(column(look, unit, caption("Accuracy"), plain("result-acc", format!("{:.0}%", r.accuracy.round()))))
         .child(column(look, unit, caption("Consistency"), plain("result-consistency", format!("{:.0}%", r.consistency))))
-        .child(column(look, unit, caption("Mistakes"), plain("result-mistakes", mistakes.to_string())));
+        .child(column(look, unit, caption("Mistakes"), plain("result-mistakes", outcome.mistakes.to_string())));
 
     // What to do next, as underlined text. Tab focuses the first; Enter presses it.
     let mut actions = row().key("actions").w(width).items_center().gap(28.0);
-    actions = actions.child(look.link("next-test", "Go again").on_press_tx(|s: &mut State, tx| {
+    actions = actions.child(look.link(s, "next-test", "Go again").on_press_tx(|s: &mut State, tx| {
         s.new_test();
+        tx.instant();
         tx.blur();
     }));
     if !spans.is_empty() {
-        actions = actions.child(look.link("practise-slow", "Practise the slow words").on_press(|s: &mut State| s.practise_slow_words()));
+        actions = actions.child(look.link(s, "practise-slow", "Practise the slow words").on_press(|s: &mut State| s.practise_slow_words()));
     }
     if !r.keystrokes.is_empty() {
-        actions = actions.child(look.link("watch-replay", "Watch the replay").on_press(|s: &mut State| crate::replay::start(s, 1.0)));
+        actions = actions.child(look.link(s, "watch-replay", "Watch the replay").on_press(|s: &mut State| crate::replay::start(s, 1.0)));
         if cfg!(not(target_arch = "wasm32")) {
             let label = if s.export.is_some() { "Rendering the video…" } else { "Export a video" };
-            actions = actions.child(look.link("export-video", label).on_press(crate::export::start));
+            actions = actions.child(look.link(s, "export-video", label).on_press(crate::export::start));
         }
     }
 
@@ -183,9 +172,9 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     }
     let notes = text(notes.join("   ")).key("result-note").font(look.ui(13.0)).color(t.sub);
 
-    let mut column = look.screen(col().key("results").w_full().px(look.gutter).gap(30.0).pb(16.0));
+    let mut column = col().key("results").w_full().px(look.gutter).gap(30.0).pb(16.0).transition(rune::Transition::none());
     if !spans.is_empty() {
-        column = column.child(chart::words(look, &spans, r.wpm, width, 220.0));
+        column = column.child(chart::words(look, spans, r.wpm, width, 220.0, progress as f32));
     }
     column = column.child(numbers).child(col().gap(14.0).child(actions).child(notes));
     col().key("stage").w_full().grow(1.0).min_h(0.0).justify_center().child(column)
