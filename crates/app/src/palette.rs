@@ -2,9 +2,10 @@
 //! app can be driven without leaving the keyboard.
 
 use rune::{Cx, El, Key, KeyEvent, TextEdit, Tx, col, el, row, spacer, text, text_input};
-use typhra_core::{CaretStyle, Counter, Funbox, IconStyle, KeyboardLayout, Mode, Motion, QuoteLen, SoundPack, StopOnError, WordList};
+use typhra_core::{IconStyle, Mode, QuoteLen, Settings, WordList};
 
 use crate::keys;
+use crate::settings_registry::{self as reg, Kind, SettingDef};
 use crate::state::{Overlay, Screen, State};
 use crate::theme::{CaretGlow, Celebration, ErrorFx, Ignition, Keycaps, Surface, Tweak};
 use crate::ui::Look;
@@ -19,28 +20,15 @@ const ROW: f32 = 34.0;
 pub enum Action {
     Mode(Mode),
     WordList(String),
-    Punctuation,
-    Numbers,
+    /// Flips an on/off setting from the registry.
+    Toggle(&'static SettingDef),
+    /// Picks a registry setting's option, by its index in the enum's `ALL`.
+    Choice(&'static SettingDef, usize),
     Theme(String),
-    Motion(Motion),
     /// A change to the current theme's look (an edited copy, for a built-in theme).
     Tweak(Tweak),
-    Caret(CaretStyle),
-    Counter(Counter),
     Font(String),
     FontSize(f32),
-    Keyboard,
-    Layout(KeyboardLayout),
-    Sound(SoundPack),
-    StopOnError(StopOnError),
-    Funbox(Funbox),
-    Blind,
-    Confidence,
-    AllowSkip,
-    WeakKeys,
-    LiveWpm,
-    ProgressBar,
-    PaceGhost,
     Go(Screen),
     NewTest,
     Restart,
@@ -66,111 +54,120 @@ fn on_off(on: bool) -> &'static str {
     if on { "on" } else { "off" }
 }
 
-/// Every command, in the order shown before a query narrows them.
+fn current(on: bool) -> &'static str {
+    if on { "current" } else { "" }
+}
+
+/// The command list as it is built.
+struct Commands<'a> {
+    settings: &'a Settings,
+    out: Vec<Command>,
+}
+
+impl Commands<'_> {
+    fn add(&mut self, label: String, hint: &'static str, action: Action) {
+        self.out.push(Command { label, hint, action });
+    }
+
+    /// A registry setting's commands: one for a toggle, one per option for a choice.
+    fn setting(&mut self, def: &'static SettingDef) {
+        match def.kind {
+            Kind::Toggle { get, .. } => self.add(def.palette_label.into(), on_off(get(self.settings)), Action::Toggle(def)),
+            Kind::Choice { len, label, get, .. } => {
+                let now = get(self.settings);
+                for i in 0..len {
+                    self.add(format!("{}: {}", def.palette_label, label(i)), current(now == Some(i)), Action::Choice(def, i));
+                }
+            }
+        }
+    }
+}
+
+/// Every command, in the order shown before a query narrows them. Registry settings are placed
+/// by hand (`c.setting`) because the palette keeps its own order.
 pub fn commands(s: &State) -> Vec<Command> {
     let x = &s.settings;
-    let mut out = Vec::new();
-    let mut add = |label: String, hint: &'static str, action: Action| out.push(Command { label, hint, action });
-    let current = |on: bool| if on { "current" } else { "" };
+    let mut c = Commands { settings: x, out: Vec::new() };
 
-    add("new test".into(), "", Action::NewTest);
-    add("repeat test (the same words)".into(), "", Action::Restart);
+    c.add("new test".into(), "", Action::NewTest);
+    c.add("repeat test (the same words)".into(), "", Action::Restart);
     for secs in Mode::TIMES {
-        add(format!("mode: time {secs}"), current(x.mode == Mode::Time(secs)), Action::Mode(Mode::Time(secs)));
+        c.add(format!("mode: time {secs}"), current(x.mode == Mode::Time(secs)), Action::Mode(Mode::Time(secs)));
     }
     for count in Mode::WORD_COUNTS {
-        add(format!("mode: words {count}"), current(x.mode == Mode::Words(count)), Action::Mode(Mode::Words(count)));
+        c.add(format!("mode: words {count}"), current(x.mode == Mode::Words(count)), Action::Mode(Mode::Words(count)));
     }
     for len in QuoteLen::ALL {
-        add(format!("mode: quote {}", len.label()), current(x.mode == Mode::Quote(len)), Action::Mode(Mode::Quote(len)));
+        c.add(format!("mode: quote {}", len.label()), current(x.mode == Mode::Quote(len)), Action::Mode(Mode::Quote(len)));
     }
-    add("mode: zen".into(), current(x.mode == Mode::Zen), Action::Mode(Mode::Zen));
-    add("mode: custom".into(), current(x.mode == Mode::Custom), Action::Mode(Mode::Custom));
-    add("custom text: edit…".into(), "", Action::CustomText);
+    c.add("mode: zen".into(), current(x.mode == Mode::Zen), Action::Mode(Mode::Zen));
+    c.add("mode: custom".into(), current(x.mode == Mode::Custom), Action::Mode(Mode::Custom));
+    c.add("custom text: edit…".into(), "", Action::CustomText);
     for name in s.word_list_names() {
-        add(format!("word list: {}", WordList::display_name(&name)), current(x.word_list == name), Action::WordList(name));
+        c.add(format!("word list: {}", WordList::display_name(&name)), current(x.word_list == name), Action::WordList(name));
     }
-    add("punctuation".into(), on_off(x.punctuation), Action::Punctuation);
-    add("numbers".into(), on_off(x.numbers), Action::Numbers);
+    c.setting(&reg::PUNCTUATION);
+    c.setting(&reg::NUMBERS);
     for theme in &s.themes {
-        add(format!("theme: {}", theme.name.to_lowercase()), current(theme.id == s.theme().id), Action::Theme(theme.id.clone()));
+        c.add(format!("theme: {}", theme.name.to_lowercase()), current(theme.id == s.theme().id), Action::Theme(theme.id.clone()));
     }
-    add("theme: import from json…".into(), "", Action::ImportTheme);
-    add("theme: copy as json".into(), "", Action::CopyTheme);
+    c.add("theme: import from json…".into(), "", Action::ImportTheme);
+    c.add("theme: copy as json".into(), "", Action::CopyTheme);
     if s.theme().custom {
-        add("theme: rename…".into(), "", Action::RenameTheme);
+        c.add("theme: rename…".into(), "", Action::RenameTheme);
     }
     let t = s.theme();
     for v in Surface::ALL {
-        add(format!("theme background: {}", v.label()), current(t.surface == *v), Action::Tweak(Tweak::Surface(*v)));
+        c.add(format!("theme background: {}", v.label()), current(t.surface == *v), Action::Tweak(Tweak::Surface(*v)));
     }
     for v in Ignition::ALL {
-        add(format!("theme typed letters: {}", v.label()), current(t.ignition == *v), Action::Tweak(Tweak::Ignition(*v)));
+        c.add(format!("theme typed letters: {}", v.label()), current(t.ignition == *v), Action::Tweak(Tweak::Ignition(*v)));
     }
     for v in ErrorFx::ALL {
-        add(format!("theme mistakes: {}", v.label()), current(t.error_fx == *v), Action::Tweak(Tweak::Mistakes(*v)));
+        c.add(format!("theme mistakes: {}", v.label()), current(t.error_fx == *v), Action::Tweak(Tweak::Mistakes(*v)));
     }
     for v in CaretGlow::ALL {
-        add(format!("theme caret glow: {}", v.label()), current(t.caret == *v), Action::Tweak(Tweak::Caret(*v)));
+        c.add(format!("theme caret glow: {}", v.label()), current(t.caret == *v), Action::Tweak(Tweak::Caret(*v)));
     }
     for v in Keycaps::ALL {
-        add(format!("theme keycaps: {}", v.label()), current(t.keycaps == *v), Action::Tweak(Tweak::Keycaps(*v)));
+        c.add(format!("theme keycaps: {}", v.label()), current(t.keycaps == *v), Action::Tweak(Tweak::Keycaps(*v)));
     }
     for v in IconStyle::ALL {
-        add(format!("theme icons: {}", v.label()), current(t.icons == v), Action::Tweak(Tweak::Icons(v)));
+        c.add(format!("theme icons: {}", v.label()), current(t.icons == v), Action::Tweak(Tweak::Icons(v)));
     }
     for v in Celebration::ALL {
-        add(format!("theme personal best: {}", v.label()), current(t.celebration == *v), Action::Tweak(Tweak::Celebration(*v)));
+        c.add(format!("theme personal best: {}", v.label()), current(t.celebration == *v), Action::Tweak(Tweak::Celebration(*v)));
     }
-    for motion in Motion::ALL {
-        add(format!("motion: {}", motion.label()), current(x.motion == motion), Action::Motion(motion));
+    c.setting(&reg::MOTION);
+    c.setting(&reg::CARET);
+    c.setting(&reg::COUNTER);
+    c.add("font size: larger".into(), "", Action::FontSize(2.0));
+    c.add("font size: smaller".into(), "", Action::FontSize(-2.0));
+    c.setting(&reg::KEYBOARD);
+    for def in [&reg::LAYOUT, &reg::SOUND, &reg::STOP_ON_ERROR, &reg::FUNBOX] {
+        c.setting(def);
     }
-    for caret in CaretStyle::ALL {
-        add(format!("caret: {}", caret.label()), current(x.caret == caret), Action::Caret(caret));
+    for def in [&reg::BLIND, &reg::CONFIDENCE, &reg::ALLOW_SKIP, &reg::WEAK_KEYS, &reg::LIVE_WPM, &reg::PROGRESS_BAR, &reg::PACE_GHOST] {
+        c.setting(def);
     }
-    for counter in Counter::ALL {
-        add(format!("counter: {}", counter.label()), current(x.counter == counter), Action::Counter(counter));
-    }
-    add("font size: larger".into(), "", Action::FontSize(2.0));
-    add("font size: smaller".into(), "", Action::FontSize(-2.0));
-    add("on-screen keyboard".into(), on_off(x.show_keyboard), Action::Keyboard);
-    for layout in KeyboardLayout::ALL {
-        add(format!("keyboard layout: {}", layout.label()), current(x.keyboard_layout == layout), Action::Layout(layout));
-    }
-    for pack in SoundPack::ALL {
-        add(format!("sound: {}", pack.label()), current(x.sound == pack), Action::Sound(pack));
-    }
-    for stop in StopOnError::ALL {
-        add(format!("stop on error: {}", stop.label()), current(x.stop_on_error == stop), Action::StopOnError(stop));
-    }
-    for toy in Funbox::ALL {
-        add(format!("funbox: {}", toy.label()), current(x.funbox == toy), Action::Funbox(toy));
-    }
-    add("blind mode".into(), on_off(x.blind), Action::Blind);
-    add("confidence mode".into(), on_off(x.confidence), Action::Confidence);
-    add("allow skipping words".into(), on_off(x.allow_skip), Action::AllowSkip);
-    add("weak keys practice".into(), on_off(x.weak_keys), Action::WeakKeys);
-    add("live speed".into(), on_off(x.show_live_wpm), Action::LiveWpm);
-    add("progress bar".into(), on_off(x.show_progress_bar), Action::ProgressBar);
-    add("pace ghost".into(), on_off(x.pace_ghost), Action::PaceGhost);
-    add("go to: test".into(), "", Action::Go(Screen::Typing));
-    add("go to: stats".into(), "", Action::Go(Screen::Stats));
-    add("go to: settings".into(), "", Action::Go(Screen::Settings));
+    c.add("go to: test".into(), "", Action::Go(Screen::Typing));
+    c.add("go to: stats".into(), "", Action::Go(Screen::Stats));
+    c.add("go to: settings".into(), "", Action::Go(Screen::Settings));
     if s.outcome.as_ref().is_some_and(|o| !o.record.result.keystrokes.is_empty()) {
-        add("watch replay of the last test".into(), "", Action::Replay);
+        c.add("watch replay of the last test".into(), "", Action::Replay);
         if cfg!(not(target_arch = "wasm32")) {
-            add("export replay of the last test as a video".into(), "", Action::ExportVideo);
+            c.add("export replay of the last test as a video".into(), "", Action::ExportVideo);
         }
     }
-    add("clear history".into(), "", Action::ClearHistory);
+    c.add("clear history".into(), "", Action::ClearHistory);
     // Fonts last: on a desktop there can be hundreds.
     let theme_font = typhra_core::config::THEME_FONT;
-    add(format!("font: {theme_font}"), current(x.font_family.eq_ignore_ascii_case(theme_font)), Action::Font(theme_font.to_owned()));
+    c.add(format!("font: {theme_font}"), current(x.font_family.eq_ignore_ascii_case(theme_font)), Action::Font(theme_font.to_owned()));
     for choice in &s.font_choices {
         let on = x.font_family.eq_ignore_ascii_case(&choice.name);
-        add(format!("font: {}", choice.name.to_lowercase()), current(on), Action::Font(choice.name.clone()));
+        c.add(format!("font: {}", choice.name.to_lowercase()), current(on), Action::Font(choice.name.clone()));
     }
-    out
+    c.out
 }
 
 /// The commands matching `query`, best first: every whitespace-separated term must appear in
@@ -235,27 +232,12 @@ pub fn run(s: &mut State, action: Action, tx: &mut Tx) {
             s.update_settings(|x| x.set_mode(mode));
         }
         Action::WordList(name) => s.update_settings(|x| x.word_list = name),
-        Action::Punctuation => s.update_settings(|x| x.punctuation = !x.punctuation),
-        Action::Numbers => s.update_settings(|x| x.numbers = !x.numbers),
+        Action::Toggle(def) => s.update_settings(|x| def.toggle(x)),
+        Action::Choice(def, index) => s.update_settings(|x| def.choose(x, index)),
         Action::Theme(id) => s.update_settings(|x| x.theme = id),
-        Action::Motion(motion) => s.update_settings(|x| x.motion = motion),
         Action::Tweak(tweak) => s.tweak_theme(tweak),
-        Action::Caret(caret) => s.update_settings(|x| x.caret = caret),
-        Action::Counter(counter) => s.update_settings(|x| x.counter = counter),
         Action::Font(name) => s.update_settings(|x| x.font_family = name),
         Action::FontSize(delta) => s.update_settings(|x| x.font_size += delta),
-        Action::Keyboard => s.update_settings(|x| x.show_keyboard = !x.show_keyboard),
-        Action::Layout(layout) => s.update_settings(|x| x.keyboard_layout = layout),
-        Action::Sound(pack) => s.update_settings(|x| x.sound = pack),
-        Action::StopOnError(stop) => s.update_settings(|x| x.stop_on_error = stop),
-        Action::Funbox(toy) => s.update_settings(|x| x.funbox = toy),
-        Action::Blind => s.update_settings(|x| x.blind = !x.blind),
-        Action::Confidence => s.update_settings(|x| x.confidence = !x.confidence),
-        Action::AllowSkip => s.update_settings(|x| x.allow_skip = !x.allow_skip),
-        Action::WeakKeys => s.update_settings(|x| x.weak_keys = !x.weak_keys),
-        Action::LiveWpm => s.update_settings(|x| x.show_live_wpm = !x.show_live_wpm),
-        Action::ProgressBar => s.update_settings(|x| x.show_progress_bar = !x.show_progress_bar),
-        Action::PaceGhost => s.update_settings(|x| x.pace_ghost = !x.pace_ghost),
         Action::Go(screen) => s.go(screen),
         Action::NewTest => s.new_test(),
         Action::Restart => s.restart(),
