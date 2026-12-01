@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use rune::tok::motion;
 use rune::{Cx, El, Spring, TextStyle, col, el, row, text};
-use typhra_core::{CaretStyle, CharState, Funbox, Mode, Phase, QuoteLen, TestSession};
+use typhra_core::{CaretStyle, CharState, Counter, Funbox, Mode, Phase, QuoteLen, TestSession};
 
 use crate::state::State;
 use crate::theme::{CaretGlow, ErrorFx, Ignition, Surface};
@@ -177,24 +177,102 @@ fn replay_bar(s: &State, look: &Look) -> El {
     )
 }
 
-/// The countdown, top left: seconds left in a time test, words left otherwise, words typed
-/// in zen. The only number on the typing screen, unless live speed is switched on. They are
-/// `LiveText`s: `poll` updates them every frame of a running test without the view rebuilding.
-pub fn clock(s: &State, look: &Look) -> El {
+/// The `above` counter: the countdown just over the first line of the passage, in the
+/// passage's font and the accent colour, with live speed beside it when that is on. It keeps
+/// its room while idle, so the passage doesn't move when a test starts. They are `LiveText`s:
+/// `poll` updates them every frame of a running test without the view rebuilding.
+fn clock(s: &State, look: &Look) -> El {
     let running = s.session.phase != Phase::Idle;
-    let big = look.numeral(56.0);
-    let mut stats = row().key("live").items_end().gap(20.0).opacity(if running { 1.0 } else { 0.0 });
-    // The placeholder reserves the widest value, so the numbers never shift their neighbours.
-    let timer_room = match s.session.mode {
-        Mode::Zen => "0000".to_owned(),
-        _ => "000".to_owned(),
-    };
-    stats = stats.child(text(timer_room).key("timer").label("Timer").font(big).color(look.t.text).live_text(&s.timer_text));
+    let size = (look.test.size * 1.15).round();
+    let style = TextStyle::new(size, 500.0).mono().features("'tnum' 1").lh((size * 1.3).round());
+    let mut stats =
+        row().key("live").px(INSET).gap(size * 0.9).opacity(if running { 1.0 } else { 0.0 }).motion(look.spring(Spring::new(0.18, 0.0)));
+    stats = stats.child(text(timer_room(s)).key("timer").label("Timer").font(style).color(look.t.accent).live_text(&s.timer_text));
     if s.settings.show_live_wpm {
-        let wpm = text("000").key("live-wpm").label("Words per minute").font(big).color(look.t.sub).live_text(&s.wpm_text);
+        let wpm = text("000").key("live-wpm").label("Words per minute").font(style).color(look.t.accent.alpha(0.55)).live_text(&s.wpm_text);
         stats = stats.child(wpm);
     }
     stats
+}
+
+/// A placeholder as wide as the countdown can get in this test, so the number never shifts
+/// its neighbours as it counts.
+fn timer_room(s: &State) -> String {
+    let most = match s.session.mode {
+        Mode::Time(secs) => secs as usize,
+        Mode::Zen => 9999,
+        _ => s.session.words.len(),
+    };
+    "0".repeat(most.max(1).to_string().len())
+}
+
+/// What the countdown counts, in two short lines.
+fn timer_meaning(mode: Mode) -> [&'static str; 2] {
+    match mode {
+        Mode::Time(_) => ["seconds", "left"],
+        Mode::Zen => ["words", "typed"],
+        _ => ["words", "left"],
+    }
+}
+
+/// How far the page's bottom edge is from the content above it, so the counters line up with
+/// the side margins.
+const FOOT: f32 = 44.0;
+
+/// The `poster` and `corner` counters: the countdown big at the bottom right with what it
+/// counts beside it, and live speed (when on) at the bottom left. Drawn under the passage,
+/// so on a small window the text stays on top. None with the `above` counter.
+pub fn counter(s: &State, look: &Look, page: [f32; 2]) -> Option<El> {
+    let style = s.settings.counter;
+    if style == Counter::Above || s.screen != crate::state::Screen::Typing {
+        return None;
+    }
+    let running = s.session.phase != Phase::Idle;
+    let [width, height] = page;
+    let poster = style == Counter::Poster;
+    // Sized to the page, so it keeps its weight on a big window and stays clear of the
+    // passage on a small one. The on-screen keyboard takes the room under the passage, so the
+    // poster gives some of it back.
+    let tall = if s.settings.show_keyboard { 0.3 } else { 0.5 };
+    let size = if poster { (height * tall).min(width * 0.36).clamp(150.0, 440.0) } else { (height * 0.2).clamp(88.0, 160.0) };
+    let numeral = TextStyle::new(size, 800.0).tracking(-0.05 * size).features("'tnum' 1").lh(size.round());
+    // The poster's number runs off the bottom of the page: a fifth of it is cut, so its base
+    // sits on the edge like a word printed too big for the sheet.
+    let cut = if poster { size * 0.2 } else { 0.0 };
+    let ink = if poster { look.t.accent } else { look.t.text };
+    // The digits' own foot sits about a sixth of the line above the box's bottom.
+    let digits_foot = size * 0.16;
+    let label_style = look.ui_strong(if poster { 20.0 } else { 17.0 });
+    let label_line = (label_style.size * 1.3).round();
+    let [first, second] = timer_meaning(s.session.mode);
+    let meaning = col()
+        .key("timer-meaning")
+        .items_end()
+        .inert()
+        .child(text(first).font(label_style).color(look.t.text).h(label_line))
+        .child(text(second).font(label_style).color(look.t.text).h(label_line));
+    let number = text(timer_room(s)).key("timer").label("Timer").font(numeral).align(rune::Align::End).color(ink).live_text(&s.timer_text);
+    let fade = |e: El| e.opacity(if running { 1.0 } else { 0.0 }).motion(look.spring(Spring::new(0.18, 0.0)));
+    // The label's foot lines up with the page's bottom margin, or with the digits' foot when
+    // the whole number shows.
+    let meaning_lift = if poster { FOOT + cut } else { digits_foot };
+    let right = row()
+        .key("live")
+        .items_end()
+        .gap(if poster { 28.0 } else { 18.0 })
+        .pin(None, None, Some(look.gutter - size * 0.04), Some(if poster { -cut } else { FOOT - digits_foot }))
+        .child(meaning.pb(meaning_lift))
+        .child(number);
+    let mut layer = el().key("counter").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).clip_soft(0.0).inert().child(fade(right));
+    if s.settings.show_live_wpm {
+        let speed = col()
+            .key("live-speed")
+            .pin(Some(look.gutter), None, None, Some(FOOT))
+            .child(text("000").key("live-wpm").label("Words per minute").font(look.numeral(60.0)).color(look.t.text).live_text(&s.wpm_text))
+            .child(text("words a minute").font(look.ui(18.0)).color(look.t.sub));
+        layer = layer.child(fade(speed));
+    }
+    Some(layer)
 }
 
 /// The thin line along the top edge: time used in a time test, text done otherwise. Zen has
@@ -474,7 +552,11 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
         look.screen(body)
     };
     column = column.child(bar.self_center());
-    let mut text_block = col().gap(6.0).px(look.gutter - INSET).child(words(s, cx, look, available));
+    let mut text_block = col().gap(6.0).px(look.gutter - INSET);
+    if s.settings.counter == Counter::Above {
+        text_block = text_block.child(clock(s, look));
+    }
+    text_block = text_block.child(words(s, cx, look, available));
     if let Some(source) = s.quote_source.as_deref() {
         text_block = text_block.child(text(format!("— {source}")).font(look.ui(14.0)).color(look.t.sub).px(INSET).pt(6.0));
     }

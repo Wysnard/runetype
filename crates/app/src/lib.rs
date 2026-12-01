@@ -40,6 +40,23 @@ const SCENES: &[Scene] = &[
         demo::play(s, demo::Typist::new(72.0), Some(6.0));
         s.chrome_hidden = true;
     }),
+    // The other counters, with live speed on.
+    ("counter-corner", |s| {
+        s.update_settings(|x| {
+            x.counter = typhra_core::Counter::Corner;
+            x.show_live_wpm = true;
+        });
+        demo::play(s, demo::Typist::new(72.0), Some(6.0));
+        s.chrome_hidden = true;
+    }),
+    ("counter-above", |s| {
+        s.update_settings(|x| {
+            x.counter = typhra_core::Counter::Above;
+            x.show_live_wpm = true;
+        });
+        demo::play(s, demo::Typist::new(72.0), Some(6.0));
+        s.chrome_hidden = true;
+    }),
     // Tab pressed mid-test: the restart button comes up, focused.
     ("restart-focus", |s| {
         demo::play(s, demo::Typist::new(72.0), Some(6.0));
