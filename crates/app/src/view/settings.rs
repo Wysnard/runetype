@@ -423,7 +423,7 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             look,
             "counter",
             "Counter",
-            "Where the countdown sits while you type. Poster is one huge number bottom right, cut by the edge; corner is smaller and whole; top is a small number top left.",
+            "Where the countdown sits while you type. Poster is one huge number bottom right, cut by the edge; corner is smaller and whole; above is a small number just over the text.",
             choices(look, "counter", &Counter::ALL.map(|v| (v, v.label())), x.counter, |x, v| x.counter = v),
         ))
         .child(setting(

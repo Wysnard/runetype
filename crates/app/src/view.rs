@@ -50,8 +50,7 @@ fn logo(look: &Look) -> El {
 }
 
 /// The top of the page: the logo on the left, the menu on the right whenever you are not
-/// typing. While a test runs the logo steps aside, and with the `top` counter the countdown
-/// takes its place.
+/// typing. While a test runs the logo steps aside.
 fn header(s: &State, look: &Look, hidden: bool) -> El {
     let menu = row().key("header").gap(4.0).center_y().children(MENU.map(|item| nav(s, look, item)));
     let menu = if hidden { menu.opacity(0.0).inert() } else { menu.opacity(1.0) };
@@ -61,9 +60,6 @@ fn header(s: &State, look: &Look, hidden: bool) -> El {
     let mark = logo(look);
     let mark = if hidden || running { mark.opacity(0.0).inert() } else { mark.opacity(1.0) };
     match s.screen {
-        Screen::Typing if s.settings.counter == typhra_core::Counter::Top => {
-            bar = bar.child(mark.absolute(look.gutter, 33.0)).child(typing::clock(s, look))
-        }
         Screen::Typing => bar = bar.child(mark.absolute(look.gutter, 33.0)),
         Screen::Results => bar = bar.child(mark),
         // The heading belongs to its screen: it leaves and arrives with the body under it.

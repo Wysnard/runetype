@@ -68,18 +68,20 @@ pub enum Counter {
     Poster,
     /// A large number bottom right, whole, with what it counts beside it.
     Corner,
-    /// A small number top left, where the logo was.
-    Top,
+    /// A small number in the accent colour just above the passage, in the passage's font.
+    /// Files from before it was added say `top`, the small number top left it replaced.
+    #[serde(alias = "top")]
+    Above,
 }
 
 impl Counter {
-    pub const ALL: [Counter; 3] = [Counter::Poster, Counter::Corner, Counter::Top];
+    pub const ALL: [Counter; 3] = [Counter::Poster, Counter::Corner, Counter::Above];
 
     pub fn label(self) -> &'static str {
         match self {
             Counter::Poster => "poster",
             Counter::Corner => "corner",
-            Counter::Top => "top",
+            Counter::Above => "above",
         }
     }
 }
@@ -420,7 +422,8 @@ mod tests {
         assert_eq!(s.icons, IconStyle::Cut, "a file from before the icon sets takes the default");
         assert_eq!(Settings::from_json(r#"{"icons":"round"}"#).icons, IconStyle::Round);
         assert_eq!(s.counter, Counter::Poster, "a file from before the counter setting takes the default");
-        assert_eq!(Settings::from_json(r#"{"counter":"top"}"#).counter, Counter::Top);
+        assert_eq!(Settings::from_json(r#"{"counter":"above"}"#).counter, Counter::Above);
+        assert_eq!(Settings::from_json(r#"{"counter":"top"}"#).counter, Counter::Above, "the old top counter becomes above");
     }
 
     #[test]

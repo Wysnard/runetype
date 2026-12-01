@@ -49,9 +49,9 @@ const SCENES: &[Scene] = &[
         demo::play(s, demo::Typist::new(72.0), Some(6.0));
         s.chrome_hidden = true;
     }),
-    ("counter-top", |s| {
+    ("counter-above", |s| {
         s.update_settings(|x| {
-            x.counter = typhra_core::Counter::Top;
+            x.counter = typhra_core::Counter::Above;
             x.show_live_wpm = true;
         });
         demo::play(s, demo::Typist::new(72.0), Some(6.0));

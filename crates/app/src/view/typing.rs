@@ -177,16 +177,19 @@ fn replay_bar(s: &State, look: &Look) -> El {
     )
 }
 
-/// The countdown with the `top` counter, top left: seconds left in a time test, words left
-/// otherwise, words typed in zen, and live speed beside it when that is on. They are
-/// `LiveText`s: `poll` updates them every frame of a running test without the view rebuilding.
-pub fn clock(s: &State, look: &Look) -> El {
+/// The `above` counter: the countdown just over the first line of the passage, in the
+/// passage's font and the accent colour, with live speed beside it when that is on. It keeps
+/// its room while idle, so the passage doesn't move when a test starts. They are `LiveText`s:
+/// `poll` updates them every frame of a running test without the view rebuilding.
+fn clock(s: &State, look: &Look) -> El {
     let running = s.session.phase != Phase::Idle;
-    let big = look.numeral(56.0);
-    let mut stats = row().key("live").items_end().gap(20.0).opacity(if running { 1.0 } else { 0.0 });
-    stats = stats.child(text(timer_room(s)).key("timer").label("Timer").font(big).color(look.t.text).live_text(&s.timer_text));
+    let size = (look.test.size * 1.15).round();
+    let style = TextStyle::new(size, 500.0).mono().features("'tnum' 1").lh((size * 1.3).round());
+    let mut stats =
+        row().key("live").px(INSET).gap(size * 0.9).opacity(if running { 1.0 } else { 0.0 }).motion(look.spring(Spring::new(0.18, 0.0)));
+    stats = stats.child(text(timer_room(s)).key("timer").label("Timer").font(style).color(look.t.accent).live_text(&s.timer_text));
     if s.settings.show_live_wpm {
-        let wpm = text("000").key("live-wpm").label("Words per minute").font(big).color(look.t.sub).live_text(&s.wpm_text);
+        let wpm = text("000").key("live-wpm").label("Words per minute").font(style).color(look.t.accent.alpha(0.55)).live_text(&s.wpm_text);
         stats = stats.child(wpm);
     }
     stats
@@ -218,10 +221,10 @@ const FOOT: f32 = 44.0;
 
 /// The `poster` and `corner` counters: the countdown big at the bottom right with what it
 /// counts beside it, and live speed (when on) at the bottom left. Drawn under the passage,
-/// so on a small window the text stays on top. None with the `top` counter.
+/// so on a small window the text stays on top. None with the `above` counter.
 pub fn counter(s: &State, look: &Look, page: [f32; 2]) -> Option<El> {
     let style = s.settings.counter;
-    if style == Counter::Top || s.screen != crate::state::Screen::Typing {
+    if style == Counter::Above || s.screen != crate::state::Screen::Typing {
         return None;
     }
     let running = s.session.phase != Phase::Idle;
@@ -549,7 +552,11 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
         look.screen(body)
     };
     column = column.child(bar.self_center());
-    let mut text_block = col().gap(6.0).px(look.gutter - INSET).child(words(s, cx, look, available));
+    let mut text_block = col().gap(6.0).px(look.gutter - INSET);
+    if s.settings.counter == Counter::Above {
+        text_block = text_block.child(clock(s, look));
+    }
+    text_block = text_block.child(words(s, cx, look, available));
     if let Some(source) = s.quote_source.as_deref() {
         text_block = text_block.child(text(format!("— {source}")).font(look.ui(14.0)).color(look.t.sub).px(INSET).pt(6.0));
     }
