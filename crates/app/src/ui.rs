@@ -37,6 +37,14 @@ pub static RESTART: Icon = Icon {
     body: r#"<path d="M224,128a96,96,0,0,1-94.71,96H128A95.38,95.38,0,0,1,62.1,197.8a8,8,0,0,1,11-11.63A80,80,0,1,0,71.43,71.39a3.07,3.07,0,0,1-.26.25L44.59,96H72a8,8,0,0,1,0,16H24a8,8,0,0,1-8-8V56a8,8,0,0,1,16,0V85.8L60.25,60A96,96,0,0,1,224,128Z" fill="currentColor"/>"#,
 };
 
+/// The logo's key (assets/logo/logo.svg, without the name): its base in the darker yellow, its
+/// top face in the accent yellow, a navy T as the legend. It names its own colours, so it
+/// looks the same in every theme.
+pub static KEY: Icon = Icon::svg(
+    "key",
+    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 8 48 49"><rect x="8" y="12" width="48" height="45" rx="10" fill="#B8983A"/><rect x="14" y="8" width="36" height="36" rx="8" fill="#FFD23F"/><rect x="22" y="17" width="20" height="5" fill="#0F1B3D"/><rect x="29.5" y="25.5" width="5" height="12" fill="#0F1B3D"/></svg>"##,
+);
+
 /// Everything a view needs to draw in the current theme, built once per view run.
 pub struct Look {
     pub t: Theme,
