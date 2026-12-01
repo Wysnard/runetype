@@ -1,3 +1,5 @@
+<img src="assets/logo/logo-on-navy.svg" alt="Typhra" width="279">
+
 # Typhra
 
 A minimalist, modern and highly customisable typing-practice app: an empty page while you

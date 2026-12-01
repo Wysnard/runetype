@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- keycap silhouette: a rounded trapezoid (stroke + round joins make the corners) -->
+    <clipPath id="cap">
+      <path d="M140 102 H372 Q394 102 397 124 L426 378 Q429 404 403 404 H109 Q83 404 86 378 L115 124 Q118 102 140 102 Z"/>
+    </clipPath>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#0F1B3D"/>
+  <g clip-path="url(#cap)">
+    <!-- side walls -->
+    <rect x="80" y="96" width="352" height="316" fill="#A9A388"/>
+    <!-- front wall, catching the light -->
+    <polygon points="150,330 362,330 440,412 72,412" fill="#D3CCAF"/>
+    <!-- back wall, a thin rim -->
+    <polygon points="72,96 440,96 362,120 150,120" fill="#C2BB9E"/>
+  </g>
+  <!-- top face -->
+  <rect x="150" y="120" width="212" height="210" rx="36" fill="#F4EFD8"/>
+  <!-- homing bar: the bump your index finger finds without looking -->
+  <rect x="200" y="274" width="112" height="26" rx="13" fill="#FFD23F"/>
+</svg>

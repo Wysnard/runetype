@@ -96,6 +96,19 @@ Everything can be done without the mouse.
 - **Changing the test**, two ways: click a choice in the mode bar, or press ⌘ ⇧ P and type, for
   example "words 50". Every choice and setting is a command.
 
+## 3b. Icon and logo
+
+- **Icon: T and caret.** A cream T with the yellow caret waiting after it, on a navy rounded
+  square: the first letter, just typed. Source: `assets/icon/icon.svg`. The desktop app embeds
+  PNGs drawn from it by `scripts/icons.sh`; the web page's icon is the same drawing on a
+  32-unit grid, inline in `web/index.html`.
+- **Logo: the yellow key.** A single key in the accent colour with a T as its legend, beside
+  the name in Sometype Mono Bold, cream, sentence case. Source: `assets/logo/logo.svg`, made
+  to sit on navy; `logo-on-navy.svg` carries its own navy page.
+- Both keep the Navy colours whatever theme is chosen. The app itself still shows no wordmark.
+- The options that were explored are in `design/set-aside/icon-options.html` and
+  `design/set-aside/icon-agents/`.
+
 ## 4. Voice
 
 - Sentence case, plain words, second person. The mode bar keeps its lowercase labels.

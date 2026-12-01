@@ -134,5 +134,17 @@ pub fn app() -> App<State> {
 /// Runs the app: opens the window on desktop, mounts on the page's canvas in a browser.
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen(start))]
 pub fn start() {
+    // The Dock, taskbar and window icon; a browser takes its icon from the page. macOS draws
+    // Dock icons with a clear margin, so it gets its own drawing (scripts/icons.sh makes both).
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        #[cfg(target_os = "macos")]
+        let icon: &[u8] = include_bytes!("../../../assets/icon/icon-macos.png");
+        #[cfg(not(target_os = "macos"))]
+        let icon: &[u8] = include_bytes!("../../../assets/icon/icon.png");
+        if let Err(e) = rune::set_app_icon(icon) {
+            eprintln!("typhra: the app icon was not set: {e}");
+        }
+    }
     app().run();
 }

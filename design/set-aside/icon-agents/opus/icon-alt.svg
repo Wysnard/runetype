@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#0F1B3D"/>
+  <!-- a row of keycaps that is also the word chart: wide = slow, tall = fast, yellow = the mistake -->
+  <rect x="83" y="204" width="72" height="170" rx="16" fill="#A9A388"/>
+  <rect x="92" y="210" width="54" height="140" rx="10" fill="#F4EFD8"/>
+  <rect x="169" y="266" width="108" height="108" rx="16" fill="#A9A388"/>
+  <rect x="178" y="272" width="90" height="78" rx="10" fill="#F4EFD8"/>
+  <rect x="291" y="138" width="52" height="236" rx="16" fill="#A9A388"/>
+  <rect x="300" y="144" width="34" height="206" rx="10" fill="#F4EFD8"/>
+  <rect x="357" y="250" width="72" height="124" rx="16" fill="#B8983A"/>
+  <rect x="366" y="256" width="54" height="94" rx="10" fill="#FFD23F"/>
+</svg>

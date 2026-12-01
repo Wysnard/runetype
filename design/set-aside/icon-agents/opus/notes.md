@@ -1,0 +1,5 @@
+# Opus: the home key
+
+The main mark is a single keycap drawn in three-quarter view, with its walls in two quiet tones of cream so it reads as a real object, and one yellow homing bar on its face. The homing bar is the bump on F and J that a touch typist finds without looking, so it says "typing practice" more precisely than a letter would, and it is the place every run starts from. The yellow is used once, for the one thing that matters, and the bar is a short thin line like the app's own time line. It is a solid, faceted keycap on navy, not a rounded outline of a whole keyboard, so it cannot be taken for Monkeytype, and at 16 pixels it still reads as a pale key with a yellow dash.
+
+The alternative (icon-alt.svg, logo-alt.svg) is a row of keycaps that is also the word chart: wide keys are slow words, tall keys are fast ones, and the yellow key is the mistake, using the darker yellow for its walls. It joins the keyboard the owner likes with the results picture that is unique to this app.
