@@ -3,32 +3,32 @@ use super::*;
 #[test]
 fn a_theme_can_be_imported_from_json_and_bad_json_says_why() {
     let mut rt = app();
-    press(&mut rt, "nav-settings");
+    press(&mut rt, keys::NAV_SETTINGS);
     settle(&mut rt, 0.3);
-    rt.update(|_, tx| tx.scroll_into_view("theme-import"));
+    rt.update(|_, tx| tx.scroll_into_view(keys::THEME_IMPORT));
     settle(&mut rt, 1.0);
-    press(&mut rt, "theme-import");
+    press(&mut rt, keys::THEME_IMPORT);
     settle(&mut rt, 0.3);
     type_text(&mut rt, "{ nope");
-    press(&mut rt, "import-save");
-    assert!(has(&rt, "theme-import-error"));
-    assert!(has(&rt, "theme-import-dialog"), "the dialog stays open on an error");
+    press(&mut rt, keys::IMPORT_SAVE);
+    assert!(has(&rt, keys::THEME_IMPORT_ERROR));
+    assert!(has(&rt, keys::THEME_IMPORT_DIALOG), "the dialog stays open on an error");
 
     rt.update(|s, _| {
         s.import_edit = rune::TextEdit::new(r##"{"name":"Mint","light":{"bg":"#f2fbf6","text":"#10231a","accent":"#0f9d68"}}"##)
     });
     rt.frame(FRAME);
-    press(&mut rt, "import-save");
+    press(&mut rt, keys::IMPORT_SAVE);
     settle(&mut rt, 0.8);
-    assert!(!has(&rt, "theme-import-dialog"));
+    assert!(!has(&rt, keys::THEME_IMPORT_DIALOG));
     assert_eq!(rt.state.settings.theme, "mint");
-    assert!(has(&rt, "theme-mint"));
+    assert!(has(&rt, &keys::theme("mint")));
     assert!(rt.state.store.custom_themes().is_some_and(|json| json.contains("Mint")), "and it is saved");
 
-    press(&mut rt, "theme-remove-mint");
+    press(&mut rt, &keys::theme_remove("mint"));
     settle(&mut rt, 0.5);
     assert_eq!(rt.state.settings.theme, "navy", "removing the active theme falls back to the default");
-    assert!(!has(&rt, "theme-mint"));
+    assert!(!has(&rt, &keys::theme("mint")));
 }
 
 #[test]
@@ -42,24 +42,24 @@ fn keycaps_are_plastic_on_a_theme_that_says_so() {
         })
     };
     let rt = keyboard("rune");
-    assert!(has(&rt, "plastic-a") && has(&rt, "plastic-space"));
+    assert!(has(&rt, &keys::plastic('a')) && has(&rt, &keys::plastic(' ')));
     let rt = keyboard("navy");
-    assert!(has(&rt, "key-a") && !has(&rt, "plastic-a"));
+    assert!(has(&rt, &keys::key_cap('a')) && !has(&rt, &keys::plastic('a')));
 }
 
 #[test]
 fn changing_a_built_in_theme_makes_an_edited_copy() {
     let mut rt = app_with(|s| s.update_settings(|x| x.theme = "rune".into()));
-    press(&mut rt, "nav-settings");
+    press(&mut rt, keys::NAV_SETTINGS);
     settle(&mut rt, 0.5);
-    rt.update(|_, tx| tx.scroll_into_view("set-typed-letters"));
+    rt.update(|_, tx| tx.scroll_into_view(keys::setting("typed-letters")));
     settle(&mut rt, 1.0);
 
     // Choosing what the preset already has changes nothing.
-    press(&mut rt, "ignition-glow");
+    press(&mut rt, &keys::option("ignition", "glow"));
     assert_eq!(rt.state.settings.theme, "rune");
 
-    press(&mut rt, "ignition-plain");
+    press(&mut rt, &keys::option("ignition", "plain"));
     assert_eq!(rt.state.settings.theme, "rune-edited", "the change went to a copy");
     assert_eq!(rt.state.theme().name, "Rune (edited)");
     assert_eq!(rt.state.theme().ignition, Ignition::Plain);
@@ -67,9 +67,9 @@ fn changing_a_built_in_theme_makes_an_edited_copy() {
     assert_eq!(rune.ignition, Ignition::Glow, "the preset is as it was");
 
     // The next change edits the same copy, and it is all saved.
-    rt.update(|_, tx| tx.scroll_into_view("set-mistakes"));
+    rt.update(|_, tx| tx.scroll_into_view(keys::setting("mistakes")));
     settle(&mut rt, 1.0);
-    press(&mut rt, "mistakes-underline");
+    press(&mut rt, &keys::option("mistakes", "underline"));
     assert_eq!(rt.state.theme().error_fx, ErrorFx::Underline);
     assert_eq!(rt.state.settings.theme, "rune-edited");
     assert_eq!(rt.state.themes.iter().filter(|t| t.custom).count(), 1);
@@ -79,32 +79,32 @@ fn changing_a_built_in_theme_makes_an_edited_copy() {
     assert_eq!(stored[0].surface, Surface::Grain, "what was not changed is kept");
 
     // A colour opens a picker; it changes the copy too.
-    rt.update(|_, tx| tx.scroll_into_view("set-colours"));
+    rt.update(|_, tx| tx.scroll_into_view(keys::setting("colours")));
     settle(&mut rt, 1.0);
-    press(&mut rt, "color-accent");
-    assert!(has(&rt, "color-picker"));
+    press(&mut rt, &keys::colour("accent"));
+    assert!(has(&rt, keys::COLOR_PICKER));
     rt.state.tweak_theme(Tweak::Color(typhra::theme::ColorSlot::Accent, rune::oklch(0.6, 0.2, 260.0)));
     rt.frame(FRAME);
     assert_eq!(rt.state.settings.theme, "rune-edited");
-    assert!(has(&rt, "color-picker"), "the picker stays open while you edit");
+    assert!(has(&rt, keys::COLOR_PICKER), "the picker stays open while you edit");
 }
 
 #[test]
 fn glass_gets_a_mesh_background_and_a_frosted_mode_bar() {
     let themed = |theme: &'static str| app_with(move |s| s.update_settings(|x| x.theme = theme.into()));
     let rt = themed("glass");
-    assert!(has(&rt, "mesh"));
-    assert!(element(&rt, "mode-bar").backdrop_blur > 1.0, "the mode bar frosts what is behind it");
+    assert!(has(&rt, keys::MESH));
+    assert!(element(&rt, keys::MODE_BAR).backdrop_blur > 1.0, "the mode bar frosts what is behind it");
 
     // With GPU effects paused there is nothing behind it to frost, and on a flat theme never.
     let mut rt = themed("glass");
     rt.update(|s, _| s.gpu_paused = true);
     rt.frame(FRAME);
-    assert!(!has(&rt, "mesh"));
-    assert_eq!(element(&rt, "mode-bar").backdrop_blur, 0.0);
+    assert!(!has(&rt, keys::MESH));
+    assert_eq!(element(&rt, keys::MODE_BAR).backdrop_blur, 0.0);
     let rt = themed("slate");
-    assert!(!has(&rt, "mesh"));
-    assert_eq!(element(&rt, "mode-bar").backdrop_blur, 0.0);
+    assert!(!has(&rt, keys::MESH));
+    assert_eq!(element(&rt, keys::MODE_BAR).backdrop_blur, 0.0);
 }
 
 #[test]
@@ -194,9 +194,9 @@ fn edited_rune_in_settings() -> Runtime<State> {
         s.update_settings(|x| x.theme = "rune".into());
         s.tweak_theme(Tweak::Ignition(Ignition::Plain));
     });
-    press(&mut rt, "nav-settings");
+    press(&mut rt, keys::NAV_SETTINGS);
     settle(&mut rt, 0.5);
-    rt.update(|_, tx| tx.scroll_into_view("set-theme"));
+    rt.update(|_, tx| tx.scroll_into_view(keys::setting("theme")));
     settle(&mut rt, 1.0);
     rt
 }
@@ -205,13 +205,13 @@ fn edited_rune_in_settings() -> Runtime<State> {
 fn double_clicking_your_own_theme_renames_it_in_place() {
     let mut rt = edited_rune_in_settings();
     // Built-in themes keep their name: a double-click only chooses them.
-    double_press(&mut rt, "theme-neon");
-    assert!(!rt.state.renaming_theme && !has(&rt, "theme-rename"));
-    press(&mut rt, "theme-rune-edited");
+    double_press(&mut rt, &keys::theme("neon"));
+    assert!(!rt.state.renaming_theme && !has(&rt, keys::THEME_RENAME));
+    press(&mut rt, &keys::theme("rune-edited"));
 
-    double_press(&mut rt, "theme-rune-edited");
+    double_press(&mut rt, &keys::theme("rune-edited"));
     settle(&mut rt, 0.1);
-    assert!(has(&rt, "theme-rename"), "the swatch's label became a field");
+    assert!(has(&rt, keys::THEME_RENAME), "the swatch's label became a field");
     assert_eq!(rt.state.theme_name.text, "Rune (edited)");
     for _ in 0.."(edited)".len() {
         key(&mut rt, Key::Backspace);
@@ -221,14 +221,14 @@ fn double_clicking_your_own_theme_renames_it_in_place() {
     assert_eq!(rt.state.theme().name, "Rune (edited)", "nothing changes until Enter");
     key(&mut rt, Key::Enter);
     settle(&mut rt, 0.1);
-    assert!(!rt.state.renaming_theme && !has(&rt, "theme-rename"));
+    assert!(!rt.state.renaming_theme && !has(&rt, keys::THEME_RENAME));
     assert_eq!(rt.state.theme().name, "Rune by night");
     assert_eq!(rt.state.settings.theme, "rune-edited", "the id stays, so nothing loses track of it");
     let stored = Theme::custom_from_json(&rt.state.store.custom_themes().unwrap(), &Theme::builtin());
     assert_eq!((stored[0].id.as_str(), stored[0].name.as_str()), ("rune-edited", "Rune by night"));
 
     // Escape puts the name back and stays on settings.
-    double_press(&mut rt, "theme-rune-edited");
+    double_press(&mut rt, &keys::theme("rune-edited"));
     settle(&mut rt, 0.1);
     type_text(&mut rt, "zzz");
     key(&mut rt, Key::Escape);
@@ -237,7 +237,7 @@ fn double_clicking_your_own_theme_renames_it_in_place() {
     assert_eq!(rt.state.theme().name, "Rune by night");
 
     // A name in use keeps the field open after Enter and says why.
-    double_press(&mut rt, "theme-rune-edited");
+    double_press(&mut rt, &keys::theme("rune-edited"));
     settle(&mut rt, 0.1);
     for _ in 0.."Rune by night".len() {
         key(&mut rt, Key::Backspace);
@@ -247,7 +247,7 @@ fn double_clicking_your_own_theme_renames_it_in_place() {
     assert!(rt.state.renaming_theme, "still open to fix it");
     assert!(rt.state.notice.as_ref().is_some_and(|(message, _)| message.contains("already called")));
     // Clicking away gives up on it.
-    press(&mut rt, "nav-settings");
+    press(&mut rt, keys::NAV_SETTINGS);
     settle(&mut rt, 0.1);
     assert!(!rt.state.renaming_theme);
     assert_eq!(rt.state.theme().name, "Rune by night");
@@ -264,7 +264,7 @@ fn the_palette_can_rename_your_own_theme() {
     key(&mut rt, Key::Enter);
     settle(&mut rt, 0.5);
     assert_eq!(rt.state.screen, Screen::Settings);
-    assert!(has(&rt, "theme-rename"));
+    assert!(has(&rt, keys::THEME_RENAME));
     type_text(&mut rt, " 2");
     key(&mut rt, Key::Enter);
     assert_eq!(rt.state.theme().name, "Rune (edited) 2");
@@ -293,11 +293,11 @@ fn copying_a_theme_as_json_brings_it_back_through_import() {
         s.rename_theme("Frost").unwrap();
     });
     rt.use_clipboard(&clipboard);
-    press(&mut rt, "nav-settings");
+    press(&mut rt, keys::NAV_SETTINGS);
     settle(&mut rt, 0.5);
-    rt.update(|_, tx| tx.scroll_into_view("set-theme"));
+    rt.update(|_, tx| tx.scroll_into_view(keys::setting("theme")));
     settle(&mut rt, 1.0);
-    press(&mut rt, "theme-copy");
+    press(&mut rt, keys::THEME_COPY);
     settle(&mut rt, 0.1);
     let json = clipboard.text().expect("the theme is on the clipboard").to_string();
     assert!(rt.state.notice.as_ref().is_some_and(|(message, _)| message.contains("copied")));

@@ -25,6 +25,7 @@ mod themes;
 mod typing;
 
 use rune::{Color, ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
+use typhra::keys;
 use typhra::state::{Screen, State};
 use typhra::theme::Theme;
 use typhra::theme::{CaretGlow, ErrorFx, Ignition, Surface, Tweak};
@@ -100,7 +101,7 @@ pub(crate) fn ink(rt: &Runtime<State>, key: &str) -> Color {
 }
 
 pub(crate) fn caret_x(rt: &Runtime<State>) -> f32 {
-    rt.presented("caret").expect("the caret is on screen").0[0]
+    rt.presented(keys::CARET).expect("the caret is on screen").0[0]
 }
 
 pub(crate) fn command_p(rt: &mut Runtime<State>) {

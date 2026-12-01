@@ -14,6 +14,7 @@ pub mod fx;
 pub mod gfx;
 pub mod icons;
 pub mod input;
+pub mod keys;
 pub mod palette;
 pub mod platform;
 pub mod replay;

@@ -6,6 +6,7 @@ use typhra_core::{GenOptions, Generator, Heatmap, History, Mode, PbOutcome, Phas
 use typhra_storage::Store;
 
 use crate::fx::Heat;
+use crate::keys;
 use crate::route::{self, Link};
 use crate::theme::{ColorSlot, Theme, Tweak};
 use crate::{fonts, platform};
@@ -342,7 +343,7 @@ impl State {
             font_downloads: fonts::Downloads::default(),
             tap: None,
             inspect_key: None,
-            table: rune_kit::TableState::new().key("history-table"),
+            table: rune_kit::TableState::new().key(keys::HISTORY_TABLE),
             table_rows: Vec::new(),
             gpu_paused: false,
             headless: false,
@@ -925,7 +926,7 @@ impl State {
         }
         self.renaming_theme = true;
         self.theme_name = TextEdit::new(self.theme().name.as_str());
-        tx.focus_when_shown("theme-rename", true);
+        tx.focus_when_shown(keys::THEME_RENAME, true);
     }
 
     /// Saves what the name field holds. A name that can't be used says why; with `keep` the

@@ -13,26 +13,26 @@ fn finishing_the_words_shows_the_result() {
     let outcome = rt.state.outcome.as_ref().expect("a finished test has an outcome");
     assert_eq!(outcome.record.result.accuracy, 100.0);
     assert_eq!(outcome.record.result.chars.correct, 35);
-    assert!(has(&rt, "chart") && has(&rt, "bar0") && has(&rt, "chart-average"), "the word chart is there");
-    let shown = element(&rt, "result-wpm").text.unwrap_or_default();
+    assert!(has(&rt, keys::WORD_CHART) && has(&rt, &keys::word_bar(0)) && has(&rt, keys::CHART_AVERAGE), "the word chart is there");
+    let shown = element(&rt, keys::RESULT_WPM).text.unwrap_or_default();
     assert_eq!(shown, format!("{:.0}", outcome.record.result.wpm.round()));
-    assert_eq!(element(&rt, "result-mistakes").text.as_deref(), Some("0"));
+    assert_eq!(element(&rt, keys::RESULT_MISTAKES).text.as_deref(), Some("0"));
     assert_eq!(rt.state.history.results.len(), 1, "and it is in the history");
 
     // Pointing at an action names it; moving away clears the name.
-    let (x, y) = rt.find("watch-replay").expect("the replay action is there");
+    let (x, y) = rt.find(keys::WATCH_REPLAY).expect("the replay action is there");
     rt.pointer_move(x, y);
     settle(&mut rt, 0.1);
-    assert_eq!(element(&rt, "tooltip-text").text.as_deref(), Some("Watch the replay"));
+    assert_eq!(element(&rt, keys::TOOLTIP_TEXT).text.as_deref(), Some("Watch the replay"));
     rt.pointer_move(1.0, 1.0);
     settle(&mut rt, 0.4);
-    assert!(!has(&rt, "tooltip"), "moving away takes the label down");
+    assert!(!has(&rt, keys::TOOLTIP), "moving away takes the label down");
 
     key(&mut rt, Key::Tab);
     settle(&mut rt, 0.1);
     assert_eq!(rt.state.screen, Screen::Results, "tab on the results focuses \"next test\"");
-    assert!(element(&rt, "next-test").focused);
-    assert_eq!(element(&rt, "tooltip-text").text.as_deref(), Some("Next test"), "the focused icon is named under it");
+    assert!(element(&rt, keys::NEXT_TEST).focused);
+    assert_eq!(element(&rt, keys::TOOLTIP_TEXT).text.as_deref(), Some("Next test"), "the focused icon is named under it");
     key(&mut rt, Key::Enter);
     assert_eq!(rt.state.screen, Screen::Typing, "and enter starts the next test");
     assert_eq!(rt.state.session.phase, Phase::Idle);
@@ -65,10 +65,10 @@ fn a_new_best_is_announced() {
     });
     settle(&mut rt, 0.2);
     assert!(rt.state.outcome.as_ref().unwrap().pb.is_new_best());
-    assert!(has(&rt, "pb-badge"));
+    assert!(has(&rt, keys::PB_BADGE));
     settle(&mut rt, 1.0);
-    assert!(element(&rt, "pb-underline").rect[2] > 40.0);
-    assert!(!has(&rt, "spark0"));
+    assert!(element(&rt, keys::PB_UNDERLINE).rect[2] > 40.0);
+    assert!(!has(&rt, &keys::spark(0)));
 }
 
 #[test]
@@ -80,22 +80,22 @@ fn a_replay_types_the_test_again_and_returns_to_the_result() {
     }
     settle(&mut rt, 1.5);
     let duration = rt.state.outcome.as_ref().unwrap().record.result.duration;
-    press(&mut rt, "watch-replay");
+    press(&mut rt, keys::WATCH_REPLAY);
     assert_eq!(rt.state.screen, Screen::Typing);
-    assert!(has(&rt, "replay-bar"));
+    assert!(has(&rt, keys::REPLAY_BAR));
     assert!(rt.state.session.events.len() <= 1, "the text starts over");
 
     settle(&mut rt, duration * 0.5);
     let midway = rt.state.session.events.len();
     assert!(midway > 5 && midway < 43, "halfway through, about half the keys are in: {midway}");
-    press(&mut rt, "replay-4x");
+    press(&mut rt, &keys::replay_speed(4.0));
     settle(&mut rt, duration + 1.5);
     assert_eq!(rt.state.screen, Screen::Results, "it ends back on the result");
     assert!(rt.state.replay.is_none());
     assert_eq!(rt.state.history.results.len(), 1, "and nothing new was recorded");
 
     // A key during a replay stops it.
-    press(&mut rt, "watch-replay");
+    press(&mut rt, keys::WATCH_REPLAY);
     settle(&mut rt, 0.3);
     key(&mut rt, Key::Text("x".into()));
     assert_eq!(rt.state.screen, Screen::Results);
@@ -122,17 +122,17 @@ fn a_new_best_counts_up_before_the_big_celebration() {
     assert!(rt.state.outcome.as_ref().unwrap().pb.is_new_best());
     assert_eq!(rt.state.outcome.as_ref().unwrap().stage, 0);
     settle(&mut rt, 0.15);
-    let first: u32 = element(&rt, "result-wpm").text.unwrap().parse().unwrap();
+    let first: u32 = element(&rt, keys::RESULT_WPM).text.unwrap().parse().unwrap();
     settle(&mut rt, 0.25);
     let outcome = rt.state.outcome.as_ref().unwrap();
-    let later: u32 = element(&rt, "result-wpm").text.unwrap().parse().unwrap();
+    let later: u32 = element(&rt, keys::RESULT_WPM).text.unwrap().parse().unwrap();
     assert!(0 < first && first < later && later < outcome.record.result.wpm.round() as u32);
     settle(&mut rt, 0.55);
-    assert!(has(&rt, "pb-badge") && has(&rt, "spark0"));
-    assert!(has(&rt, "pb-underline"));
+    assert!(has(&rt, keys::PB_BADGE) && has(&rt, &keys::spark(0)));
+    assert!(has(&rt, keys::PB_UNDERLINE));
     settle(&mut rt, 2.0);
     // The headline landed where the results put it, showing the real number.
-    let shown = element(&rt, "result-wpm");
+    let shown = element(&rt, keys::RESULT_WPM);
     assert_eq!(shown.text.unwrap_or_default(), format!("{:.0}", rt.state.outcome.as_ref().unwrap().record.result.wpm.round()));
     assert!((shown.rect[0] - shown.target[0]).abs() < 0.5 && (shown.rect[1] - shown.target[1]).abs() < 0.5);
 }
@@ -145,7 +145,7 @@ fn practise_the_slow_words_starts_a_drill_from_the_last_result() {
         settle(&mut rt, 0.05);
     }
     settle(&mut rt, 2.0);
-    press(&mut rt, "practise-slow");
+    press(&mut rt, keys::PRACTISE_SLOW);
     assert_eq!(rt.state.screen, Screen::Typing);
     assert_eq!(rt.state.session.mode, Mode::Custom, "a drill never counts towards a best");
     let drill: Vec<String> = rt.state.session.words.iter().map(|w| w.text()).collect();
@@ -165,7 +165,7 @@ fn repeat_this_test_on_the_results_loads_the_same_words() {
     }
     assert_eq!(rt.state.screen, Screen::Results);
     settle(&mut rt, 1.0);
-    press(&mut rt, "repeat-test");
+    press(&mut rt, keys::REPEAT_TEST);
     assert_eq!(rt.state.screen, Screen::Typing);
     assert_eq!(rt.state.session.phase, Phase::Idle, "nothing typed yet");
     assert_eq!(words(&rt), taken, "the same words as the test just taken");
@@ -181,26 +181,26 @@ fn the_timed_result_is_stationary_while_the_chart_reveals() {
     }
     assert_eq!(rt.state.screen, Screen::Results);
     settle(&mut rt, 0.05);
-    let ([_, y, ..], opacity) = drawn(&rt, "results");
-    assert!((y - element(&rt, "results").target[1]).abs() < 0.5 && opacity > 0.99);
+    let ([_, y, ..], opacity) = drawn(&rt, keys::RESULTS);
+    assert!((y - element(&rt, keys::RESULTS).target[1]).abs() < 0.5 && opacity > 0.99);
     // The chart waits for the typing screen to go, then its bars come up left to right.
     let height = |rt: &Runtime<State>, key: &str| drawn(rt, key).0[3];
-    assert_eq!(height(&rt, "bar0"), 0.0);
+    assert_eq!(height(&rt, &keys::word_bar(0)), 0.0);
     settle(&mut rt, 0.17);
-    assert!(height(&rt, "bar0") > 0.0, "the first bar is on its way up");
-    assert_eq!(height(&rt, "bar3"), 0.0, "the last has not started");
-    let (x, y) = rt.find("next-test").unwrap();
+    assert!(height(&rt, &keys::word_bar(0)) > 0.0, "the first bar is on its way up");
+    assert_eq!(height(&rt, &keys::word_bar(3)), 0.0, "the last has not started");
+    let (x, y) = rt.find(keys::NEXT_TEST).unwrap();
     rt.pointer_move(x, y);
     settle(&mut rt, 0.3);
-    assert_eq!(element(&rt, "tooltip-text").text.as_deref(), Some("Next test"), "pointing at an action names it mid-reveal");
+    assert_eq!(element(&rt, keys::TOOLTIP_TEXT).text.as_deref(), Some("Next test"), "pointing at an action names it mid-reveal");
     settle(&mut rt, 0.8);
-    for bar in ["bar0", "bar3"] {
-        assert!((height(&rt, bar) - element(&rt, bar).target[3]).abs() < 0.5, "{bar} settles at its height");
+    for bar in [keys::word_bar(0), keys::word_bar(3)] {
+        assert!((height(&rt, &bar) - element(&rt, &bar).target[3]).abs() < 0.5, "{bar} settles at its height");
     }
-    let average = drawn(&rt, "chart-average").0[2];
-    assert!((average - element(&rt, "chart").target[2]).abs() < 0.5, "the average line is ruled all the way across");
-    assert!(drawn(&rt, "chart-average-label").1 > 0.99);
-    press(&mut rt, "next-test");
+    let average = drawn(&rt, keys::CHART_AVERAGE).0[2];
+    assert!((average - element(&rt, keys::WORD_CHART).target[2]).abs() < 0.5, "the average line is ruled all the way across");
+    assert!(drawn(&rt, keys::CHART_AVERAGE_LABEL).1 > 0.99);
+    press(&mut rt, keys::NEXT_TEST);
     let first_key = rt.state.session.expected().unwrap();
     key(&mut rt, Key::Text(first_key.to_string()));
     assert_eq!(rt.state.session.phase, Phase::Running);
@@ -217,26 +217,26 @@ fn a_word_bar_springs_up_and_names_its_word_when_pointed_at() {
     // The first bar's turn comes once the typing screen has gone, and then it is on its way
     // up, not there in one jump.
     settle(&mut rt, 0.24);
-    let ([_, _, _, h], _) = drawn(&rt, "bar0");
-    let full = element(&rt, "bar0").target[3];
+    let ([_, _, _, h], _) = drawn(&rt, &keys::word_bar(0));
+    let full = element(&rt, &keys::word_bar(0)).target[3];
     assert!(full > 0.0 && h > 0.0 && h < full - 0.5, "mid-rise: drawn {h} of {full}");
     settle(&mut rt, 1.5);
-    let ([_, _, _, h], _) = drawn(&rt, "bar0");
-    assert!((h - element(&rt, "bar0").target[3]).abs() < 0.5, "and it settles at its height");
+    let ([_, _, _, h], _) = drawn(&rt, &keys::word_bar(0));
+    assert!((h - element(&rt, &keys::word_bar(0)).target[3]).abs() < 0.5, "and it settles at its height");
 
     // Pointing at a bar names its word over it; the next bar along takes over the label.
-    let (x, y) = rt.find("bar-hover1").expect("the bar has a hover zone");
+    let (x, y) = rt.find(&keys::word_bar_hover(1)).expect("the bar has a hover zone");
     rt.pointer_move(x, y);
     settle(&mut rt, 0.3);
-    assert_eq!(element(&rt, "bar-tooltip-title").text.as_deref(), Some("quick"));
-    let detail = element(&rt, "bar-tooltip-detail").text.unwrap_or_default();
+    assert_eq!(element(&rt, keys::BAR_TOOLTIP_TITLE).text.as_deref(), Some("quick"));
+    let detail = element(&rt, keys::BAR_TOOLTIP_DETAIL).text.unwrap_or_default();
     assert!(detail.contains("wpm") && detail.contains("no mistakes"), "{detail}");
-    let (x, y) = rt.find("bar-hover2").unwrap();
+    let (x, y) = rt.find(&keys::word_bar_hover(2)).unwrap();
     rt.pointer_move(x, y);
     settle(&mut rt, 0.3);
-    assert_eq!(element(&rt, "bar-tooltip-title").text.as_deref(), Some("brown"));
+    assert_eq!(element(&rt, keys::BAR_TOOLTIP_TITLE).text.as_deref(), Some("brown"));
     assert!(rt.state.bar_tip.as_ref().is_some_and(|t| t.index == 2));
     rt.pointer_move(1.0, 1.0);
     settle(&mut rt, 0.4);
-    assert!(rt.state.bar_tip.is_none() && !has(&rt, "bar-tooltip"), "moving away takes the label down");
+    assert!(rt.state.bar_tip.is_none() && !has(&rt, keys::BAR_TOOLTIP), "moving away takes the label down");
 }

@@ -4,6 +4,7 @@
 use rune::{Cx, El, Key, KeyEvent, TextEdit, Tx, col, el, row, spacer, text, text_input};
 use typhra_core::{CaretStyle, Counter, Funbox, IconStyle, KeyboardLayout, Mode, Motion, QuoteLen, SoundPack, StopOnError, WordList};
 
+use crate::keys;
 use crate::state::{Overlay, Screen, State};
 use crate::theme::{CaretGlow, Celebration, ErrorFx, Ignition, Keycaps, Surface, Tweak};
 use crate::ui::Look;
@@ -216,7 +217,7 @@ pub fn open_with(s: &mut State, tx: &mut Tx, query: &str) {
     s.palette_query = TextEdit::new(query);
     s.palette_index = 0;
     s.overlay = Overlay::Palette;
-    tx.focus_when_shown("palette-input", false);
+    tx.focus_when_shown(keys::PALETTE_INPUT, false);
 }
 
 pub fn close(s: &mut State, tx: &mut Tx) {
@@ -265,7 +266,7 @@ pub fn run(s: &mut State, action: Action, tx: &mut Tx) {
         Action::CopyTheme => s.copy_theme(tx),
         Action::RenameTheme => {
             s.go(Screen::Settings);
-            tx.scroll_into_view("set-theme");
+            tx.scroll_into_view(keys::setting("theme"));
             s.start_rename(tx);
         }
         Action::ClearHistory => s.clear_history(),
@@ -308,7 +309,7 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
     let start = window_start(index, shown.len());
 
     let field = text_input(&s.palette_query, look.mono(15.0))
-        .key("palette-input")
+        .key(keys::PALETTE_INPUT)
         .label("Command")
         .placeholder("type a command…", t.sub)
         .color(t.text)
@@ -322,14 +323,14 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
         })
         .on_input_key(field_key);
 
-    let mut list = col().key("palette-list").role("listbox").label("Commands").w_full();
+    let mut list = col().key(keys::PALETTE_LIST).role("listbox").label("Commands").w_full();
     for (row_index, &i) in shown.iter().enumerate().skip(start).take(VISIBLE) {
         let command = &all[i];
         let selected = row_index == index;
         let action = command.action.clone();
         list = list.child(
             row()
-                .key(format!("cmd-{}", command.label))
+                .key(keys::command(&command.label))
                 .role("option")
                 .label(command.label.clone())
                 .w_full()
@@ -352,7 +353,7 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
     let count = format!("{} of {}", if shown.is_empty() { 0 } else { index + 1 }, shown.len());
 
     let panel = col()
-        .key("palette")
+        .key(keys::PALETTE)
         .role("dialog")
         .label("Command palette")
         .w(580.0)

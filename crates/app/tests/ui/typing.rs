@@ -4,18 +4,18 @@ use super::*;
 fn a_typed_letter_lights_up_and_the_caret_moves_past_it() {
     let mut rt = app();
     let theme = Theme::default_theme();
-    assert!(close(ink(&rt, "0:0"), theme.sub), "untyped text is quiet");
+    assert!(close(ink(&rt, &keys::letter(0, 0)), theme.sub), "untyped text is quiet");
     let start = caret_x(&rt);
 
     type_text(&mut rt, "t");
     settle(&mut rt, 0.5);
     assert_eq!(rt.state.session.phase, Phase::Running);
-    assert!(close(ink(&rt, "0:0"), theme.text), "a correct letter brightens");
-    assert!(close(ink(&rt, "0:1"), theme.sub), "the next one waits");
+    assert!(close(ink(&rt, &keys::letter(0, 0)), theme.text), "a correct letter brightens");
+    assert!(close(ink(&rt, &keys::letter(0, 1)), theme.sub), "the next one waits");
 
     // The caret rests on the left edge of the next letter, as measured, not as assumed.
-    let next = element(&rt, "0:1").rect;
-    let caret = rt.presented("caret").unwrap().0;
+    let next = element(&rt, &keys::letter(0, 1)).rect;
+    let caret = rt.presented(keys::CARET).unwrap().0;
     assert!(caret[0] > start + 5.0, "the caret moved: {start} -> {}", caret[0]);
     assert!((caret[0] + 1.5 - next[0]).abs() < 1.0, "caret {} vs next letter {}", caret[0], next[0]);
 }
@@ -26,24 +26,24 @@ fn a_wrong_key_turns_the_letter_red_and_backspace_takes_it_back() {
     let theme = Theme::default_theme();
     type_text(&mut rt, "tx");
     settle(&mut rt, 0.5);
-    assert!(close(ink(&rt, "0:1"), theme.error), "a wrong letter is red");
-    assert_eq!(element(&rt, "0:1").text.as_deref(), Some("h"), "and still shows what should have been typed");
+    assert!(close(ink(&rt, &keys::letter(0, 1)), theme.error), "a wrong letter is red");
+    assert_eq!(element(&rt, &keys::letter(0, 1)).text.as_deref(), Some("h"), "and still shows what should have been typed");
 
     key(&mut rt, Key::Backspace);
     settle(&mut rt, 0.5);
-    assert!(close(ink(&rt, "0:1"), theme.sub));
+    assert!(close(ink(&rt, &keys::letter(0, 1)), theme.sub));
     assert_eq!(rt.state.session.input[0], ['t']);
 }
 
 #[test]
 fn extra_letters_appear_after_the_word_and_push_the_next_one_along() {
     let mut rt = app();
-    let before = element(&rt, "w1").target[0];
+    let before = element(&rt, &keys::word(1)).target[0];
     type_text(&mut rt, "thexx");
     settle(&mut rt, 0.6);
-    assert_eq!(element(&rt, "0:4").text.as_deref(), Some("x"));
-    assert!(close(ink(&rt, "0:4"), Theme::default_theme().error_extra));
-    assert!(element(&rt, "w1").target[0] > before + 10.0, "the next word made room");
+    assert_eq!(element(&rt, &keys::letter(0, 4)).text.as_deref(), Some("x"));
+    assert!(close(ink(&rt, &keys::letter(0, 4)), Theme::default_theme().error_extra));
+    assert!(element(&rt, &keys::word(1)).target[0] > before + 10.0, "the next word made room");
 }
 
 #[test]
@@ -69,14 +69,14 @@ fn command_chords_are_not_typed() {
 #[test]
 fn the_chrome_hides_while_typing_and_returns_after_a_pause() {
     let mut rt = app();
-    assert!(element(&rt, "mode-bar").opacity > 0.99);
+    assert!(element(&rt, keys::MODE_BAR).opacity > 0.99);
     type_text(&mut rt, "the ");
     settle(&mut rt, 0.6);
-    assert!(element(&rt, "mode-bar").opacity < 0.05, "the mode bar fades out while typing");
-    assert!(element(&rt, "live").opacity > 0.95, "the live numbers show instead");
+    assert!(element(&rt, keys::MODE_BAR).opacity < 0.05, "the mode bar fades out while typing");
+    assert!(element(&rt, keys::LIVE).opacity > 0.95, "the live numbers show instead");
 
     settle(&mut rt, 4.0);
-    assert!(element(&rt, "mode-bar").opacity > 0.95, "stop typing and it fades back");
+    assert!(element(&rt, keys::MODE_BAR).opacity > 0.95, "stop typing and it fades back");
     assert_eq!(rt.state.session.phase, Phase::Running, "the test is still running");
 }
 
@@ -87,11 +87,11 @@ fn tab_then_enter_starts_the_next_test_and_so_does_escape() {
     let first = words[0].clone();
     type_text(&mut rt, &first);
     settle(&mut rt, 0.6);
-    assert!(element(&rt, "reset").opacity < 0.05, "the reset button is hidden while typing");
+    assert!(element(&rt, keys::RESET).opacity < 0.05, "the reset button is hidden while typing");
     key(&mut rt, Key::Tab);
     settle(&mut rt, 0.6);
     assert_eq!(rt.state.session.phase, Phase::Running, "tab alone only focuses the reset button");
-    assert!(element(&rt, "reset").opacity > 0.95, "which it brings up");
+    assert!(element(&rt, keys::RESET).opacity > 0.95, "which it brings up");
 
     // Any other key drops the focus and is typed.
     type_text(&mut rt, " ");
@@ -117,16 +117,16 @@ fn tab_then_enter_starts_the_next_test_and_so_does_escape() {
 #[test]
 fn lines_scroll_so_the_active_line_stays_in_the_middle() {
     let mut rt = app_with(|s| s.update_settings(|x| x.set_mode(Mode::Words(100))));
-    let words_top = element(&rt, "words").rect[1];
-    let line_height = element(&rt, "l1").target[1] - element(&rt, "l0").target[1];
+    let words_top = element(&rt, keys::WORDS).rect[1];
+    let line_height = element(&rt, &keys::line(1)).target[1] - element(&rt, &keys::line(0)).target[1];
     assert!(line_height > 20.0);
-    let first_line_y = element(&rt, "l0").target[1];
+    let first_line_y = element(&rt, &keys::line(0)).target[1];
     assert!((first_line_y - words_top).abs() < 0.5);
 
     // Type until the cursor is on the third line.
     let text: Vec<String> = rt.state.session.words.iter().map(|w| w.text()).collect();
     let mut typed = 0;
-    while typed < text.len() && !has(&rt, "l4") {
+    while typed < text.len() && !has(&rt, &keys::line(4)) {
         type_text(&mut rt, &text[typed]);
         key(&mut rt, Key::Text(" ".into()));
         typed += 1;
@@ -134,11 +134,11 @@ fn lines_scroll_so_the_active_line_stays_in_the_middle() {
     settle(&mut rt, 1.0);
     assert!(typed > 10, "it took a couple of lines of words: {typed}");
     // The line holding the cursor is the middle of the three visible ones.
-    let caret = rt.presented("caret").unwrap().0;
+    let caret = rt.presented(keys::CARET).unwrap().0;
     let middle = words_top + line_height;
     assert!((caret[1] - middle).abs() < line_height * 0.5, "caret y {} vs middle line {middle}", caret[1]);
     // And the first line has slid out above the block.
-    let gone = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("l0"));
+    let gone = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(&keys::line(0)));
     assert!(gone.is_none_or(|e| e.target[1] < words_top - 1.0 || e.exiting));
 }
 
@@ -160,7 +160,7 @@ fn the_caret_follows_real_glyph_positions_in_a_proportional_font() {
     for (j, c) in "illuminate".chars().enumerate() {
         key(&mut rt, Key::Text(c.to_string()));
         rt.frame(FRAME);
-        let caret = rt.presented("caret").unwrap().0;
+        let caret = rt.presented(keys::CARET).unwrap().0;
         let cell = element(&rt, &format!("0:{j}")).rect;
         let edge = cell[0] + cell[2];
         assert!((caret[0] + 1.5 - edge).abs() < 1.0, "after {c:?}: caret {} vs glyph edge {edge}", caret[0]);
@@ -177,20 +177,20 @@ fn with_motion_off_the_caret_lands_at_once() {
         })
     });
     key(&mut rt, Key::Text("t".into()));
-    let caret = element(&rt, "caret");
+    let caret = element(&rt, keys::CARET);
     assert!((caret.rect[0] - caret.target[0]).abs() < 0.5, "no spring: {:?} vs {:?}", caret.rect, caret.target);
 
     // With the default motion the same key leaves the caret mid-flight a frame later.
     let mut rt = app();
     key(&mut rt, Key::Text("t".into()));
-    let caret = element(&rt, "caret");
+    let caret = element(&rt, keys::CARET);
     assert!((caret.rect[0] - caret.target[0]).abs() > 1.0, "the caret springs: {:?} vs {:?}", caret.rect, caret.target);
 }
 
 #[test]
 fn the_on_screen_keyboard_is_off_by_default_and_follows_the_keys() {
     let rt = app();
-    assert!(!has(&rt, "keyboard"));
+    assert!(!has(&rt, keys::KEYBOARD));
     let mut rt = app_with(|s| {
         s.update_settings(|x| {
             x.set_mode(Mode::Custom);
@@ -198,17 +198,17 @@ fn the_on_screen_keyboard_is_off_by_default_and_follows_the_keys() {
             x.show_keyboard = true;
         })
     });
-    assert!(has(&rt, "keyboard"));
+    assert!(has(&rt, keys::KEYBOARD));
     let accent = Theme::default_theme().accent;
     // The next key is hinted before anything is typed.
-    assert!(element(&rt, "key-t").border_color.is_some_and(|c| close(c, accent)));
+    assert!(element(&rt, &keys::key_cap('t')).border_color.is_some_and(|c| close(c, accent)));
     key(&mut rt, Key::Text("t".into()));
     settle(&mut rt, 0.05);
-    let lit = element(&rt, "key-t").fill;
+    let lit = element(&rt, &keys::key_cap('t')).fill;
     assert!(lit.r > 0.5, "the pressed key lights: {lit:?}");
     settle(&mut rt, 0.5);
-    assert!(!close(element(&rt, "key-t").fill, accent), "and lets go");
-    assert!(element(&rt, "key-h").border_color.is_some_and(|c| close(c, accent)), "the hint moved on");
+    assert!(!close(element(&rt, &keys::key_cap('t')).fill, accent), "and lets go");
+    assert!(element(&rt, &keys::key_cap('h')).border_color.is_some_and(|c| close(c, accent)), "the hint moved on");
 }
 
 #[test]
@@ -223,10 +223,10 @@ fn a_glowing_theme_lights_the_typed_line_and_nothing_crackles() {
         })
     };
     let mut rt = custom("rune");
-    assert!(!has(&rt, "trail"), "nothing glows before the test starts");
+    assert!(!has(&rt, keys::TRAIL), "nothing glows before the test starts");
     type_text(&mut rt, "thx");
     rt.frame(FRAME);
-    assert!(has(&rt, "trail"), "the typed line glows");
+    assert!(has(&rt, keys::TRAIL), "the typed line glows");
     // The old loud effects are gone: no zap on a mistake, no word flash, no lamp or flame.
     for gone in ["zap", "flash", "lamp", "flame"] {
         assert!(!has(&rt, gone), "{gone}");
@@ -235,7 +235,7 @@ fn a_glowing_theme_lights_the_typed_line_and_nothing_crackles() {
     let mut rt = custom("slate");
     type_text(&mut rt, "thx");
     rt.frame(FRAME);
-    assert!(!has(&rt, "trail"), "a plain theme's typed letters don't glow");
+    assert!(!has(&rt, keys::TRAIL), "a plain theme's typed letters don't glow");
 }
 
 #[test]
@@ -260,9 +260,9 @@ fn no_effect_reaches_the_letters_still_to_be_typed() {
         });
         type_text(&mut rt, "the quick bx");
         settle(&mut rt, 0.6);
-        let caret = rt.presented("caret").unwrap().0;
-        let word = element(&rt, "w2").rect;
-        let window = element(&rt, "trail-window").rect;
+        let caret = rt.presented(keys::CARET).unwrap().0;
+        let word = element(&rt, &keys::word(2)).rect;
+        let window = element(&rt, keys::TRAIL_WINDOW).rect;
         let id = &rt.state.theme().id;
         assert!(window[0] + window[2] <= caret[0] + caret[2] + 0.5, "{id}: the light stops at the caret: {window:?} vs {caret:?}");
         assert!(
@@ -290,25 +290,25 @@ fn the_pace_ghost_races_at_the_personal_best() {
         typhra::demo::finish(s, typhra::demo::Typist::flawless(60.0));
         s.new_test();
     });
-    assert!(!has(&rt, "ghost"), "nothing moves before the test starts");
+    assert!(!has(&rt, keys::GHOST), "nothing moves before the test starts");
     let first = rt.state.session.words[0].text();
     type_text(&mut rt, &first[..1]);
     settle(&mut rt, 1.0);
-    let early = rt.presented("ghost").expect("the ghost runs once the test does").0[0];
+    let early = rt.presented(keys::GHOST).expect("the ghost runs once the test does").0[0];
     settle(&mut rt, 1.0);
-    let later = rt.presented("ghost").unwrap().0[0];
+    let later = rt.presented(keys::GHOST).unwrap().0[0];
     // About 60 WPM is five characters a second: several character widths in a second.
-    let cell = element(&rt, "0:0").rect[2];
+    let cell = element(&rt, &keys::letter(0, 0)).rect[2];
     let travelled = (later - early) / cell;
     assert!((3.5..7.0).contains(&travelled), "the ghost moved {travelled:.1} characters in a second");
-    assert!(element(&rt, "ghost").inert, "and it never takes the pointer");
+    assert!(element(&rt, keys::GHOST).inert, "and it never takes the pointer");
 
     // With no best to race, or with the setting off, there is no ghost.
     let mut rt = app_with(|s| s.update_settings(|x| x.pace_ghost = true));
     let first = rt.state.session.words[0].text();
     type_text(&mut rt, &first[..1]);
     settle(&mut rt, 0.5);
-    assert!(!has(&rt, "ghost"));
+    assert!(!has(&rt, keys::GHOST));
 }
 
 #[test]

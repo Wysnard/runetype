@@ -4,13 +4,14 @@ use rune::{El, TextEdit, Tx, col, el, row, spacer, text};
 use rune_kit::TextArea;
 use typhra_core::Mode;
 
+use crate::keys;
 use crate::state::{Overlay, State};
 use crate::ui::Look;
 
 /// Dims the page and holds `panel` centred horizontally, `top` points down.
 pub fn scrim(look: &Look, panel: El, top: f32) -> El {
     col()
-        .key("scrim")
+        .key(keys::SCRIM)
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .fill(rune::Color::BLACK.alpha(if look.t.dark { 0.45 } else { 0.25 }))
         .items_center()
@@ -26,7 +27,7 @@ fn dialog(s: &State, look: &Look, key: &str, title: &str, help: &str) -> El {
         .center_y()
         .child(text(title).font(look.ui_strong(16.0)).color(t.text))
         .child(spacer())
-        .child(look.icon_button(s, &format!("{key}-close"), &crate::icons::CLOSE, "Close", t.sub, (32.0, 18.0)).on_press_tx(close));
+        .child(look.icon_button(s, &keys::dialog_close(key), &crate::icons::CLOSE, "Close", t.sub, (32.0, 18.0)).on_press_tx(close));
     col()
         .key(key.to_owned())
         .role("dialog")
@@ -51,14 +52,14 @@ fn close(s: &mut State, tx: &mut Tx) {
 pub fn open_custom_text(s: &mut State, tx: &mut Tx) {
     s.custom_edit = TextEdit::new(s.settings.custom_text.as_str());
     s.overlay = Overlay::CustomText;
-    tx.focus_when_shown("custom-text-input", false);
+    tx.focus_when_shown(keys::CUSTOM_TEXT_INPUT, false);
 }
 
 pub fn open_theme_import(s: &mut State, tx: &mut Tx) {
     s.import_edit = TextEdit::new("");
     s.import_error = None;
     s.overlay = Overlay::ThemeImport;
-    tx.focus_when_shown("theme-import-input", false);
+    tx.focus_when_shown(keys::THEME_IMPORT_INPUT, false);
 }
 
 /// Collapses pasted text to single spaces: line breaks and tabs are not typeable here.
@@ -89,16 +90,17 @@ pub fn custom_text(s: &State, look: &Look) -> El {
         .max_height(260.0)
         .on_edit(|s: &mut State| &mut s.custom_edit)
         .build(&look.k)
-        .key("custom-text-input");
-    let panel = dialog(s, look, "custom-text-dialog", "custom text", "Type your own text. Line breaks become spaces.").child(area).child(
-        row()
-            .w_full()
-            .center_y()
-            .gap(8.0)
-            .child(text(format!("{words} words")).key("custom-count").font(look.ui(13.0)).color(look.t.sub))
-            .child(spacer())
-            .child(look.button("custom-save", "use this text", true).on_press_tx(save_custom_text)),
-    );
+        .key(keys::CUSTOM_TEXT_INPUT);
+    let panel =
+        dialog(s, look, keys::CUSTOM_TEXT_DIALOG, "custom text", "Type your own text. Line breaks become spaces.").child(area).child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(8.0)
+                .child(text(format!("{words} words")).key(keys::CUSTOM_COUNT).font(look.ui(13.0)).color(look.t.sub))
+                .child(spacer())
+                .child(look.button(keys::CUSTOM_SAVE, "use this text", true).on_press_tx(save_custom_text)),
+        );
     scrim(look, panel, 110.0)
 }
 
@@ -127,16 +129,16 @@ pub fn theme_import(s: &State, look: &Look) -> El {
         .on_edit(|s: &mut State| &mut s.import_edit)
         .on_change(|s: &mut State, _| s.import_error = None)
         .build(&look.k)
-        .key("theme-import-input");
+        .key(keys::THEME_IMPORT_INPUT);
     let help = "Paste a theme as JSON: a name, and a \"dark\" or \"light\" section with bg, text and accent colours. \
                 Optional: sub, error, error-extra, and an \"effects\" section naming its look, as the settings screen shows it: \
                 { \"surface\": \"grain\", \"ignition\": \"glow\", \"error\": \"ember\", \"caret\": \"glow\", \"keycaps\": \"plastic\", \"celebration\": \"big\" }.";
-    let mut panel = dialog(s, look, "theme-import-dialog", "import a theme", help).child(area);
+    let mut panel = dialog(s, look, keys::THEME_IMPORT_DIALOG, "import a theme", help).child(area);
     if let Some(error) = &s.import_error {
-        panel = panel.child(text(error.clone()).key("theme-import-error").role("alert").font(look.ui(13.0)).color(t.error).wrap());
+        panel = panel.child(text(error.clone()).key(keys::THEME_IMPORT_ERROR).role("alert").font(look.ui(13.0)).color(t.error).wrap());
     }
     let panel =
-        panel.child(row().w_full().gap(8.0).child(spacer()).child(look.button("import-save", "add theme", true).on_press_tx(import)));
+        panel.child(row().w_full().gap(8.0).child(spacer()).child(look.button(keys::IMPORT_SAVE, "add theme", true).on_press_tx(import)));
     scrim(look, el().child(panel), 110.0)
 }
 

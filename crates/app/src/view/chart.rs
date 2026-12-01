@@ -4,6 +4,7 @@
 use rune::{Anim, AnimExt, Color, Edge, El, LineCap, Shape, Spring, Transition, canvas, el, text};
 use typhra_core::WordSpan;
 
+use crate::keys;
 use crate::state::{BarTip, State};
 use crate::ui::Look;
 
@@ -112,7 +113,7 @@ pub fn word_detail(span: &WordSpan, average: f64) -> String {
 /// others dim while a label over it gives the word's numbers.
 #[allow(clippy::too_many_arguments)]
 pub fn words(s: &State, look: &Look, spans: &[WordSpan], average: f64, width: f32, height: f32, progress: f32) -> El {
-    const CHART: &str = "chart";
+    const CHART: &str = keys::WORD_CHART;
     let t = &look.t;
     let plot = (width - AVERAGE_ROOM).max(120.0);
     let bars = word_bars(spans, average, plot, height);
@@ -139,7 +140,7 @@ pub fn words(s: &State, look: &Look, spans: &[WordSpan], average: f64, width: f3
         // The bar springs to its full height, its foot staying on the baseline.
         let visible = if there { *h } else { 0.0 };
         let bar = el()
-            .key(format!("bar{i}"))
+            .key(keys::word_bar(i))
             .absolute(*x, height - visible)
             .size(*w, visible)
             .motion(look.spring(HOVER_MOTION))
@@ -155,14 +156,14 @@ pub fn words(s: &State, look: &Look, spans: &[WordSpan], average: f64, width: f3
         let tip = BarTip {
             chart: CHART.to_owned(),
             index: i,
-            anchor: format!("bar-hover{i}"),
+            anchor: keys::word_bar_hover(i),
             title: span.word.clone(),
             detail: word_detail(span, average),
         };
-        chart = chart.child(hover_zone(format!("bar-hover{i}"), tip, left, right, height + WORD_LABELS));
+        chart = chart.child(hover_zone(keys::word_bar_hover(i), tip, left, right, height + WORD_LABELS));
     }
     chart = chart.child(
-        el().key("chart-base")
+        el().key(keys::CHART_BASE)
             .transition(Transition::none())
             .absolute(0.0, height)
             .size(if there { plot } else { 0.0 }, 2.0)
@@ -188,7 +189,7 @@ pub fn words(s: &State, look: &Look, spans: &[WordSpan], average: f64, width: f3
         // It comes in as its bar gets near its height.
         chart = chart.child(
             text(span.word.clone())
-                .key(format!("bar-label{i}"))
+                .key(keys::word_bar_label(i))
                 .font(font)
                 .color(color)
                 .absolute(*x, height + 8.0)
@@ -210,7 +211,7 @@ pub fn words(s: &State, look: &Look, spans: &[WordSpan], average: f64, width: f3
     }
     // The line is ruled from the left: a window over the dashes widens to show them.
     let ruled = el()
-        .key("chart-average")
+        .key(keys::CHART_AVERAGE)
         .transition(Transition::none())
         .absolute(0.0, 0.0)
         .size(if there { width } else { 0.0 }, height)
@@ -220,7 +221,7 @@ pub fn words(s: &State, look: &Look, spans: &[WordSpan], average: f64, width: f3
         .child(canvas(dashes).transition(Transition::none()).size(width, height).absolute(0.0, 0.0));
     chart.child(ruled).child(
         text(format!("your average, {average:.0}"))
-            .key("chart-average-label")
+            .key(keys::CHART_AVERAGE_LABEL)
             .font(look.ui(12.0))
             .color(t.sub)
             .absolute(width - AVERAGE_ROOM, y - 20.0)
@@ -270,7 +271,7 @@ pub fn bars(
         let (x, h) = (i as f32 * (w + gap), rise(*v));
         let fill = if best == Some(i) { t.accent } else { t.text };
         let mut bar = el()
-            .key(format!("{key}-bar{i}"))
+            .key(keys::trend_bar(key, i))
             .absolute(x, head + height - h)
             .size(w, h)
             .fill(bar_fill(look, fill, key, i, &s.bar_tip))
@@ -286,10 +287,10 @@ pub fn bars(
         plot = plot.child(bar);
         if let Some((title, detail)) = tips.get(i) {
             let tip =
-                BarTip { chart: key.to_owned(), index: i, anchor: format!("{key}-hover{i}"), title: title.clone(), detail: detail.clone() };
+                BarTip { chart: key.to_owned(), index: i, anchor: keys::trend_hover(key, i), title: title.clone(), detail: detail.clone() };
             let left = if i == 0 { 0.0 } else { x - gap / 2.0 };
             let right = if i == last { x + w } else { x + w + gap / 2.0 };
-            chart = chart.child(hover_zone(format!("{key}-hover{i}"), tip, left, right, head + height + 2.0));
+            chart = chart.child(hover_zone(keys::trend_hover(key, i), tip, left, right, head + height + 2.0));
         }
         if best == Some(i) {
             let label = format!("your best, {v:.0}");
