@@ -105,7 +105,9 @@ Everything can be done without the mouse.
 - **Logo: the yellow key.** A single key in the accent colour with a T as its legend, beside
   the name in Sometype Mono Bold, cream, sentence case. Source: `assets/logo/logo.svg`, made
   to sit on navy; `logo-on-navy.svg` carries its own navy page.
-- Both keep the Navy colours whatever theme is chosen. The app itself still shows no wordmark.
+- The icon keeps the Navy colours whatever theme is chosen. The app shows the logo at the top left
+  of every screen: the key keeps its own colours, the name takes the theme's text colour. While a
+  test runs, the countdown takes its place.
 - The options that were explored are in `design/set-aside/icon-options.html` and
   `design/set-aside/icon-agents/`.
 

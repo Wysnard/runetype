@@ -8,7 +8,7 @@ pub mod settings;
 pub mod stats;
 pub mod typing;
 
-use rune::{Cursor, Cx, El, col, el, row, spacer, text};
+use rune::{Cursor, Cx, El, TextStyle, col, el, row, spacer, text};
 use typhra_core::{Mode, Phase};
 
 use crate::state::{Overlay, Screen, State};
@@ -34,8 +34,21 @@ fn title(look: &Look, key: &'static str, name: &'static str) -> El {
     look.screen(text(name).key(key).font(look.numeral(38.0)).color(look.t.text))
 }
 
-/// The top of the page: the countdown on the left while a test runs, the menu on the right
-/// whenever you are not typing. There is no wordmark.
+/// The logo, top left: the yellow key with its T, and the name beside it (assets/logo). The
+/// key keeps its own colours in every theme; the name takes the theme's text colour.
+fn logo(look: &Look) -> El {
+    row()
+        .key("logo")
+        .role("img")
+        .label("Typhra")
+        .gap(12.0)
+        .center_y()
+        .child(rune::icon(&crate::ui::KEY, 30.0))
+        .child(text("Typhra").font(TextStyle::new(22.0, 700.0).tracking(-0.01 * 22.0)).color(look.t.text))
+}
+
+/// The top of the page: the logo on the left, the menu on the right whenever you are not
+/// typing. While a test runs the countdown takes the logo's place.
 fn header(s: &State, look: &Look, hidden: bool) -> El {
     let menu = row()
         .key("header")
@@ -46,12 +59,16 @@ fn header(s: &State, look: &Look, hidden: bool) -> El {
         .child(nav(look, "nav-settings", "Settings", s.screen == Screen::Settings, Screen::Settings));
     let menu = if hidden { menu.opacity(0.0).inert() } else { menu.opacity(1.0) };
     let mut bar = row().key("top").w_full().h(96.0).px(look.gutter).center_y();
+    // The logo gives way to the countdown, which sits in the same place.
+    let running = s.screen == Screen::Typing && s.session.phase != Phase::Idle;
+    let mark = logo(look);
+    let mark = if hidden || running { mark.opacity(0.0).inert() } else { mark.opacity(1.0) };
     match s.screen {
-        Screen::Typing => bar = bar.child(typing::clock(s, look)),
-        Screen::Results => {}
+        Screen::Typing => bar = bar.child(mark.absolute(look.gutter, 33.0)).child(typing::clock(s, look)),
+        Screen::Results => bar = bar.child(mark),
         // The heading belongs to its screen: it leaves and arrives with the body under it.
-        Screen::Stats => bar = bar.child(title(look, "title-stats", "Stats")),
-        Screen::Settings => bar = bar.child(title(look, "title-settings", "Settings")),
+        Screen::Stats => bar = bar.child(mark).child(el().w(40.0)).child(title(look, "title-stats", "Stats")),
+        Screen::Settings => bar = bar.child(mark).child(el().w(40.0)).child(title(look, "title-settings", "Settings")),
     }
     bar.child(spacer()).child(menu)
 }
