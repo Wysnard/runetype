@@ -17,6 +17,7 @@ pub mod input;
 pub mod palette;
 pub mod platform;
 pub mod replay;
+pub mod route;
 pub mod sound;
 pub mod state;
 pub mod theme;
@@ -105,7 +106,10 @@ fn init() -> State {
     // A headless run (`--snap`, `--script`, `--video`) must be reproducible and must leave
     // the user's saved results alone.
     if rune::tooling::headless_run().is_none() {
-        return State::load();
+        let mut state = State::load();
+        // A shared link says which screen and kind of test to start on.
+        state.open_link(&platform::location_query());
+        return state;
     }
     match export::job_from_env() {
         // This process is the headless copy the app started to render a replay to video.
@@ -148,5 +152,16 @@ pub fn start() {
             eprintln!("typhra: the app icon was not set: {e}");
         }
     }
-    app().run();
+    let app = app();
+    // Back and Forward: the address changed under the app, so go where it now says.
+    let handle = app.handle();
+    platform::on_navigate(move |query| {
+        handle.update(move |state: &mut State, tx| {
+            state.open_link(&query);
+            if state.moves() {
+                tx.animated();
+            }
+        });
+    });
+    app.run();
 }

@@ -109,7 +109,10 @@ fn settings_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Text(_) if ev.is_command('f') => {}
         Key::Text(_) if ev.is_command_chord() => return false,
         Key::Text(text) if text == "/" => {}
-        Key::Text(text) => s.settings_query = rune::TextEdit::new(format!("{}{text}", s.settings_query.text)),
+        Key::Text(text) => {
+            s.settings_query = rune::TextEdit::new(format!("{}{text}", s.settings_query.text));
+            s.cap_search();
+        }
         Key::Escape if !s.settings_query.text.is_empty() => s.settings_query = rune::TextEdit::new(""),
         _ => return false,
     }
@@ -339,6 +342,11 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     if replay::step(s, clock, tx) {
         changed = true;
+    }
+    // Keep the browser's address in step, so what is on screen can be shared and Back works.
+    if s.sync_link(crate::platform::write_link) {
+        // The browser refused (too many changes in a short time): try again shortly.
+        tx.wake_after(Duration::from_secs(1));
     }
     if s.screen != screen && s.moves() {
         // A time test ran out, or a replay ended: no key caused it, and Rune lands a change
