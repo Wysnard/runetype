@@ -96,10 +96,13 @@ browsers refuse to start. Pushing to `main` builds and publishes the folder to G
 
 ### Development
 
+[AGENTS.md](AGENTS.md) is the short guide to the code: where things live, the Rune idioms the
+app uses and the project's rules. It is written for coding agents and reads as well for people.
+
 ```sh
-cargo test --workspace             # engine unit + property tests, storage, headless UI tests
-cargo clippy --workspace --all-targets -- -D warnings
-cargo fmt --all
+scripts/check.sh                   # what CI's lint and test jobs run: fmt, clippy, every test
+scripts/check.sh --fix             # formats the code instead of checking it
+scripts/check.sh --snapshots       # also renders every scene headless
 
 # Rune's CLI: pin checks and the hot-reload loop
 cargo install --git https://github.com/anomalyco/rune --rev <rev in Cargo.toml> rune-cli
