@@ -171,7 +171,7 @@ fn heatmap(s: &State, look: &Look) -> El {
     };
     if !weakest.is_empty() {
         // Turns on weak keys practice and goes to a test drawn towards these keys.
-        side = side.child(look.link("practise-keys", "Practise these keys").self_start().mt(8.0).on_press(|s: &mut State| {
+        side = side.child(look.link(s, "practise-keys", "Practise these keys").self_start().mt(8.0).on_press(|s: &mut State| {
             s.update_settings(|x| x.weak_keys = true);
             s.go(crate::state::Screen::Typing);
         }));

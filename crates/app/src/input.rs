@@ -274,14 +274,27 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     if s.screen == Screen::Results
         && let Some(outcome) = &mut s.outcome
     {
+        // A demo may have completed on a simulated clock before the window opened.
+        outcome.stage_at = outcome.stage_at.min(clock);
+        let progress = ((clock - outcome.stage_at) / crate::state::Outcome::BUILD_TIME).clamp(0.0, 1.0);
         match outcome.stage {
+            0 if progress < 1.0 => {
+                let steps = f64::from(crate::state::Outcome::BUILD_STEPS);
+                let step = (steps * progress).floor() as u8;
+                changed |= step != outcome.build_step;
+                outcome.build_step = step;
+                let next = f64::from(step + 1) / steps;
+                tx.wake_after(Duration::from_secs_f64(((next - progress) * crate::state::Outcome::BUILD_TIME).max(0.001)));
+            }
             0 => {
+                tx.animated();
                 outcome.stage = 1;
                 outcome.stage_at = clock;
                 changed = true;
                 tx.wake_after(Duration::from_secs_f64(CELEBRATE_FOR));
             }
             1 if clock - outcome.stage_at >= CELEBRATE_FOR => {
+                tx.animated();
                 outcome.stage = 2;
                 changed = true;
             }

@@ -37,21 +37,33 @@ pub fn word_bars(spans: &[WordSpan], average: f64, width: f32, height: f32) -> V
 
 /// The word chart: the run as one block for each word. Wide is slow, tall is fast, and the
 /// accent colour marks a word with a mistake in it. A dashed line sits at the run's average.
-pub fn words(look: &Look, spans: &[WordSpan], average: f64, width: f32, height: f32) -> El {
+pub fn words(look: &Look, spans: &[WordSpan], average: f64, width: f32, height: f32, progress: f32) -> El {
     let t = &look.t;
     let plot = (width - AVERAGE_ROOM).max(120.0);
     let bars = word_bars(spans, average, plot, height);
     let top = spans.iter().fold(average, |m, w| m.max(w.wpm)).max(1.0);
     let mut chart = el()
         .key("chart")
+        .transition(rune::Transition::none())
         .role("img")
         .label("Each word of the run: wide is slow, tall is fast, the accent colour marks a mistake")
         .size(width, height + WORD_LABELS);
     for (i, (span, [x, w, h])) in spans.iter().zip(&bars).enumerate() {
         let fill = if span.mistakes > 0 { t.accent } else { t.text };
-        chart = chart.child(el().key(format!("bar{i}")).absolute(*x, height - h).size(*w, *h).fill(fill));
+        // Each bar rises in four solid blocks, starting progressively later across the plot.
+        let delay = 0.75 * i as f32 / spans.len().saturating_sub(1).max(1) as f32;
+        let blocks = (1.0 + (progress - delay) * 16.0).floor().clamp(0.0, 4.0);
+        let visible = h * blocks / 4.0;
+        let bar = el()
+            .key(format!("bar{i}"))
+            .absolute(*x, height - visible)
+            .size(*w, visible)
+            .motion(rune::Spring::NONE)
+            .transition(rune::Transition::none())
+            .fill(fill);
+        chart = chart.child(bar);
     }
-    chart = chart.child(el().key("chart-base").absolute(0.0, height).size(plot, 2.0).fill(t.text));
+    chart = chart.child(el().key("chart-base").transition(rune::Transition::none()).absolute(0.0, height).size(plot, 2.0).fill(t.text));
 
     // Name the words worth a look: every slip, and the slowest word. A label that would run
     // into the one before it is left out.
@@ -79,7 +91,7 @@ pub fn words(look: &Look, spans: &[WordSpan], average: f64, width: f32, height: 
         dashes = dashes.line([x, y], [(x + 6.0).min(width), y], 2.0, LineCap::Butt, t.sub);
         x += 11.0;
     }
-    chart.child(canvas(dashes).key("chart-average").size(width, height).absolute(0.0, 0.0)).child(
+    chart.child(canvas(dashes).key("chart-average").transition(rune::Transition::none()).size(width, height).absolute(0.0, 0.0)).child(
         text(format!("your average, {average:.0}"))
             .font(look.ui(12.0))
             .color(t.sub)

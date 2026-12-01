@@ -175,15 +175,40 @@ impl Look {
     }
 
     /// An action as underlined text (IDENTITY.md §3): "Go again".
-    pub fn link(&self, key: impl Into<String>, label: &str) -> El {
+    pub fn link(&self, state: &State, key: &'static str, label: &str) -> El {
         self.tab_stop(row())
             .key(key)
             .role("button")
             .label(label)
-            .pb(3.0)
-            .border_sides([0.0, 0.0, 2.0, 0.0], self.t.text)
+            .pb(5.0)
             .cursor(Cursor::Pointer)
-            .hover_fill(self.t.text.alpha(0.06))
+            .on_hover_change(move |s: &mut State, inside, _| {
+                if inside {
+                    s.hovered_link = Some(key)
+                } else if s.hovered_link == Some(key) {
+                    s.hovered_link = None
+                }
+            })
+            .on_focus_change(move |s: &mut State, focused, _| {
+                if focused {
+                    s.focused_link = Some(key)
+                } else if s.focused_link == Some(key) {
+                    s.focused_link = None
+                }
+            })
+            .child(
+                el().pin(Some(0.0), None, Some(0.0), Some(0.0)).h(2.0).fill(self.t.text).inert().child(
+                    el().key("accent-line")
+                        .h(2.0)
+                        .w_frac(if state.hovered_link == Some(key) || state.focused_link == Some(key) { 1.0 } else { 0.0 })
+                        .fill(self.t.accent)
+                        .motion(if state.focused_link == Some(key) || self.effects == EffectsLevel::Off {
+                            Spring::NONE
+                        } else {
+                            Spring::new(0.12, 0.0)
+                        }),
+                ),
+            )
             .child(text(label).font(self.ui(16.0)).color(self.t.text))
     }
 

@@ -209,7 +209,6 @@ fn finishing_the_words_shows_the_result() {
     assert_eq!(outcome.record.result.accuracy, 100.0);
     assert_eq!(outcome.record.result.chars.correct, 35);
     assert!(has(&rt, "chart") && has(&rt, "bar0") && has(&rt, "chart-average"), "the word chart is there");
-    // The headline rolls up from zero to the real number.
     let shown = element(&rt, "result-wpm").text.unwrap_or_default();
     assert_eq!(shown, format!("{:.0}", outcome.record.result.wpm.round()));
     assert_eq!(element(&rt, "result-mistakes").text.as_deref(), Some("0"));
@@ -219,6 +218,7 @@ fn finishing_the_words_shows_the_result() {
     settle(&mut rt, 0.1);
     assert_eq!(rt.state.screen, Screen::Results, "tab on the results focuses \"go again\"");
     assert!(element(&rt, "next-test").focused);
+    assert!((element(&rt, "accent-line").rect[2] - element(&rt, "next-test").rect[2]).abs() < 1.0);
     key(&mut rt, Key::Enter);
     assert_eq!(rt.state.screen, Screen::Typing, "and enter starts the next test");
     assert_eq!(rt.state.session.phase, Phase::Idle);
@@ -397,9 +397,9 @@ fn a_new_best_is_announced() {
     settle(&mut rt, 0.2);
     assert!(rt.state.outcome.as_ref().unwrap().pb.is_new_best());
     assert!(has(&rt, "pb-badge"));
-    assert!(has(&rt, "spark0"), "a small burst marks it");
-    settle(&mut rt, 3.0);
-    assert!(element(&rt, "spark0").opacity < 0.05, "and fades");
+    settle(&mut rt, 1.0);
+    assert!(element(&rt, "pb-underline").rect[2] > 40.0);
+    assert!(!has(&rt, "spark0"));
 }
 
 fn command_p(rt: &mut Runtime<State>) {
@@ -731,11 +731,12 @@ fn glass_gets_a_mesh_background_and_a_frosted_mode_bar_at_full_effects() {
 }
 
 #[test]
-fn a_new_best_at_full_effects_gets_sparkles_and_the_wpm_flies_in() {
+fn a_new_best_counts_up_before_the_full_effects_burst() {
     let mut rt = app_with(|s| {
         s.update_settings(|x| {
             x.set_mode(Mode::Words(10));
             x.effects = EffectsLevel::Full;
+            x.show_live_wpm = true;
         });
         typhra::demo::finish(s, typhra::demo::Typist::flawless(50.0));
         s.new_test();
@@ -748,8 +749,17 @@ fn a_new_best_at_full_effects_gets_sparkles_and_the_wpm_flies_in() {
     }
     assert_eq!(rt.state.screen, Screen::Results);
     assert!(rt.state.outcome.as_ref().unwrap().pb.is_new_best());
-    settle(&mut rt, 2.5);
-    assert!(has(&rt, "pb-badge") && has(&rt, "pb-sparkles"));
+    assert_eq!(rt.state.outcome.as_ref().unwrap().stage, 0);
+    settle(&mut rt, 0.15);
+    let first: u32 = element(&rt, "result-wpm").text.unwrap().parse().unwrap();
+    settle(&mut rt, 0.25);
+    let outcome = rt.state.outcome.as_ref().unwrap();
+    let later: u32 = element(&rt, "result-wpm").text.unwrap().parse().unwrap();
+    assert!(0 < first && first < later && later < outcome.record.result.wpm.round() as u32);
+    settle(&mut rt, 0.55);
+    assert!(has(&rt, "pb-badge") && has(&rt, "spark0"));
+    assert!(!has(&rt, "pb-sparkles") && !has(&rt, "shockwave"));
+    settle(&mut rt, 2.0);
     // The headline landed where the results put it, showing the real number.
     let shown = element(&rt, "result-wpm");
     assert_eq!(shown.text.unwrap_or_default(), format!("{:.0}", rt.state.outcome.as_ref().unwrap().record.result.wpm.round()));
@@ -858,23 +868,30 @@ fn a_screen_comes_in_from_the_side_it_sits_on_in_the_menu() {
 }
 
 #[test]
-fn the_result_rises_in_when_the_clock_ends_a_test() {
-    // No key ends a time test: the clock does, and the result still arrives with its motion.
+fn the_timed_result_is_stationary_while_the_chart_reveals() {
     let mut rt = app_with(|s| s.update_settings(|x| x.set_mode(Mode::Time(15))));
-    type_text(&mut rt, "a");
-    let mut rising = false;
-    for _ in 0..(16.0 / FRAME) as usize {
+    let words = rt.state.session.words.iter().take(4).map(|w| w.text()).collect::<Vec<_>>();
+    type_text(&mut rt, &words.join(" "));
+    while rt.state.screen == Screen::Typing && rt.state.clock < 16.0 {
         rt.frame(FRAME);
-        if rt.state.screen == Screen::Results
-            && let Some(([_, y, ..], opacity)) = rt.presented("results")
-        {
-            rising |= opacity > 0.05 && opacity < 0.95 && y > element(&rt, "results").target[1] + 1.0;
-        }
     }
     assert_eq!(rt.state.screen, Screen::Results);
-    assert!(rising, "the result faded in from below");
+    settle(&mut rt, 0.05);
     let ([_, y, ..], opacity) = drawn(&rt, "results");
     assert!((y - element(&rt, "results").target[1]).abs() < 0.5 && opacity > 0.99);
+    assert!(element(&rt, "bar0").rect[3] > 0.0);
+    assert_eq!(element(&rt, "bar2").rect[3], 0.0);
+    assert!(drawn(&rt, "chart-average").1 > 0.99);
+    let (x, y) = rt.find("next-test").unwrap();
+    rt.pointer_move(x, y);
+    settle(&mut rt, 0.3);
+    assert!((element(&rt, "accent-line").rect[2] - element(&rt, "next-test").rect[2]).abs() < 1.0);
+    assert!(element(&rt, "bar0").rect[3] > 0.0);
+    assert!(element(&rt, "bar2").rect[3] > 0.0);
+    press(&mut rt, "next-test");
+    let first_key = rt.state.session.expected().unwrap();
+    key(&mut rt, Key::Text(first_key.to_string()));
+    assert_eq!(rt.state.session.phase, Phase::Running);
 }
 
 #[test]

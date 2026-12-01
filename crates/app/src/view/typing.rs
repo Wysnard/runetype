@@ -186,11 +186,7 @@ pub fn clock(s: &State, look: &Look) -> El {
     };
     stats = stats.child(text(timer_room).key("timer").label("Timer").font(big).color(look.t.text).live_text(&s.timer_text));
     if s.settings.show_live_wpm {
-        let mut wpm = text("000").key("live-wpm").label("Words per minute").font(big).color(look.t.sub).live_text(&s.wpm_text);
-        if look.effects >= EffectsLevel::Full {
-            // When the test ends, this readout flies to the results and grows into the headline.
-            wpm = wpm.matched("wpm-flight");
-        }
+        let wpm = text("000").key("live-wpm").label("Words per minute").font(big).color(look.t.sub).live_text(&s.wpm_text);
         stats = stats.child(wpm);
     }
     stats
@@ -532,8 +528,16 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     let fade = |e: El| if hidden { e.opacity(0.0).inert() } else { e.opacity(1.0) };
 
     // The mode bar, the passage and the controls under it are all centred on the page.
-    let mut column = look.screen(col().key("typing").w_full().grow(1.0).justify_center().gap(40.0).pb(48.0));
-    column = column.child((if s.replay.is_some() { replay_bar(s, look) } else { fade(mode_bar(s, look)) }).self_center());
+    let body = col().key("typing").w_full().grow(1.0).justify_center().gap(40.0).pb(48.0);
+    let mut bar = if s.replay.is_some() { replay_bar(s, look) } else { fade(mode_bar(s, look)) };
+    let mut column = if s.came_from == crate::state::Screen::Results && look.effects != EffectsLevel::Off {
+        bar = bar.transition(rune::Transition::opacity()).transition_motion(Spring::new(0.14, 0.0), Spring::NONE).enter_in_instant();
+        body.transition(rune::Transition::asymmetric(rune::Transition::none(), rune::Transition::opacity()))
+            .transition_motion(Spring::NONE, Spring::new(0.11, 0.0))
+    } else {
+        look.screen(body)
+    };
+    column = column.child(bar.self_center());
     let mut text_block = col().gap(6.0).px(look.gutter - INSET).child(words(s, cx, look, available));
     if let Some(source) = s.quote_source.as_deref() {
         text_block = text_block.child(text(format!("— {source}")).font(look.ui(14.0)).color(look.t.sub).px(INSET).pt(6.0));
