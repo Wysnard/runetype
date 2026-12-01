@@ -38,7 +38,9 @@ fn title(look: &Look, key: &'static str, name: &'static str) -> El {
 
 /// The logo, top left: the yellow key with its T, and the name beside it (assets/logo). The
 /// key keeps its own colours in every theme; the name takes the theme's text colour. It is
-/// also the way home: pressing it opens a fresh practice test, like the menu's Practice.
+/// also the way home: pressing it opens a fresh practice test, like the menu's Practice. No
+/// press scale: shrinking the name makes its glyphs snap to the pixel grid one by one, so
+/// the word shakes as it springs back.
 fn logo(look: &Look) -> El {
     look.tab_stop(row())
         .key("logo")
@@ -48,7 +50,6 @@ fn logo(look: &Look) -> El {
         .center_y()
         .radius(8.0)
         .cursor(rune::Cursor::Pointer)
-        .press_scale(if look.moves() { 0.97 } else { 1.0 })
         .on_press(|s: &mut State| s.go(Screen::Typing))
         .child(rune::icon(&crate::ui::KEY, 30.0))
         .child(text("Typhra").font(TextStyle::new(22.0, 700.0).tracking(-0.01 * 22.0)).color(look.t.text))
