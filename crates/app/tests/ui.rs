@@ -150,15 +150,16 @@ fn command_chords_are_not_typed() {
 #[test]
 fn the_chrome_hides_while_typing_and_returns_after_a_pause() {
     let mut rt = app();
-    assert!(element(&rt, "header").opacity > 0.99);
+    assert!(element(&rt, "mode-bar").opacity > 0.99);
     type_text(&mut rt, "the ");
     settle(&mut rt, 0.6);
-    assert!(element(&rt, "header").opacity < 0.05, "the header fades out while typing");
-    assert!(element(&rt, "mode-bar").opacity < 0.05);
+    assert!(element(&rt, "header").opacity > 0.99, "the header stays while typing");
+    assert!(element(&rt, "logo").opacity > 0.99);
+    assert!(element(&rt, "mode-bar").opacity < 0.05, "the mode bar fades out while typing");
     assert!(element(&rt, "live").opacity > 0.95, "the live numbers show instead");
 
     settle(&mut rt, 4.0);
-    assert!(element(&rt, "header").opacity > 0.95, "stop typing and it fades back");
+    assert!(element(&rt, "mode-bar").opacity > 0.95, "stop typing and it fades back");
     assert_eq!(rt.state.session.phase, Phase::Running, "the test is still running");
 }
 
