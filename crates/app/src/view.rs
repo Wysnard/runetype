@@ -54,16 +54,12 @@ fn logo(look: &Look) -> El {
         .child(text("Typhra").font(TextStyle::new(22.0, 700.0).tracking(-0.01 * 22.0)).color(look.t.text))
 }
 
-/// The top of the page: the logo on the left, the menu on the right whenever you are not
-/// typing. While a test runs the logo steps aside.
-fn header(s: &State, look: &Look, hidden: bool) -> El {
+/// The top of the page: the logo on the left, the menu on the right. It stays put while a
+/// test runs, so you can always see where you are and leave.
+fn header(s: &State, look: &Look) -> El {
     let menu = row().key("header").gap(4.0).center_y().children(MENU.map(|item| nav(s, look, item)));
-    let menu = if hidden { menu.opacity(0.0).inert() } else { menu.opacity(1.0) };
     let mut bar = row().key("top").w_full().h(96.0).px(look.gutter).center_y();
-    // The logo gives way to the countdown, which sits in the same place.
-    let running = s.screen == Screen::Typing && s.session.phase != Phase::Idle;
     let mark = logo(look);
-    let mark = if hidden || running { mark.opacity(0.0).inert() } else { mark.opacity(1.0) };
     match s.screen {
         Screen::Typing => bar = bar.child(mark.absolute(look.gutter, 33.0)),
         Screen::Results => bar = bar.child(mark),
@@ -180,7 +176,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(typing::surface(&look))
         .child(typing::time_line(s, &look))
         .children(typing::counter(s, &look, page_size))
-        .child(header(s, &look, hidden))
+        .child(header(s, &look))
         .child(screen)
         .child(chrome(footer(s, &look)));
     let mut layer = Vec::new();
