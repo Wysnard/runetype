@@ -58,6 +58,32 @@ impl CaretStyle {
     }
 }
 
+/// Where the countdown sits while you type, and how big it is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Counter {
+    /// One very large number in the accent colour, bottom right and cut by the page's edge,
+    /// with what it counts written beside it.
+    #[default]
+    Poster,
+    /// A large number bottom right, whole, with what it counts beside it.
+    Corner,
+    /// A small number top left, where the logo was.
+    Top,
+}
+
+impl Counter {
+    pub const ALL: [Counter; 3] = [Counter::Poster, Counter::Corner, Counter::Top];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Counter::Poster => "poster",
+            Counter::Corner => "corner",
+            Counter::Top => "top",
+        }
+    }
+}
+
 /// How the app's icons are drawn. Both sets hold the same icons.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -234,6 +260,8 @@ pub struct Settings {
     pub font_size: f32,
     pub motion: Motion,
     pub caret: CaretStyle,
+    /// Where the countdown sits while you type.
+    pub counter: Counter,
     pub icons: IconStyle,
     pub show_keyboard: bool,
     pub keyboard_layout: KeyboardLayout,
@@ -271,6 +299,7 @@ impl Default for Settings {
             font_size: 28.0,
             motion: Motion::Smooth,
             caret: CaretStyle::Line,
+            counter: Counter::Poster,
             icons: IconStyle::Cut,
             show_keyboard: false,
             keyboard_layout: KeyboardLayout::Qwerty,
@@ -390,6 +419,8 @@ mod tests {
         assert_eq!(s.mode, Mode::Time(30));
         assert_eq!(s.icons, IconStyle::Cut, "a file from before the icon sets takes the default");
         assert_eq!(Settings::from_json(r#"{"icons":"round"}"#).icons, IconStyle::Round);
+        assert_eq!(s.counter, Counter::Poster, "a file from before the counter setting takes the default");
+        assert_eq!(Settings::from_json(r#"{"counter":"top"}"#).counter, Counter::Top);
     }
 
     #[test]

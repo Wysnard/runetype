@@ -50,7 +50,8 @@ fn logo(look: &Look) -> El {
 }
 
 /// The top of the page: the logo on the left, the menu on the right whenever you are not
-/// typing. While a test runs the countdown takes the logo's place.
+/// typing. While a test runs the logo steps aside, and with the `top` counter the countdown
+/// takes its place.
 fn header(s: &State, look: &Look, hidden: bool) -> El {
     let menu = row().key("header").gap(4.0).center_y().children(MENU.map(|item| nav(s, look, item)));
     let menu = if hidden { menu.opacity(0.0).inert() } else { menu.opacity(1.0) };
@@ -60,7 +61,10 @@ fn header(s: &State, look: &Look, hidden: bool) -> El {
     let mark = logo(look);
     let mark = if hidden || running { mark.opacity(0.0).inert() } else { mark.opacity(1.0) };
     match s.screen {
-        Screen::Typing => bar = bar.child(mark.absolute(look.gutter, 33.0)).child(typing::clock(s, look)),
+        Screen::Typing if s.settings.counter == typhra_core::Counter::Top => {
+            bar = bar.child(mark.absolute(look.gutter, 33.0)).child(typing::clock(s, look))
+        }
+        Screen::Typing => bar = bar.child(mark.absolute(look.gutter, 33.0)),
         Screen::Results => bar = bar.child(mark),
         // The heading belongs to its screen: it leaves and arrives with the body under it.
         Screen::Stats => bar = bar.child(mark).child(el().w(40.0)).child(title(look, "title-stats", "Stats")),
@@ -128,7 +132,8 @@ fn tooltip(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
-    let look = Look::new(s, cx.layout_size("page").map_or(crate::WINDOW.0, |[w, _]| w));
+    let page_size = cx.layout_size("page").unwrap_or([crate::WINDOW.0, crate::WINDOW.1]);
+    let look = Look::new(s, page_size[0]);
     let hidden = s.chrome_hidden;
     let chrome = |e: El| if hidden { e.opacity(0.0).inert() } else { e.opacity(1.0) };
     let screen = match s.screen {
@@ -144,6 +149,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .fill(look.t.bg)
         .child(typing::surface(&look))
         .child(typing::time_line(s, &look))
+        .children(typing::counter(s, &look, page_size))
         .child(header(s, &look, hidden))
         .child(screen)
         .child(chrome(footer(s, &look)));

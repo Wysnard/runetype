@@ -3,7 +3,7 @@
 use rune::{Cx, El, ScrollSpec, col, el, row, text};
 use rune_kit::{ColorPicker, Hsv};
 use typhra_core::config::FONT_SIZE_RANGE;
-use typhra_core::{CaretStyle, Funbox, IconStyle, KeyboardLayout, Motion, Settings, SoundPack, StopOnError, WordList};
+use typhra_core::{CaretStyle, Counter, Funbox, IconStyle, KeyboardLayout, Motion, Settings, SoundPack, StopOnError, WordList};
 
 use crate::state::State;
 use crate::theme::{CaretGlow, Celebration, ColorSlot, ErrorFx, Ignition, Keycaps, Surface, Theme, Tweak};
@@ -419,6 +419,13 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             font_control(s, look),
         ))
         .child(setting(look, "font-size", "Passage size", "The size of the text you type, in points.", font_size(s, look)))
+        .child(setting(
+            look,
+            "counter",
+            "Counter",
+            "Where the countdown sits while you type. Poster is one huge number bottom right, cut by the edge; corner is smaller and whole; top is a small number top left.",
+            choices(look, "counter", &Counter::ALL.map(|v| (v, v.label())), x.counter, |x, v| x.counter = v),
+        ))
         .child(setting(
             look,
             "live-wpm",

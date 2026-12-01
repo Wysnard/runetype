@@ -2,7 +2,7 @@
 //! app can be driven without leaving the keyboard.
 
 use rune::{Cx, El, Key, KeyEvent, TextEdit, Tx, col, el, row, spacer, text, text_input};
-use typhra_core::{CaretStyle, Funbox, IconStyle, KeyboardLayout, Mode, Motion, QuoteLen, SoundPack, StopOnError, WordList};
+use typhra_core::{CaretStyle, Counter, Funbox, IconStyle, KeyboardLayout, Mode, Motion, QuoteLen, SoundPack, StopOnError, WordList};
 
 use crate::state::{Overlay, Screen, State};
 use crate::theme::{CaretGlow, Celebration, ErrorFx, Ignition, Keycaps, Surface, Tweak};
@@ -25,6 +25,7 @@ pub enum Action {
     /// A change to the current theme's look (an edited copy, for a built-in theme).
     Tweak(Tweak),
     Caret(CaretStyle),
+    Counter(Counter),
     Icons(IconStyle),
     Font(String),
     FontSize(f32),
@@ -123,6 +124,9 @@ pub fn commands(s: &State) -> Vec<Command> {
     }
     for caret in CaretStyle::ALL {
         add(format!("caret: {}", caret.label()), current(x.caret == caret), Action::Caret(caret));
+    }
+    for counter in Counter::ALL {
+        add(format!("counter: {}", counter.label()), current(x.counter == counter), Action::Counter(counter));
     }
     for icons in IconStyle::ALL {
         add(format!("icons: {}", icons.label()), current(x.icons == icons), Action::Icons(icons));
@@ -235,6 +239,7 @@ pub fn run(s: &mut State, action: Action, tx: &mut Tx) {
         Action::Motion(motion) => s.update_settings(|x| x.motion = motion),
         Action::Tweak(tweak) => s.tweak_theme(tweak),
         Action::Caret(caret) => s.update_settings(|x| x.caret = caret),
+        Action::Counter(counter) => s.update_settings(|x| x.counter = counter),
         Action::Icons(icons) => s.update_settings(|x| x.icons = icons),
         Action::Font(name) => s.update_settings(|x| x.font_family = name),
         Action::FontSize(delta) => s.update_settings(|x| x.font_size += delta),
