@@ -127,6 +127,34 @@ fn tooltip(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
     )
 }
 
+/// The numbers of the chart bar under the pointer, in a label just over it: a strong first
+/// line and a quiet second. It moves at once from bar to bar as the pointer runs along a chart.
+fn bar_tooltip(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
+    let tip = s.bar_tip.as_ref()?;
+    cx.layout_size(&tip.anchor)?;
+    let label = col()
+        .key("bar-tooltip")
+        .role("tooltip")
+        .anchored(tip.anchor.clone(), rune::Side::Top, rune::Align::Center, 8.0)
+        .px(10.0)
+        .py(6.0)
+        .gap(1.0)
+        .radius(6.0)
+        .fill(look.t.text)
+        .inert()
+        .child(text(tip.title.clone()).key("bar-tooltip-title").font(look.ui_strong(13.0)).color(look.t.bg))
+        .child(text(tip.detail.clone()).key("bar-tooltip-detail").font(look.ui(12.0)).color(look.t.bg.alpha(0.72)));
+    if !look.moves() {
+        return Some(label);
+    }
+    let enter = Transition::offset(0.0, 4.0).combined(Transition::opacity());
+    Some(
+        label
+            .transition(Transition::asymmetric(enter, Transition::opacity()))
+            .transition_motion(look.spring(Spring::new(0.18, 0.0)), look.spring(Spring::new(0.08, 0.0))),
+    )
+}
+
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let look = Look::new(s, cx.layout_size("page").map_or(crate::WINDOW.0, |[w, _]| w));
     let hidden = s.chrome_hidden;
@@ -155,6 +183,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         Overlay::ThemeImport => layer.push(dialogs::theme_import(s, &look)),
     }
     layer.extend(tooltip(s, cx, &look));
+    layer.extend(bar_tooltip(s, cx, &look));
     el().key("root")
         .w_full()
         .h_full()

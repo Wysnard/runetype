@@ -1,9 +1,10 @@
 //! Bar charts drawn from plain elements: the results screen's word chart (one block per
 //! word) and the stats screen's test-by-test trends.
 
-use rune::{El, LineCap, Shape, canvas, el, text};
+use rune::{Anim, AnimExt, Color, Edge, El, LineCap, Shape, Spring, Transition, canvas, el, text};
 use typhra_core::WordSpan;
 
+use crate::state::{BarTip, State};
 use crate::ui::Look;
 
 /// Room under the word chart for the labels of the words worth a look.
@@ -35,35 +36,140 @@ pub fn word_bars(spans: &[WordSpan], average: f64, width: f32, height: f32) -> V
     bars
 }
 
+/// How a bar answers the pointer: its colour, and the dimming of the others, on this spring.
+const HOVER_MOTION: Spring = Spring::new(0.14, 0.0);
+/// How a word bar rises once its turn in the reveal comes: quick, with a little overshoot so
+/// the row reads as springing up rather than being filled in.
+const RISE_MOTION: Spring = Spring::new(0.46, 0.2);
+/// The word chart's reveal, in seconds from its start. It waits for the typing screen to fade
+/// (`REVEAL_START`), rules the baseline, then sweeps the bars up left to right: a bar starts
+/// when the sweep reaches its left edge, so the wave crosses the plot at one speed however
+/// wide the words are. The average line is ruled across once the first bars are up, and its
+/// label comes last.
+const REVEAL_START: f32 = 0.08;
+const BASE_MOTION: Spring = Spring::new(0.3, 0.0);
+const SWEEP_START: f32 = REVEAL_START + 0.06;
+const SWEEP: f32 = 0.34;
+const LABEL_AFTER: f32 = 0.22;
+const AVERAGE_START: f32 = REVEAL_START + 0.24;
+const AVERAGE_MOTION: Spring = Spring::new(0.5, 0.0);
+const FADE_MOTION: Spring = Spring::new(0.2, 0.0);
+/// The trend charts' entrance: the bars wait for their screen to show (`TREND_START`), then
+/// come up one after another over `TREND_SWEEP`, each on `TREND_RISE`.
+const TREND_START: f32 = 0.12;
+const TREND_SWEEP: f32 = 0.4;
+const TREND_RISE: Spring = Spring::new(0.42, 0.16);
+
+/// A bar's colour: its own while nothing in its chart is pointed at, or while it is the one
+/// pointed at; faded towards the page otherwise.
+fn bar_fill(look: &Look, fill: Color, chart: &str, index: usize, tip: &Option<BarTip>) -> Color {
+    if BarTip::on(tip, chart) && !BarTip::is(tip, chart, index) { look.t.bg.mix(fill, 0.3) } else { fill }
+}
+
+/// An invisible column over a bar, `left` to `right` and `height` tall, that lights the bar
+/// and names it while the pointer is over it. It reaches across the gaps so thin bars are
+/// easy to point at, and it ends where the next bar's begins.
+fn hover_zone(key: String, tip: BarTip, left: f32, right: f32, height: f32) -> El {
+    el().key(key).absolute(left, 0.0).size((right - left).max(1.0), height).transition(Transition::none()).on_hover_change(
+        move |s: &mut State, inside, _tx: &mut rune::Tx| {
+            if inside {
+                s.bar_tip = Some(tip.clone());
+            } else if s.bar_tip.as_ref().is_some_and(|t| t.anchor == tip.anchor) {
+                s.bar_tip = None;
+            }
+        },
+    )
+}
+
+/// "1 mistake", "3 mistakes", "no mistakes".
+fn mistakes_label(n: u32) -> String {
+    match n {
+        0 => "no mistakes".to_owned(),
+        1 => "1 mistake".to_owned(),
+        n => format!("{n} mistakes"),
+    }
+}
+
+/// What a word's label says: its speed and time, its slips, and how it stands against the
+/// run's average.
+pub fn word_detail(span: &WordSpan, average: f64) -> String {
+    let delta = span.wpm.round() - average.round();
+    let against = if delta.abs() < 1.0 {
+        "on your average".to_owned()
+    } else if delta > 0.0 {
+        format!("{delta:.0} over your average")
+    } else {
+        format!("{:.0} under your average", -delta)
+    };
+    format!("{:.0} wpm · {:.2}s · {} · {against}", span.wpm, span.secs, mistakes_label(span.mistakes))
+}
+
 /// The word chart: the run as one block for each word. Wide is slow, tall is fast, and the
 /// accent colour marks a word with a mistake in it. A dashed line sits at the run's average.
-pub fn words(look: &Look, spans: &[WordSpan], average: f64, width: f32, height: f32, progress: f32) -> El {
+///
+/// Nothing is drawn while `progress` is 0; once it leaves 0 the reveal plays through on its
+/// own clock (see `REVEAL_START`), and at 1 the chart is simply there. Point at a bar and the
+/// others dim while a label over it gives the word's numbers.
+#[allow(clippy::too_many_arguments)]
+pub fn words(s: &State, look: &Look, spans: &[WordSpan], average: f64, width: f32, height: f32, progress: f32) -> El {
+    const CHART: &str = "chart";
     let t = &look.t;
     let plot = (width - AVERAGE_ROOM).max(120.0);
     let bars = word_bars(spans, average, plot, height);
     let top = spans.iter().fold(average, |m, w| m.max(w.wpm)).max(1.0);
     let mut chart = el()
-        .key("chart")
-        .transition(rune::Transition::none())
+        .key(CHART)
+        .transition(Transition::none())
         .role("img")
         .label("Each word of the run: wide is slow, tall is fast, the accent colour marks a mistake")
         .size(width, height + WORD_LABELS);
+    let last = spans.len().saturating_sub(1);
+    // Every piece has two states, absent and there, and one commit takes them all from the
+    // first to the second: each then starts after its own delay. Once the reveal is over the
+    // delays are dropped, so a later change (a resized window) is not staggered.
+    let there = progress > 0.0;
+    let revealing = progress < 1.0;
+    let after = |spring: Spring, delay: f32| -> Anim {
+        let spring = look.spring(spring);
+        if revealing { spring.delay(delay) } else { spring.into() }
+    };
+    let turn = |x: f32| SWEEP_START + SWEEP * (x / plot).clamp(0.0, 1.0);
     for (i, (span, [x, w, h])) in spans.iter().zip(&bars).enumerate() {
         let fill = if span.mistakes > 0 { t.accent } else { t.text };
-        // Each bar rises in four solid blocks, starting progressively later across the plot.
-        let delay = 0.75 * i as f32 / spans.len().saturating_sub(1).max(1) as f32;
-        let blocks = (1.0 + (progress - delay) * 16.0).floor().clamp(0.0, 4.0);
-        let visible = h * blocks / 4.0;
+        // The bar springs to its full height, its foot staying on the baseline.
+        let visible = if there { *h } else { 0.0 };
         let bar = el()
             .key(format!("bar{i}"))
             .absolute(*x, height - visible)
             .size(*w, visible)
-            .motion(rune::Spring::NONE)
-            .transition(rune::Transition::none())
-            .fill(fill);
+            .motion(look.spring(HOVER_MOTION))
+            .frame_motion(after(RISE_MOTION, turn(*x)))
+            .transition(Transition::none())
+            .fill(bar_fill(look, fill, CHART, i, &s.bar_tip))
+            .inert();
         chart = chart.child(bar);
+
+        // The zone splits each gap between neighbours and covers the labels under the bars.
+        let left = if i == 0 { 0.0 } else { (bars[i - 1][0] + bars[i - 1][1] + x) / 2.0 };
+        let right = if i == last { x + w } else { (x + w + bars[i + 1][0]) / 2.0 };
+        let tip = BarTip {
+            chart: CHART.to_owned(),
+            index: i,
+            anchor: format!("bar-hover{i}"),
+            title: span.word.clone(),
+            detail: word_detail(span, average),
+        };
+        chart = chart.child(hover_zone(format!("bar-hover{i}"), tip, left, right, height + WORD_LABELS));
     }
-    chart = chart.child(el().key("chart-base").transition(rune::Transition::none()).absolute(0.0, height).size(plot, 2.0).fill(t.text));
+    chart = chart.child(
+        el().key("chart-base")
+            .transition(Transition::none())
+            .absolute(0.0, height)
+            .size(if there { plot } else { 0.0 }, 2.0)
+            .frame_motion(after(BASE_MOTION, REVEAL_START))
+            .fill(t.text)
+            .inert(),
+    );
 
     // Name the words worth a look: every slip, and the slowest word. A label that would run
     // into the one before it is left out.
@@ -79,7 +185,18 @@ pub fn words(look: &Look, spans: &[WordSpan], average: f64, width: f32, height: 
             continue;
         }
         let color = if span.mistakes > 0 { t.accent } else { t.text };
-        chart = chart.child(text(span.word.clone()).key(format!("bar-label{i}")).font(font).color(color).absolute(*x, height + 8.0));
+        // It comes in as its bar gets near its height.
+        chart = chart.child(
+            text(span.word.clone())
+                .key(format!("bar-label{i}"))
+                .font(font)
+                .color(color)
+                .absolute(*x, height + 8.0)
+                .transition(Transition::none())
+                .opacity(if there { 1.0 } else { 0.0 })
+                .opacity_motion(after(FADE_MOTION, turn(*x) + LABEL_AFTER))
+                .inert(),
+        );
         free_from = x + room + 12.0;
     }
 
@@ -91,21 +208,49 @@ pub fn words(look: &Look, spans: &[WordSpan], average: f64, width: f32, height: 
         dashes = dashes.line([x, y], [(x + 6.0).min(width), y], 2.0, LineCap::Butt, t.sub);
         x += 11.0;
     }
-    chart.child(canvas(dashes).key("chart-average").transition(rune::Transition::none()).size(width, height).absolute(0.0, 0.0)).child(
+    // The line is ruled from the left: a window over the dashes widens to show them.
+    let ruled = el()
+        .key("chart-average")
+        .transition(Transition::none())
+        .absolute(0.0, 0.0)
+        .size(if there { width } else { 0.0 }, height)
+        .frame_motion(after(AVERAGE_MOTION, AVERAGE_START))
+        .clip_rounded(0.0)
+        .inert()
+        .child(canvas(dashes).transition(Transition::none()).size(width, height).absolute(0.0, 0.0));
+    chart.child(ruled).child(
         text(format!("your average, {average:.0}"))
+            .key("chart-average-label")
             .font(look.ui(12.0))
             .color(t.sub)
             .absolute(width - AVERAGE_ROOM, y - 20.0)
             .w(AVERAGE_ROOM)
-            .align(rune::Align::End),
+            .align(rune::Align::End)
+            .transition(Transition::none())
+            .opacity(if there { 1.0 } else { 0.0 })
+            .opacity_motion(after(FADE_MOTION, AVERAGE_START + AVERAGE_MOTION.duration * 0.7))
+            .inert(),
     )
 }
 
 /// The stats screen's trends: one bar per test, oldest first, between `lo` and `hi`, with
 /// a dashed line at `average`. With `mark_best` the tallest bar is in the accent colour and
-/// named.
+/// named. `tips` holds each bar's label, (title, detail), shown over it while pointed at.
+///
+/// The bars come up from the baseline one after another, oldest first, as the screen comes in.
 #[allow(clippy::too_many_arguments)]
-pub fn bars(look: &Look, key: &str, values: &[f64], lo: f64, hi: f64, average: f64, mark_best: bool, width: f32, height: f32) -> El {
+pub fn bars(
+    s: &State,
+    look: &Look,
+    key: &str,
+    values: &[f64],
+    tips: &[(String, String)],
+    (lo, hi): (f64, f64),
+    average: f64,
+    mark_best: bool,
+    width: f32,
+    height: f32,
+) -> El {
     let t = &look.t;
     let gap = if values.len() > 40 { 2.0 } else { 4.0 };
     let n = values.len().max(1) as f32;
@@ -113,23 +258,53 @@ pub fn bars(look: &Look, key: &str, values: &[f64], lo: f64, hi: f64, average: f
     let span = (hi - lo).max(1e-9);
     let rise = |v: f64| (height * ((v - lo) / span).clamp(0.02, 1.0) as f32).round();
     let best = values.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map(|(i, _)| i).filter(|_| mark_best);
+    let last = values.len().saturating_sub(1);
     // Room above the bars for the best one's label.
     let head = 20.0;
     let mut chart = el().key(key.to_owned()).size(width, height + head + 2.0);
+    // The bars stand in a window that ends at the baseline, so one coming up from below
+    // shows a clean top edge the whole way.
+    let mut plot = el().absolute(0.0, 0.0).size(width, head + height).clip_rounded(0.0).inert();
+    let turn = |i: usize| TREND_START + TREND_SWEEP * i as f32 / last.max(1) as f32;
     for (i, v) in values.iter().enumerate() {
         let (x, h) = (i as f32 * (w + gap), rise(*v));
         let fill = if best == Some(i) { t.accent } else { t.text };
-        chart = chart.child(el().key(format!("{key}-bar{i}")).absolute(x, head + height - h).size(w, h).fill(fill));
+        let mut bar = el()
+            .key(format!("{key}-bar{i}"))
+            .absolute(x, head + height - h)
+            .size(w, h)
+            .fill(bar_fill(look, fill, key, i, &s.bar_tip))
+            .motion(look.spring(HOVER_MOTION))
+            .inert();
+        if look.moves() {
+            // It slides up whole from under the baseline, where the plot's clip hides it.
+            bar = bar
+                .transition(Transition::asymmetric(Transition::move_edge(Edge::Bottom), Transition::opacity()))
+                .transition_motion(look.spring(TREND_RISE), look.spring(Spring::new(0.12, 0.0)))
+                .enter_delay(turn(i));
+        }
+        plot = plot.child(bar);
+        if let Some((title, detail)) = tips.get(i) {
+            let tip =
+                BarTip { chart: key.to_owned(), index: i, anchor: format!("{key}-hover{i}"), title: title.clone(), detail: detail.clone() };
+            let left = if i == 0 { 0.0 } else { x - gap / 2.0 };
+            let right = if i == last { x + w } else { x + w + gap / 2.0 };
+            chart = chart.child(hover_zone(format!("{key}-hover{i}"), tip, left, right, head + height + 2.0));
+        }
         if best == Some(i) {
             let label = format!("your best, {v:.0}");
             let room = 110.0;
+            // Named once its bar is up.
             chart = chart.child(
                 text(label)
                     .font(look.ui(12.0))
                     .color(t.accent)
                     .absolute((x + w - room).max(0.0), head + height - h - 19.0)
                     .w(room)
-                    .align(if x + w >= room { rune::Align::End } else { rune::Align::Start }),
+                    .align(if x + w >= room { rune::Align::End } else { rune::Align::Start })
+                    .transition(Transition::opacity())
+                    .enter_delay(if look.moves() { turn(i) + TREND_RISE.duration * 0.6 } else { 0.0 })
+                    .inert(),
             );
         }
     }
@@ -140,9 +315,15 @@ pub fn bars(look: &Look, key: &str, values: &[f64], lo: f64, hi: f64, average: f
         dashes = dashes.line([x, y], [(x + 6.0).min(width), y], 2.0, LineCap::Butt, t.sub);
         x += 11.0;
     }
-    chart
-        .child(el().absolute(0.0, head + height).size(width, 2.0).fill(t.text))
-        .child(canvas(dashes).size(width, head + height).absolute(0.0, 0.0))
+    let mut average = canvas(dashes).size(width, head + height).absolute(0.0, 0.0).inert();
+    if look.moves() {
+        // The line is drawn across, dash by dash, as the bars come up under it.
+        average = average
+            .transition(Transition::asymmetric(Transition::draw(), Transition::opacity()))
+            .transition_motion(look.spring(Spring::new(TREND_SWEEP + TREND_RISE.duration, 0.0)), look.spring(Spring::new(0.12, 0.0)))
+            .enter_delay(TREND_START);
+    }
+    chart.child(plot).child(el().absolute(0.0, head + height).size(width, 2.0).fill(t.text).inert()).child(average)
 }
 
 #[cfg(test)]

@@ -173,7 +173,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
 
     let mut column = col().key("results").w_full().px(look.gutter).gap(30.0).pb(16.0).transition(rune::Transition::none());
     if !spans.is_empty() {
-        column = column.child(chart::words(look, spans, r.wpm, width, 220.0, progress as f32));
+        column = column.child(chart::words(s, look, spans, r.wpm, width, 220.0, progress as f32));
     }
     column = column.child(numbers).child(col().w(width).gap(14.0).items_center().child(actions).child(notes));
     col().key("stage").w_full().grow(1.0).min_h(0.0).justify_center().child(column)
