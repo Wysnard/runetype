@@ -12,6 +12,7 @@ pub mod export;
 pub mod fonts;
 pub mod fx;
 pub mod gfx;
+pub mod history_table;
 pub mod icons;
 pub mod input;
 pub mod palette;
@@ -21,6 +22,7 @@ pub mod route;
 pub mod sound;
 pub mod state;
 pub mod theme;
+pub mod theme_library;
 pub mod ui;
 pub mod view;
 

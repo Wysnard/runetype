@@ -73,9 +73,9 @@ fn hover_zone(key: String, tip: BarTip, left: f32, right: f32, height: f32) -> E
     el().key(key).absolute(left, 0.0).size((right - left).max(1.0), height).transition(Transition::none()).on_hover_change(
         move |s: &mut State, inside, _tx: &mut rune::Tx| {
             if inside {
-                s.bar_tip = Some(tip.clone());
-            } else if s.bar_tip.as_ref().is_some_and(|t| t.anchor == tip.anchor) {
-                s.bar_tip = None;
+                s.pointer.bar_tip = Some(tip.clone());
+            } else if s.pointer.bar_tip.as_ref().is_some_and(|t| t.anchor == tip.anchor) {
+                s.pointer.bar_tip = None;
             }
         },
     )
@@ -145,7 +145,7 @@ pub fn words(s: &State, look: &Look, spans: &[WordSpan], average: f64, width: f3
             .motion(look.spring(HOVER_MOTION))
             .frame_motion(after(RISE_MOTION, turn(*x)))
             .transition(Transition::none())
-            .fill(bar_fill(look, fill, CHART, i, &s.bar_tip))
+            .fill(bar_fill(look, fill, CHART, i, &s.pointer.bar_tip))
             .inert();
         chart = chart.child(bar);
 
@@ -273,7 +273,7 @@ pub fn bars(
             .key(format!("{key}-bar{i}"))
             .absolute(x, head + height - h)
             .size(w, h)
-            .fill(bar_fill(look, fill, key, i, &s.bar_tip))
+            .fill(bar_fill(look, fill, key, i, &s.pointer.bar_tip))
             .motion(look.spring(HOVER_MOTION))
             .inert();
         if look.moves() {
