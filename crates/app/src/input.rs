@@ -18,6 +18,8 @@ use crate::{fonts, palette, replay};
 /// two of its limit and the timer never visibly lags. The end itself is computed from
 /// timestamps (`TestSession::tick`), so a throttled tab that wakes late still scores exactly.
 const TICK: Duration = Duration::from_millis(50);
+/// How often the frame loop looks for a font that is still downloading.
+const FONT_POLL: Duration = Duration::from_millis(250);
 /// How long a word stays pushed aside after a wrong key before it springs back.
 const SHAKE_FOR: f64 = 0.07;
 /// How long the on-screen keyboard keeps a pressed key lit.
@@ -246,6 +248,13 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     let screen = s.screen;
 
+    if s.font_downloads.collect(tx) {
+        s.fonts_dirty = true;
+    }
+    if s.font_downloads.pending() {
+        // A fetch can't wake the window, so look again shortly.
+        tx.wake_after(FONT_POLL);
+    }
     if s.fonts_dirty {
         let stack = fonts::stack(s.font_family());
         tx.set_font_families(stack.clone(), stack);

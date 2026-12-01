@@ -201,7 +201,8 @@ pub struct Theme {
     /// The key sound that suits it, used when the sound setting is "theme".
     pub sound: typhra_core::SoundPack,
     /// The typeface that suits it, used when the font setting is "theme". Built-in themes
-    /// name a bundled face, so they look the same on the web.
+    /// name one of the fonts fetched online, so they look the same everywhere, the web too;
+    /// a custom theme may name any online or installed family.
     pub font: String,
     /// How the app's icons are drawn.
     pub icons: IconStyle,
@@ -439,12 +440,16 @@ mod tests {
     }
 
     #[test]
-    fn each_bundled_theme_names_a_bundled_font() {
+    fn each_bundled_theme_names_an_online_font() {
         use crate::fonts;
         for src in BUILTIN {
             let v: Value = serde_json::from_str(src).unwrap();
             let font = v["font"].as_str().unwrap_or_else(|| panic!("{} names no font", v["id"]));
-            assert!(fonts::is_bundled(font), "{}: {font} is not bundled, so the web would not have it", v["id"]);
+            assert!(
+                fonts::is_online(font) || fonts::is_builtin(font),
+                "{}: {font} is neither fetched online nor built in, so the web would not have it",
+                v["id"]
+            );
         }
         let font = |id: &str| Theme::builtin().into_iter().find(|t| t.id == id).unwrap().font;
         assert_eq!(font("navy"), fonts::DEFAULT_FAMILY, "the default theme keeps the app's own face");

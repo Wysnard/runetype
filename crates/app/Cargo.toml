@@ -38,12 +38,12 @@ wgpu = { version = "~30.0.1", default-features = false }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
+# Fetches the fonts themes name (fonts.rs); a browser fetches them itself.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ureq = "3"
+
 # Key sounds. Rune's own PCM output covers Linux; macOS and Windows go through cpal, and the
 # browser through WebAudio.
-[dev-dependencies]
-# Reads the bundled fonts' family names in a test. Already in the tree through Rune.
-ttf-parser = "0.25"
-
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 cpal = "0.18"
 

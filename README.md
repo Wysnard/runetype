@@ -128,7 +128,7 @@ crates/storage   typhra-storage: a storage trait with file (desktop) and localSt
                  backends.
 crates/app       typhra: Rune views, theming, input wiring, effects; the desktop binary and
                  the wasm library.
-assets/          word lists, quotes, themes and the bundled fonts.
+assets/          word lists, quotes and themes.
 web/             index.html and the build script for the browser.
 ```
 
@@ -141,7 +141,8 @@ web/             index.html and the build script for the browser.
 | Windows | `%APPDATA%\typhra\` |
 | Browser | `localStorage` for the page's origin |
 
-`settings.json`, `history.json` and `themes.json` are plain JSON. Every result has a UUID v7
+`settings.json`, `history.json` and `themes.json` are plain JSON; `fonts/` holds the fonts
+your themes name, downloaded once. Every result has a UUID v7
 id, a UTC timestamp, a schema version and its raw keystroke log, so histories can be merged
 across devices later without renumbering anything. (The browser keeps keystroke logs for the
 latest 50 results only; the numbers are kept for all of them.) `TYPHRA_DATA_DIR` overrides the
@@ -193,10 +194,13 @@ Five characters are one word, as on Monkeytype.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). The bundled fonts, [Archivo](https://github.com/Omnibus-Type/Archivo),
+MIT, see [LICENSE](LICENSE). No font ships with the app: the fonts themes name,
+[Archivo](https://github.com/Omnibus-Type/Archivo),
 [Sometype Mono](https://github.com/googlefonts/sometype-mono),
 [JetBrains Mono](https://www.jetbrains.com/lp/mono/), [IBM Plex Mono](https://github.com/IBM/plex),
 [Space Mono](https://github.com/googlefonts/spacemono), [Courier Prime](https://github.com/quoteunquoteapps/CourierPrime),
 [VT323](https://github.com/phoenixart/VT323) and [Crimson Text](https://github.com/googlefonts/Crimson), are under the SIL Open Font License 1.1
-(their licences are in `assets/fonts/`). The quotes in
+and are downloaded from [Fontsource](https://fontsource.org) when a theme or the font setting
+first needs them. The desktop keeps them in the data folder's `fonts/` and deletes one once no
+theme names it. The quotes in
 `assets/quotes/` are from public-domain works. Rune is MIT, © Anomaly.
