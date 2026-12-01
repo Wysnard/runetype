@@ -359,6 +359,7 @@ impl State {
         if state.settings.legacy_icons.take() == Some(typhra_core::IconStyle::Round) {
             state.keep_round_icons();
         }
+        state.keep_theme_font();
         state
     }
 
@@ -374,7 +375,7 @@ impl State {
         copy.icons = typhra_core::IconStyle::Round;
         let (id, name) = (copy.id.clone(), copy.name.clone());
         let saved = self.themes.add(&self.store, copy);
-        self.update_settings(|s| s.theme = id);
+        self.switch_theme_keeping_font(id);
         match saved {
             Err(error) => self.notify(format!("Your round icons are in use but were not saved: {error}")),
             Ok(()) => self.notify(format!(
@@ -382,6 +383,23 @@ impl State {
                 current.name
             )),
         }
+    }
+
+    /// The font setting once had a "theme" choice that followed whichever theme was in use. Now
+    /// a theme is a preset that sets the font when it is chosen, so whoever had "theme" gets the
+    /// font they were looking at, by name, and nothing on screen changes.
+    fn keep_theme_font(&mut self) {
+        if self.settings.font_family.eq_ignore_ascii_case(typhra_core::config::LEGACY_THEME_FONT) {
+            let font = self.theme().font.clone();
+            self.change_settings(true, false, |s| s.font_family = font);
+        }
+    }
+
+    /// Switches to `id` without applying its font, for a theme that is a copy of the one in use
+    /// (or a fallback for one that went away): the user did not pick a new preset, so the font
+    /// they have stays.
+    fn switch_theme_keeping_font(&mut self, id: String) {
+        self.change_settings(true, false, |s| s.theme = id);
     }
 
     /// The active theme; an unknown id (a removed custom theme) falls back to the default.
@@ -399,25 +417,21 @@ impl State {
 
     /// Makes the fonts the themes and the font setting name available, the one in use first,
     /// and lets go of the downloaded ones nothing names any more. Run whenever a theme comes
-    /// or goes or the font setting changes.
+    /// or goes or the font setting changes. Every theme's font is kept so that choosing a theme
+    /// shows its font at once.
     pub fn sync_fonts(&mut self) {
         let mut wanted: Vec<String> = self.themes.iter().map(|t| t.font.clone()).collect();
-        if !self.settings.font_family.eq_ignore_ascii_case(typhra_core::config::THEME_FONT) {
-            wanted.push(self.settings.font_family.clone());
-        }
+        wanted.push(self.settings.font_family.clone());
         let active = self.font_family().to_owned();
         if self.font_downloads.want(&wanted, &active) {
             self.fonts_dirty = true;
         }
     }
 
-    /// The typeface to use: the chosen family, or the theme's own when the setting is "theme".
+    /// The typeface to use. Choosing a theme sets it to the theme's font; after that it is the
+    /// user's to change.
     pub fn font_family(&self) -> &str {
-        if self.settings.font_family.eq_ignore_ascii_case(typhra_core::config::THEME_FONT) {
-            &self.theme().font
-        } else {
-            &self.settings.font_family
-        }
+        &self.settings.font_family
     }
 
     /// Whether a test (or a replay of one) is being typed right now. Ambient effects move
@@ -602,7 +616,7 @@ impl State {
         let link = Link::parse(query);
         if let Some(test) = &link.test {
             let list = test.list.as_ref().and_then(|wanted| self.word_list_names().into_iter().find(|name| name == wanted));
-            self.change_settings(false, |x| {
+            self.change_settings(false, false, |x| {
                 x.set_mode(test.mode);
                 if let Some(list) = list {
                     x.word_list = list;
@@ -685,24 +699,26 @@ impl State {
     }
 
     /// Changes settings, saves them, and starts a new test when the change affects the words
-    /// or the rules (anything else leaves a test in progress alone).
+    /// or the rules (anything else leaves a test in progress alone). Choosing another theme
+    /// also sets the font to the one it names: a theme is a preset.
     pub fn update_settings(&mut self, change: impl FnOnce(&mut Settings)) {
-        self.change_settings(true, change);
+        self.change_settings(true, true, change);
     }
 
-    /// [`State::update_settings`], saving the settings or not.
-    fn change_settings(&mut self, save: bool, change: impl FnOnce(&mut Settings)) {
+    /// [`State::update_settings`], saving the settings or not, and with `theme_sets_font`
+    /// whether a new theme brings its font.
+    fn change_settings(&mut self, save: bool, theme_sets_font: bool, change: impl FnOnce(&mut Settings)) {
         let before = self.settings.clone();
-        let font_before = self.font_family().to_owned();
         change(&mut self.settings);
+        if theme_sets_font && self.settings.theme != before.theme && self.settings.font_family == before.font_family {
+            self.settings.font_family = self.theme().font.clone();
+        }
         self.settings = self.settings.clone().sanitized();
         if self.settings == before {
             return;
         }
-        if self.font_family() != font_before {
+        if self.settings.font_family != before.font_family {
             self.fonts_dirty = true;
-        }
-        if self.font_family() != font_before || self.settings.font_family != before.font_family {
             self.sync_fonts();
         }
         if self.settings.theme != before.theme {
@@ -852,7 +868,7 @@ impl State {
         self.gpu_paused = false;
         if self.settings.theme != edited.id {
             let editing = self.color_edit;
-            self.update_settings(|s| s.theme = edited.id);
+            self.switch_theme_keeping_font(edited.id);
             self.color_edit = editing;
         }
     }
@@ -917,7 +933,7 @@ impl State {
             self.notify(format!("The theme was not removed from storage: {error}"));
         }
         if self.settings.theme == id {
-            self.update_settings(|s| s.theme = typhra_core::config::DEFAULT_THEME.to_owned());
+            self.switch_theme_keeping_font(typhra_core::config::DEFAULT_THEME.to_owned());
         }
         // A font only this theme named is deleted with it.
         self.sync_fonts();

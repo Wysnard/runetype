@@ -200,7 +200,7 @@ pub struct Theme {
     pub celebration: Celebration,
     /// The key sound that suits it, used when the sound setting is "theme".
     pub sound: typhra_core::SoundPack,
-    /// The typeface that suits it, used when the font setting is "theme". Built-in themes
+    /// The typeface that suits it, which choosing the theme sets as the font. Built-in themes
     /// name one of the fonts fetched online, so they look the same everywhere, the web too;
     /// a custom theme may name any online or installed family.
     pub font: String,
@@ -287,7 +287,7 @@ impl Theme {
                 .get("font")
                 .and_then(Value::as_str)
                 .map(str::trim)
-                .filter(|f| !f.is_empty() && !f.eq_ignore_ascii_case(typhra_core::config::THEME_FONT))
+                .filter(|f| !f.is_empty() && !f.eq_ignore_ascii_case(typhra_core::config::LEGACY_THEME_FONT))
                 .unwrap_or(crate::fonts::DEFAULT_FAMILY)
                 .to_owned(),
             icons: IconStyle::named(effect(ICONS_KEY)),
