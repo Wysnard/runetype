@@ -181,6 +181,9 @@ pub struct State {
     /// The timer (or word counter) and live WPM, updated without rebuilding the view.
     pub timer_text: LiveText,
     pub wpm_text: LiveText,
+    /// The whole second of the test the live WPM was last worked out for: it changes once a
+    /// second rather than every frame, so it can be read.
+    wpm_second: Option<u64>,
     /// The mono slot no longer matches `settings.font_family`; `poll` applies it.
     pub fonts_dirty: bool,
     /// A short message at the bottom of the window (a save error, "theme added").
@@ -316,6 +319,7 @@ impl State {
             shake: None,
             timer_text: LiveText::new(""),
             wpm_text: LiveText::new(""),
+            wpm_second: None,
             fonts_dirty,
             notice: None,
             palette_query: TextEdit::new(""),
@@ -713,8 +717,9 @@ impl State {
     }
 
     /// Updates the live timer and WPM texts. They are `LiveText`s, so this redraws two labels
-    /// without rebuilding the view; with `force` it writes even when the second hasn't changed.
-    pub fn refresh_live(&mut self, _force: bool) {
+    /// without rebuilding the view. The WPM is only worked out again when the test enters a new
+    /// whole second, or with `force`.
+    pub fn refresh_live(&mut self, force: bool) {
         // A replay runs on the recorded test's time, not the frame clock.
         let now = self.replay.as_ref().map_or(self.clock, |replay| replay.time(self.clock));
         let s = &self.session;
@@ -725,8 +730,13 @@ impl State {
             _ => format!("{}", s.words.len().saturating_sub(s.submitted())),
         };
         self.timer_text.set(timer);
-        let wpm = if s.phase == Phase::Idle || s.elapsed(now) < 0.5 { 0.0 } else { s.live_wpm(now) };
-        self.wpm_text.set(format!("{}", wpm.round() as u64));
+        let elapsed = s.elapsed(now);
+        let second = (s.phase != Phase::Idle).then(|| elapsed.floor() as u64);
+        if force || second != self.wpm_second {
+            self.wpm_second = second;
+            let wpm = if second.unwrap_or(0) == 0 { 0.0 } else { s.live_wpm(now) };
+            self.wpm_text.set(format!("{}", wpm.round() as u64));
+        }
     }
 
     /// Rebuilds the history table's row order for its current sort.

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::engine::{Mode, QuoteLen, SessionOptions};
 
 /// Bumped when a field changes meaning. New fields only need a `#[serde(default)]`.
-pub const SETTINGS_VERSION: u32 = 1;
+pub const SETTINGS_VERSION: u32 = 2;
 
 /// How things move: the springs behind the caret, screen changes, shakes and reveals. What
 /// the app *looks* like (glow, backgrounds, keycaps) belongs to the theme, not to this.
@@ -305,7 +305,7 @@ impl Default for Settings {
             icons: IconStyle::Cut,
             show_keyboard: false,
             keyboard_layout: KeyboardLayout::Qwerty,
-            show_live_wpm: false,
+            show_live_wpm: true,
             show_progress_bar: false,
             allow_skip: false,
             blind: false,
@@ -328,6 +328,10 @@ impl Settings {
         // Before motion had its own setting, `"effects": "off"` was how to stop everything moving.
         if value.get("motion").is_none() && value.get("effects").and_then(serde_json::Value::as_str) == Some("off") {
             settings.motion = Motion::Off;
+        }
+        // Version 2 turned live speed on by default; files from before kept it off.
+        if value.get("version").and_then(serde_json::Value::as_u64).is_some_and(|v| v < 2) {
+            settings.show_live_wpm = true;
         }
         settings.sanitized()
     }
@@ -432,6 +436,13 @@ mod tests {
         // The louder levels are now the theme's business: motion stays at its default.
         assert_eq!(Settings::from_json(r#"{"effects":"unhinged"}"#).motion, Motion::Smooth);
         assert_eq!(Settings::from_json(r#"{"effects":"off","motion":"snappy"}"#).motion, Motion::Snappy);
+    }
+
+    #[test]
+    fn live_speed_comes_on_for_files_from_before_it_was_the_default() {
+        assert!(Settings::default().show_live_wpm);
+        assert!(Settings::from_json(r#"{"version":1,"show_live_wpm":false}"#).show_live_wpm);
+        assert!(!Settings::from_json(r#"{"version":2,"show_live_wpm":false}"#).show_live_wpm, "turning it off sticks");
     }
 
     #[test]
