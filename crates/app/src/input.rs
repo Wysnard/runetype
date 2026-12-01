@@ -267,7 +267,12 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             0 if progress < 1.0 => {
                 let steps = f64::from(crate::state::Outcome::BUILD_STEPS);
                 let step = (steps * progress).floor() as u8;
-                changed |= step != outcome.build_step;
+                if step != outcome.build_step {
+                    // The word chart's bars spring up as their turns come: a wake is no input,
+                    // so say the motion is meant.
+                    tx.animated();
+                    changed = true;
+                }
                 outcome.build_step = step;
                 let next = f64::from(step + 1) / steps;
                 tx.wake_after(Duration::from_secs_f64(((next - progress) * crate::state::Outcome::BUILD_TIME).max(0.001)));

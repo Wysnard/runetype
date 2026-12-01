@@ -1013,15 +1013,23 @@ fn the_timed_result_is_stationary_while_the_chart_reveals() {
     settle(&mut rt, 0.05);
     let ([_, y, ..], opacity) = drawn(&rt, "results");
     assert!((y - element(&rt, "results").target[1]).abs() < 0.5 && opacity > 0.99);
-    assert!(element(&rt, "bar0").rect[3] > 0.0);
-    assert_eq!(element(&rt, "bar2").rect[3], 0.0);
-    assert!(drawn(&rt, "chart-average").1 > 0.99);
+    // The chart waits for the typing screen to go, then its bars come up left to right.
+    let height = |rt: &Runtime<State>, key: &str| drawn(rt, key).0[3];
+    assert_eq!(height(&rt, "bar0"), 0.0);
+    settle(&mut rt, 0.17);
+    assert!(height(&rt, "bar0") > 0.0, "the first bar is on its way up");
+    assert_eq!(height(&rt, "bar3"), 0.0, "the last has not started");
     let (x, y) = rt.find("next-test").unwrap();
     rt.pointer_move(x, y);
     settle(&mut rt, 0.3);
     assert_eq!(element(&rt, "tooltip-text").text.as_deref(), Some("Next test"), "pointing at an action names it mid-reveal");
-    assert!(element(&rt, "bar0").rect[3] > 0.0);
-    assert!(element(&rt, "bar2").rect[3] > 0.0);
+    settle(&mut rt, 0.8);
+    for bar in ["bar0", "bar3"] {
+        assert!((height(&rt, bar) - element(&rt, bar).target[3]).abs() < 0.5, "{bar} settles at its height");
+    }
+    let average = drawn(&rt, "chart-average").0[2];
+    assert!((average - element(&rt, "chart").target[2]).abs() < 0.5, "the average line is ruled all the way across");
+    assert!(drawn(&rt, "chart-average-label").1 > 0.99);
     press(&mut rt, "next-test");
     let first_key = rt.state.session.expected().unwrap();
     key(&mut rt, Key::Text(first_key.to_string()));
@@ -1187,4 +1195,57 @@ fn copying_a_theme_as_json_brings_it_back_through_import() {
     let v: serde_json::Value = serde_json::from_str(&s.theme_json()).unwrap();
     assert_eq!(v["name"], "Navy");
     assert_eq!(v["effects"]["caret"], "plain");
+}
+
+#[test]
+fn a_word_bar_springs_up_and_names_its_word_when_pointed_at() {
+    let mut rt = app();
+    for c in "the quick brown fox jumps over the lazy dog".chars() {
+        key(&mut rt, Key::Text(c.to_string()));
+        settle(&mut rt, 0.05);
+    }
+    assert_eq!(rt.state.screen, Screen::Results);
+    // The first bar's turn comes once the typing screen has gone, and then it is on its way
+    // up, not there in one jump.
+    settle(&mut rt, 0.24);
+    let ([_, _, _, h], _) = drawn(&rt, "bar0");
+    let full = element(&rt, "bar0").target[3];
+    assert!(full > 0.0 && h > 0.0 && h < full - 0.5, "mid-rise: drawn {h} of {full}");
+    settle(&mut rt, 1.5);
+    let ([_, _, _, h], _) = drawn(&rt, "bar0");
+    assert!((h - element(&rt, "bar0").target[3]).abs() < 0.5, "and it settles at its height");
+
+    // Pointing at a bar names its word over it; the next bar along takes over the label.
+    let (x, y) = rt.find("bar-hover1").expect("the bar has a hover zone");
+    rt.pointer_move(x, y);
+    settle(&mut rt, 0.3);
+    assert_eq!(element(&rt, "bar-tooltip-title").text.as_deref(), Some("quick"));
+    let detail = element(&rt, "bar-tooltip-detail").text.unwrap_or_default();
+    assert!(detail.contains("wpm") && detail.contains("no mistakes"), "{detail}");
+    let (x, y) = rt.find("bar-hover2").unwrap();
+    rt.pointer_move(x, y);
+    settle(&mut rt, 0.3);
+    assert_eq!(element(&rt, "bar-tooltip-title").text.as_deref(), Some("brown"));
+    assert!(rt.state.bar_tip.as_ref().is_some_and(|t| t.index == 2));
+    rt.pointer_move(1.0, 1.0);
+    settle(&mut rt, 0.4);
+    assert!(rt.state.bar_tip.is_none() && !has(&rt, "bar-tooltip"), "moving away takes the label down");
+}
+
+#[test]
+fn a_trend_bar_gives_its_test_when_pointed_at() {
+    let mut rt = app_with(|s| typhra::demo::seed_history(s, 12));
+    press(&mut rt, "nav-stats");
+    settle(&mut rt, 1.2);
+    let (x, y) = rt.find("trend-wpm-hover3").expect("the trend bar has a hover zone");
+    rt.pointer_move(x, y);
+    settle(&mut rt, 0.3);
+    let title = element(&rt, "bar-tooltip-title").text.unwrap_or_default();
+    assert!(title.ends_with(" wpm"), "{title}");
+    let detail = element(&rt, "bar-tooltip-detail").text.unwrap_or_default();
+    assert!(detail.contains("% accurate"), "{detail}");
+    let (x, y) = rt.find("trend-acc-hover3").unwrap();
+    rt.pointer_move(x, y);
+    settle(&mut rt, 0.3);
+    assert!(element(&rt, "bar-tooltip-title").text.unwrap_or_default().ends_with("% accurate"));
 }

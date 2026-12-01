@@ -55,6 +55,31 @@ pub enum Overlay {
     ThemeImport,
 }
 
+/// The chart bar under the pointer, and what its label says.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BarTip {
+    /// The chart it belongs to, so only that chart dims around it.
+    pub chart: String,
+    pub index: usize,
+    /// The key of the bar's hover zone, a column as tall as the chart: the label sits over it,
+    /// so it keeps one height along a chart and never covers a taller bar next door.
+    pub anchor: String,
+    pub title: String,
+    pub detail: String,
+}
+
+impl BarTip {
+    /// Whether this is bar `index` of `chart`.
+    pub fn is(tip: &Option<BarTip>, chart: &str, index: usize) -> bool {
+        tip.as_ref().is_some_and(|t| t.chart == chart && t.index == index)
+    }
+
+    /// Whether some bar of `chart` is pointed at.
+    pub fn on(tip: &Option<BarTip>, chart: &str) -> bool {
+        tip.as_ref().is_some_and(|t| t.chart == chart)
+    }
+}
+
 /// The finished test being shown on the results screen.
 #[derive(Clone, Debug)]
 pub struct Outcome {
@@ -145,6 +170,9 @@ pub struct State {
     /// when on the frame clock the last time began. Each time, its icon plays its move
     /// (`Look::icon_button`).
     pub icon_plays: std::collections::HashMap<String, (u32, f64)>,
+    /// The chart bar under the pointer: it stays lit while the rest dim, and a label over it
+    /// gives its numbers (`view::bar_tooltip`).
+    pub bar_tip: Option<BarTip>,
     /// Whether the chrome is hidden right now; `poll` keeps it in step with [`State::focused`].
     pub chrome_hidden: bool,
     pub heat: Heat,
@@ -274,6 +302,7 @@ impl State {
             hovered: None,
             icon_plays: Default::default(),
             focused: None,
+            bar_tip: None,
             chrome_hidden: false,
             heat: Heat::default(),
             shake: None,
@@ -509,6 +538,7 @@ impl State {
             self.focused_link = None;
             self.hovered = None;
             self.focused = None;
+            self.bar_tip = None;
             self.came_from = self.screen;
             self.screen = screen;
         }

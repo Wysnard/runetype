@@ -135,6 +135,12 @@ fn trends(s: &State, look: &Look, width: f32) -> El {
     let wpm: Vec<f64> = recent.iter().map(|r| r.result.wpm).collect();
     let accuracy: Vec<f64> = recent.iter().map(|r| r.result.accuracy).collect();
     let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64;
+    // Each bar's label: the number, then when and what the test was.
+    let when = |r: &Record| format!("{} · {}", day_label(r.ended_at_ms), test_label(r));
+    let wpm_tips: Vec<(String, String)> =
+        recent.iter().map(|r| (format!("{:.0} wpm", r.result.wpm), format!("{:.0}% accurate · {}", r.result.accuracy, when(r)))).collect();
+    let accuracy_tips: Vec<(String, String)> =
+        recent.iter().map(|r| (format!("{:.0}% accurate", r.result.accuracy), format!("{:.0} wpm · {}", r.result.wpm, when(r)))).collect();
     let gap = 44.0;
     let wide = ((width - gap) * 2.0 / 3.0).floor();
     let narrow = width - gap - wide;
@@ -149,13 +155,13 @@ fn trends(s: &State, look: &Look, width: f32) -> El {
             col()
                 .w(wide)
                 .child(look.section("Speed", &format!("last {} tests · average {:.0}", wpm.len(), mean(&wpm))))
-                .child(chart::bars(look, "trend-wpm", &wpm, top * 0.3, top * 1.08, mean(&wpm), true, wide, 110.0)),
+                .child(chart::bars(s, look, "trend-wpm", &wpm, &wpm_tips, (top * 0.3, top * 1.08), mean(&wpm), true, wide, 110.0)),
         )
         .child(
             col()
                 .w(narrow)
                 .child(look.section("Accuracy", &format!("{low:.0}% to {:.0}%", accuracy.iter().copied().fold(0.0, f64::max))))
-                .child(chart::bars(look, "trend-acc", &accuracy, floor, 100.0, mean(&accuracy), false, narrow, 110.0)),
+                .child(chart::bars(s, look, "trend-acc", &accuracy, &accuracy_tips, (floor, 100.0), mean(&accuracy), false, narrow, 110.0)),
         )
 }
 
