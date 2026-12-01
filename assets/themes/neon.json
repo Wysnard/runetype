@@ -17,7 +17,9 @@
     "error": "ember",
     "caret": "glow",
     "keycaps": "plastic",
-    "celebration": "big"
+    "celebration": "big",
+    "icons": "round"
   },
-  "sound": "synth"
+  "sound": "synth",
+  "font": "Space Mono"
 }

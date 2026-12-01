@@ -2,7 +2,7 @@
 
 use rune::{Cx, El, ScrollSpec, TextEdit, col, el, row, text, text_input};
 use rune_kit::{ColorPicker, Hsv};
-use typhra_core::config::FONT_SIZE_RANGE;
+use typhra_core::config::{FONT_SIZE_RANGE, THEME_FONT};
 use typhra_core::{CaretStyle, Counter, Funbox, IconStyle, KeyboardLayout, Motion, Settings, SoundPack, StopOnError, WordList};
 
 use crate::state::State;
@@ -239,21 +239,32 @@ fn themes(s: &State, look: &Look) -> El {
         .child(look.chip("theme-copy", "copy as json", false).on_press_tx(|s: &mut State, tx| s.copy_theme(tx)))
 }
 
-/// The fonts that ship with the app, each with a chip of its own.
-const BUNDLED_FONTS: [&str; 4] = [fonts::DEFAULT_FAMILY, fonts::CLASSIC_MONO, fonts::SANS_FAMILY, fonts::GROTESQUE];
-
+/// The theme's font, then a chip for each font that ships with the app, then the rest (the
+/// system's) through the palette. Too many for one band, so they stack in bands of four.
 fn font_control(s: &State, look: &Look) -> El {
     let current = &s.settings.font_family;
-    let mut group = look.pill();
-    for bundled in BUNDLED_FONTS {
-        group = group.child(
-            look.toggle_chip(format!("font-{bundled}"), &bundled.to_lowercase(), current.eq_ignore_ascii_case(bundled))
-                .on_press(move |s: &mut State| s.update_settings(|x| x.font_family = bundled.to_owned())),
+    let by_theme = current.eq_ignore_ascii_case(THEME_FONT);
+    let mut chips = vec![
+        look.toggle_chip("font-theme", "theme", by_theme)
+            .label(format!("The theme's font: {}", s.theme().font))
+            .on_press(|s: &mut State| s.update_settings(|x| x.font_family = THEME_FONT.to_owned())),
+    ];
+    for bundled in &fonts::BUNDLED {
+        let name = bundled.name;
+        chips.push(
+            look.toggle_chip(format!("font-{name}"), &name.to_lowercase(), current.eq_ignore_ascii_case(name))
+                .on_press(move |s: &mut State| s.update_settings(|x| x.font_family = name.to_owned())),
         );
     }
-    let other = !BUNDLED_FONTS.iter().any(|b| current.eq_ignore_ascii_case(b));
+    let other = !by_theme && !fonts::is_bundled(current);
     let label = if other { format!("{}…", current.to_lowercase()) } else { "system fonts…".to_owned() };
-    group.child(look.toggle_chip("font-more", &label, other).on_press_tx(|s: &mut State, tx| palette::open_with(s, tx, "font ")))
+    chips.push(look.toggle_chip("font-more", &label, other).on_press_tx(|s: &mut State, tx| palette::open_with(s, tx, "font ")));
+    let mut bands = col().key("fonts").role("radiogroup").gap(6.0).items_end();
+    let mut chips = chips.into_iter().peekable();
+    while chips.peek().is_some() {
+        bands = bands.child(chips.by_ref().take(4).fold(look.pill(), El::child));
+    }
+    bands
 }
 
 fn font_size(s: &State, look: &Look) -> El {
@@ -417,7 +428,7 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
     };
     let theme_words = s.themes.iter().map(|t| format!("{} {}", t.name, t.vibe)).collect::<Vec<_>>().join(" ");
     let colour_words = format!("color colors palette hex {}", words(&ColorSlot::ALL, ColorSlot::label));
-    let font_words = format!("typeface family {}", BUNDLED_FONTS.join(" "));
+    let font_words = format!("typeface family theme {}", fonts::BUNDLED.iter().map(|b| b.name).collect::<Vec<_>>().join(" "));
     let on_off = "on off toggle";
 
     let page = Page { look, terms: terms(&s.settings_query.text), body: col().key("settings-body").w_full().pb(32.0), section: "", section_shown: false, last_shown: false, shown: 0 }
@@ -502,6 +513,13 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             look_choices(look, "keycaps", Keycaps::ALL, Keycaps::label, t.keycaps, Tweak::Keycaps),
         )
         .setting(
+            "icons",
+            "Icons",
+            "How the icons are drawn: cut has square ends and sharp corners, round has curves.",
+            &words(&IconStyle::ALL, IconStyle::label),
+            look_choices(look, "icons", &IconStyle::ALL, IconStyle::label, t.icons, Tweak::Icons),
+        )
+        .setting(
             "celebration",
             "Personal best",
             "Small underlines a new best; big adds sparks around the number.",
@@ -523,16 +541,9 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             choices(look, "caret", &CaretStyle::ALL.map(|v| (v, v.label())), x.caret, |x, v| x.caret = v),
         )
         .setting(
-            "icons",
-            "Icons",
-            "How the icons are drawn: cut has square ends and sharp corners, round has curves.",
-            &words(&IconStyle::ALL, IconStyle::label),
-            choices(look, "icons", &IconStyle::ALL.map(|v| (v, v.label())), x.icons, |x, v| x.icons = v),
-        )
-        .setting(
             "font",
             "Font",
-            "The typeface of the whole app: the passage, the numbers and the controls. Any installed font works.",
+            "The typeface of the whole app: the passage, the numbers and the controls. Theme uses the one the theme names; any installed font works.",
             &font_words,
             font_control(s, look),
         )

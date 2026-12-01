@@ -17,7 +17,9 @@
     "error": "underline",
     "caret": "plain",
     "keycaps": "flat",
-    "celebration": "small"
+    "celebration": "small",
+    "icons": "cut"
   },
-  "sound": "thock"
+  "sound": "thock",
+  "font": "IBM Plex Mono"
 }

@@ -26,7 +26,6 @@ pub enum Action {
     Tweak(Tweak),
     Caret(CaretStyle),
     Counter(Counter),
-    Icons(IconStyle),
     Font(String),
     FontSize(f32),
     Keyboard,
@@ -116,6 +115,9 @@ pub fn commands(s: &State) -> Vec<Command> {
     for v in Keycaps::ALL {
         add(format!("theme keycaps: {}", v.label()), current(t.keycaps == *v), Action::Tweak(Tweak::Keycaps(*v)));
     }
+    for v in IconStyle::ALL {
+        add(format!("theme icons: {}", v.label()), current(t.icons == v), Action::Tweak(Tweak::Icons(v)));
+    }
     for v in Celebration::ALL {
         add(format!("theme personal best: {}", v.label()), current(t.celebration == *v), Action::Tweak(Tweak::Celebration(*v)));
     }
@@ -127,9 +129,6 @@ pub fn commands(s: &State) -> Vec<Command> {
     }
     for counter in Counter::ALL {
         add(format!("counter: {}", counter.label()), current(x.counter == counter), Action::Counter(counter));
-    }
-    for icons in IconStyle::ALL {
-        add(format!("icons: {}", icons.label()), current(x.icons == icons), Action::Icons(icons));
     }
     add("font size: larger".into(), "", Action::FontSize(2.0));
     add("font size: smaller".into(), "", Action::FontSize(-2.0));
@@ -164,6 +163,8 @@ pub fn commands(s: &State) -> Vec<Command> {
     }
     add("clear history".into(), "", Action::ClearHistory);
     // Fonts last: on a desktop there can be hundreds.
+    let theme_font = typhra_core::config::THEME_FONT;
+    add(format!("font: {theme_font}"), current(x.font_family.eq_ignore_ascii_case(theme_font)), Action::Font(theme_font.to_owned()));
     for choice in &s.font_choices {
         let on = x.font_family.eq_ignore_ascii_case(&choice.name);
         add(format!("font: {}", choice.name.to_lowercase()), current(on), Action::Font(choice.name.clone()));
@@ -240,7 +241,6 @@ pub fn run(s: &mut State, action: Action, tx: &mut Tx) {
         Action::Tweak(tweak) => s.tweak_theme(tweak),
         Action::Caret(caret) => s.update_settings(|x| x.caret = caret),
         Action::Counter(counter) => s.update_settings(|x| x.counter = counter),
-        Action::Icons(icons) => s.update_settings(|x| x.icons = icons),
         Action::Font(name) => s.update_settings(|x| x.font_family = name),
         Action::FontSize(delta) => s.update_settings(|x| x.font_size += delta),
         Action::Keyboard => s.update_settings(|x| x.show_keyboard = !x.show_keyboard),
@@ -403,7 +403,7 @@ mod tests {
     fn every_term_must_match_and_word_starts_rank_first() {
         let s = State::ephemeral(1);
         assert_eq!(labels(&s, "theme pa"), ["theme: paper"]);
-        assert_eq!(labels(&s, "icons"), ["icons: cut", "icons: round"]);
+        assert_eq!(labels(&s, "icons"), ["theme icons: cut", "theme icons: round"]);
         let time = labels(&s, "time");
         assert_eq!(time[..4], ["mode: time 15", "mode: time 30", "mode: time 60", "mode: time 120"]);
         assert!(labels(&s, "zzzz").is_empty());

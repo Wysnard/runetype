@@ -194,7 +194,9 @@ Five characters are one word, as on Monkeytype.
 ## Licence
 
 MIT, see [LICENSE](LICENSE). The bundled fonts, [Archivo](https://github.com/Omnibus-Type/Archivo),
-[Sometype Mono](https://github.com/googlefonts/sometype-mono) and
-[JetBrains Mono](https://www.jetbrains.com/lp/mono/), are under the SIL Open Font License 1.1
+[Sometype Mono](https://github.com/googlefonts/sometype-mono),
+[JetBrains Mono](https://www.jetbrains.com/lp/mono/), [IBM Plex Mono](https://github.com/IBM/plex),
+[Space Mono](https://github.com/googlefonts/spacemono), [Courier Prime](https://github.com/quoteunquoteapps/CourierPrime),
+[VT323](https://github.com/phoenixart/VT323) and [Crimson Text](https://github.com/googlefonts/Crimson), are under the SIL Open Font License 1.1
 (their licences are in `assets/fonts/`). The quotes in
 `assets/quotes/` are from public-domain works. Rune is MIT, © Anomaly.

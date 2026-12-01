@@ -8,6 +8,7 @@
 use rune::Color;
 use rune_kit::{Kit, PaletteSeed};
 use serde_json::{Value, json};
+use typhra_core::IconStyle;
 
 /// A theme setting with a fixed set of named choices, stored in a theme's `"effects"` object.
 macro_rules! choice {
@@ -97,6 +98,10 @@ choice!(
     }
 );
 
+/// The key of the icon set in a theme's `"effects"`. The set itself is `typhra_core::IconStyle`,
+/// since the icon drawings are keyed by it.
+const ICONS_KEY: &str = "icons";
+
 /// One of a theme's colours the user can change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ColorSlot {
@@ -141,6 +146,7 @@ pub enum Tweak {
     Caret(CaretGlow),
     Keycaps(Keycaps),
     Celebration(Celebration),
+    Icons(IconStyle),
 }
 
 impl Tweak {
@@ -164,6 +170,7 @@ impl Tweak {
             Tweak::Caret(v) => t.caret = v,
             Tweak::Keycaps(v) => t.keycaps = v,
             Tweak::Celebration(v) => t.celebration = v,
+            Tweak::Icons(v) => t.icons = v,
         }
     }
 }
@@ -193,6 +200,11 @@ pub struct Theme {
     pub celebration: Celebration,
     /// The key sound that suits it, used when the sound setting is "theme".
     pub sound: typhra_core::SoundPack,
+    /// The typeface that suits it, used when the font setting is "theme". Built-in themes
+    /// name a bundled face, so they look the same on the web.
+    pub font: String,
+    /// How the app's icons are drawn.
+    pub icons: IconStyle,
     /// Whether the user imported it (and so can remove it).
     pub custom: bool,
 }
@@ -270,6 +282,14 @@ impl Theme {
             keycaps: Keycaps::named(effect(Keycaps::KEY)),
             celebration: Celebration::named(effect(Celebration::KEY)),
             sound: typhra_core::SoundPack::named(v.get("sound").and_then(Value::as_str).unwrap_or("")),
+            font: v
+                .get("font")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|f| !f.is_empty() && !f.eq_ignore_ascii_case(typhra_core::config::THEME_FONT))
+                .unwrap_or(crate::fonts::DEFAULT_FAMILY)
+                .to_owned(),
+            icons: IconStyle::named(effect(ICONS_KEY)),
             custom: false,
         })
     }
@@ -297,8 +317,10 @@ impl Theme {
                 "caret": self.caret.label(),
                 "keycaps": self.keycaps.label(),
                 "celebration": self.celebration.label(),
+                (ICONS_KEY): self.icons.label(),
             },
             "sound": self.sound.label(),
+            "font": self.font,
         });
         v[if self.dark { "dark" } else { "light" }] = palette;
         v
@@ -417,6 +439,34 @@ mod tests {
     }
 
     #[test]
+    fn each_bundled_theme_names_a_bundled_font() {
+        use crate::fonts;
+        for src in BUILTIN {
+            let v: Value = serde_json::from_str(src).unwrap();
+            let font = v["font"].as_str().unwrap_or_else(|| panic!("{} names no font", v["id"]));
+            assert!(fonts::is_bundled(font), "{}: {font} is not bundled, so the web would not have it", v["id"]);
+        }
+        let font = |id: &str| Theme::builtin().into_iter().find(|t| t.id == id).unwrap().font;
+        assert_eq!(font("navy"), fonts::DEFAULT_FAMILY, "the default theme keeps the app's own face");
+        assert_eq!(font("terminal"), "VT323");
+        // A theme that names none gets the app's own face.
+        let plain = Theme::from_json(r##"{"name":"x","dark":{"bg":"#000000","text":"#ffffff","accent":"#ff0000"}}"##).unwrap();
+        assert_eq!(plain.font, fonts::DEFAULT_FAMILY);
+    }
+
+    #[test]
+    fn each_bundled_theme_names_its_icons() {
+        for src in BUILTIN {
+            let v: Value = serde_json::from_str(src).unwrap();
+            let named = v["effects"][ICONS_KEY].as_str().unwrap_or_default();
+            assert_eq!(IconStyle::named(named).label(), named, "{}: unknown icons {named:?}", v["id"]);
+        }
+        let icons = |id: &str| Theme::builtin().into_iter().find(|t| t.id == id).unwrap().icons;
+        assert_eq!(icons("navy"), IconStyle::Cut, "the default theme keeps the app's own icons");
+        assert_eq!(icons("glass"), IconStyle::Round);
+    }
+
+    #[test]
     fn three_colours_make_a_whole_theme() {
         let t = Theme::from_json(r##"{"name":"My Theme!","light":{"bg":"#ffffff","text":"#111111","accent":"#0066ff"}}"##).unwrap();
         assert_eq!(t.id, "my-theme");
@@ -431,8 +481,19 @@ mod tests {
             let back = Theme::from_value(&t.to_value()).unwrap();
             assert_eq!(back.id, t.id);
             assert_eq!(
-                (back.surface, back.ignition, back.error_fx, back.caret, back.keycaps, back.celebration, back.sound, back.dark),
-                (t.surface, t.ignition, t.error_fx, t.caret, t.keycaps, t.celebration, t.sound, t.dark),
+                (
+                    back.surface,
+                    back.ignition,
+                    back.error_fx,
+                    back.caret,
+                    back.keycaps,
+                    back.celebration,
+                    back.sound,
+                    back.dark,
+                    &back.font,
+                    back.icons
+                ),
+                (t.surface, t.ignition, t.error_fx, t.caret, t.keycaps, t.celebration, t.sound, t.dark, &t.font, t.icons),
                 "{}",
                 t.id
             );
@@ -447,7 +508,7 @@ mod tests {
         // Built-in themes are presets: each says what it does, so nothing rests on a default.
         for src in BUILTIN {
             let v: Value = serde_json::from_str(src).unwrap();
-            for key in [Surface::KEY, Ignition::KEY, ErrorFx::KEY, CaretGlow::KEY, Keycaps::KEY, Celebration::KEY] {
+            for key in [Surface::KEY, Ignition::KEY, ErrorFx::KEY, CaretGlow::KEY, Keycaps::KEY, Celebration::KEY, ICONS_KEY] {
                 let named = v["effects"][key].as_str();
                 assert!(named.is_some(), "{} does not name its {key:?}", v["id"]);
             }

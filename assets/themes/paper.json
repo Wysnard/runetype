@@ -17,7 +17,9 @@
     "error": "underline",
     "caret": "plain",
     "keycaps": "flat",
-    "celebration": "small"
+    "celebration": "small",
+    "icons": "round"
   },
-  "sound": "typewriter"
+  "sound": "typewriter",
+  "font": "Courier Prime"
 }

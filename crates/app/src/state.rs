@@ -184,7 +184,7 @@ pub struct State {
     /// The whole second of the test the live WPM was last worked out for: it changes once a
     /// second rather than every frame, so it can be read.
     wpm_second: Option<u64>,
-    /// The mono slot no longer matches `settings.font_family`; `poll` applies it.
+    /// The font slots no longer match [`State::font_family`]; `poll` applies it.
     pub fonts_dirty: bool,
     /// A short message at the bottom of the window (a save error, "theme added").
     pub notice: Option<(String, f64)>,
@@ -347,7 +347,33 @@ impl State {
         };
         state.resort_table();
         state.new_test();
+        if state.settings.legacy_icons.take() == Some(typhra_core::IconStyle::Round) {
+            state.keep_round_icons();
+        }
         state
+    }
+
+    /// Round icons were once a setting of their own; now they belong to the theme. Someone who
+    /// chose them gets a new theme with them, said out loud, and the theme they were on stays
+    /// as it was. Nothing to do when that theme is round already.
+    fn keep_round_icons(&mut self) {
+        let current = self.theme().clone();
+        if current.icons == typhra_core::IconStyle::Round {
+            return;
+        }
+        let mut copy = current.copy_for_editing(&self.themes);
+        copy.icons = typhra_core::IconStyle::Round;
+        let (id, name) = (copy.id.clone(), copy.name.clone());
+        let saved = self.store_custom_theme(&id, Some(copy.to_value()));
+        self.themes.push(copy);
+        self.update_settings(|s| s.theme = id);
+        match saved {
+            Err(error) => self.notify(format!("Your round icons are in use but were not saved: {error}")),
+            Ok(()) => self.notify(format!(
+                "Icons now belong to the theme: your round icons are in a new theme, \"{name}\". {} is unchanged",
+                current.name
+            )),
+        }
     }
 
     /// The active theme; an unknown id (a removed custom theme) falls back to the default.
@@ -360,6 +386,15 @@ impl State {
         match self.settings.sound {
             typhra_core::SoundPack::Theme => self.theme().sound,
             pack => pack,
+        }
+    }
+
+    /// The typeface to use: the chosen family, or the theme's own when the setting is "theme".
+    pub fn font_family(&self) -> &str {
+        if self.settings.font_family.eq_ignore_ascii_case(typhra_core::config::THEME_FONT) {
+            &self.theme().font
+        } else {
+            &self.settings.font_family
         }
     }
 
@@ -636,12 +671,13 @@ impl State {
     /// [`State::update_settings`], saving the settings or not.
     fn change_settings(&mut self, save: bool, change: impl FnOnce(&mut Settings)) {
         let before = self.settings.clone();
+        let font_before = self.font_family().to_owned();
         change(&mut self.settings);
         self.settings = self.settings.clone().sanitized();
         if self.settings == before {
             return;
         }
-        if self.settings.font_family != before.font_family {
+        if self.font_family() != font_before {
             self.fonts_dirty = true;
         }
         if self.settings.theme != before.theme {
