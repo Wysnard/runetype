@@ -48,7 +48,7 @@ One codebase targets desktop (macOS / Windows / Linux) and the browser (wasm + W
 | Next test | `Tab` then `Enter` or `Esc` → a new test with new words |
 | Theming | Themes via Rune `Kit::from_palette`: Slate (default, dark) and Paper (light); more material themes in v0.2 |
 | Font | Monospace default, choosable font family (bundled + system fonts) and size |
-| Effects | Effects level `Off / Subtle / Full / Unhinged`, default **Subtle** (see CONCEPT.md) |
+| Effects | Each theme names its look (background, typed letters, mistakes, caret glow, keycaps, celebration), all editable; a **Motion** setting `Off / Snappy / Smooth / Bouncy`, default **Smooth** (see CONCEPT.md). Replaced the `Off / Subtle / Full / Unhinged` levels, which made the text hard to read. |
 | Keyboard | Optional on-screen keyboard (setting, off by default) |
 | Persistence | Local history of results + personal bests per mode (JSON file on desktop, `localStorage` on web) |
 
@@ -278,15 +278,14 @@ Where the implementation departs from the sketch above:
   virtual clock, so "export video" starts a second copy of the binary with `--video` and a job
   file describing the result. It needs `ffmpeg` on PATH and Rune's `tooling` feature (on in
   debug builds and in the release workflow), and is desktop-only.
-- **The `rune-light` lamp is limited to the bare typing screen.** `rune-light` shades the
-  frame as two layers, surfaces and text, with all text on top, so text under an overlay shows
-  through it; while the palette or a dialog is open the fx glow takes over. The lamp also
-  replaces the other effect layers for the frame (no zap or grain under it), needs compute
-  shaders (so the web build keeps the glow), and only lights: letters cast no shadows, since
-  `rune-light` occluders are rounded rects, not glyphs.
-- **Effects step down by themselves, for the session only.** When frames carrying GPU
-  effects keep arriving late (under 40 a second for about two seconds), the level is capped at
-  `subtle` until the app restarts or a level is chosen again; the saved setting is untouched.
+- **The `rune-light` lamp caret, the caret flame, error zaps and word flashes were removed.**
+  They drew over or next to the letters about to be typed and made the text hard to read. The
+  typed line's glow is now a blurred band clipped to the typed part of the line, and a UI test
+  (`no_effect_reaches_the_letters_still_to_be_typed`) checks it never passes the caret.
+- **GPU effects pause by themselves, for the session only.** When frames carrying GPU
+  effects keep arriving late (under 40 a second for about two seconds), the theme's GPU
+  effects (grain, gradient, plastic keycaps, sparkles) pause until a theme is chosen or its
+  look changed; the theme is untouched.
 
 Built from CONCEPT.md's wider wish list, with where each stops short of the description:
 

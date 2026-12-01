@@ -67,8 +67,6 @@ pub fn start(s: &mut State, speed: f64) {
     s.show(Screen::Typing);
     s.heat.reset();
     s.shake = None;
-    s.zap = None;
-    s.flash = None;
     s.chrome_hidden = false;
     s.replay = Some(replay);
     s.refresh_live(true);
@@ -90,8 +88,6 @@ pub fn stop(s: &mut State) {
         s.show(Screen::Results);
         s.heat.reset();
         s.shake = None;
-        s.zap = None;
-        s.flash = None;
     }
 }
 
@@ -125,7 +121,7 @@ pub fn step(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     s.replay = Some(replay);
     s.refresh_live(false);
-    if s.effects() == typhra_core::EffectsLevel::Off && changed {
+    if !s.moves() && changed {
         tx.instant();
     }
     // A frame's worth: the replay is smooth without waking faster than the display.

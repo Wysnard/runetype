@@ -38,11 +38,15 @@ motion and effects of the optional themes.
   bias practice words toward them).
 - **Look:** eight themes (Navy is the default; Slate is the old charcoal and yellow, Paper is
   light; Rune, Neon, Glass, Chrome and Terminal add materials), themes importable from JSON,
-  any installed font for the whole app, three caret shapes, two icon sets (cut and round),
-  and an **Effects** level: `off · subtle · full · unhinged` (subtle by default; full and above
-  add GPU glow, error zaps, grain and plastic keycaps through `rune-fx`; unhinged on a glowing
-  theme turns the caret into a real lamp with `rune-light`). If frames start dropping, the
-  level steps down to subtle by itself for the session.
+  any installed font for the whole app, three caret shapes, two icon sets (cut and round).
+  A theme is a preset of settings
+  you can see and change on the settings screen: its colours, the background (flat, grain or
+  gradient, never moving while you type), typed letters (plain or a soft glow that stops at
+  the caret), mistakes (underline or ember), caret glow, keycaps (flat or plastic, through
+  `rune-fx`) and how a personal best is celebrated. Changing any of them on a built-in theme
+  makes your own copy and leaves the preset as it was. **Motion** (`off · snappy · smooth ·
+  bouncy`, smooth by default) sets how things move. If frames start dropping, the theme's GPU
+  effects pause by themselves for the session.
 - **Pace ghost:** an optional second caret running at your personal best for the test.
 - **Extras:** optional on-screen keyboard (QWERTY, AZERTY, Dvorak, Colemak), synthesised key
   sounds (off by default; click, typewriter, thock, stone, synth, or whichever suits the theme),
@@ -154,19 +158,27 @@ settings and the command palette:
 
 ### Your own themes
 
-Settings → theme → **import…** takes a theme as JSON. Three colours are a whole theme; the
-rest is optional:
+Change anything about a built-in theme in Settings and you get your own copy. Double-click
+its swatch to rename it (Enter saves, Escape cancels), or use "theme: rename…" in the command
+palette. **copy as json** (or "theme: copy as json" in the command palette) puts the
+current theme on the clipboard; Settings → theme → **import…** takes it back, on any device.
+Three colours are a whole theme; the rest is optional:
 
 ```json
 {
   "name": "Mint",
   "light": { "bg": "#f2fbf6", "text": "#10231a", "accent": "#0f9d68" },
-  "effects": { "ignition": "glow", "error": "flare", "surface": "grain" }
+  "effects": {
+    "surface": "grain", "ignition": "glow", "error": "ember",
+    "caret": "glow", "keycaps": "plastic", "celebration": "big"
+  }
 }
 ```
 
 Use a `"dark"` section instead for a dark theme. Optional colours: `sub` (untyped text),
-`error`, `error-extra`. Optional `"sound"`: `click`, `typewriter`, `thock`, `stone` or `synth`,
+`error`, `error-extra`. Every `"effects"` entry is optional and defaults to the plain choice
+(`flat`, `plain`, `underline`, `plain`, `flat`, `small`); the settings screen names them
+background, typed letters, mistakes, caret glow, keycaps and personal best. Optional `"sound"`: `click`, `typewriter`, `thock`, `stone` or `synth`,
 played when the sound setting is "theme". The bundled themes in `assets/themes/` are written the same way.
 
 ## Metrics

@@ -129,7 +129,8 @@ pub fn theme_import(s: &State, look: &Look) -> El {
         .build(&look.k)
         .key("theme-import-input");
     let help = "Paste a theme as JSON: a name, and a \"dark\" or \"light\" section with bg, text and accent colours. \
-                Optional: sub, error, error-extra, and \"effects\": { \"ignition\": \"glow\", \"error\": \"flare\", \"surface\": \"grain\" }.";
+                Optional: sub, error, error-extra, and an \"effects\" section naming its look, as the settings screen shows it: \
+                { \"surface\": \"grain\", \"ignition\": \"glow\", \"error\": \"ember\", \"caret\": \"glow\", \"keycaps\": \"plastic\", \"celebration\": \"big\" }.";
     let mut panel = dialog(s, look, "theme-import-dialog", "import a theme", help).child(area);
     if let Some(error) = &s.import_error {
         panel = panel.child(text(error.clone()).key("theme-import-error").role("alert").font(look.ui(13.0)).color(t.error).wrap());

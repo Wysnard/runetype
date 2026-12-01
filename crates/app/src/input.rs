@@ -8,7 +8,7 @@
 use std::time::Duration;
 
 use rune::{Key, KeyEvent, Tx};
-use typhra_core::{EffectsLevel, Key as TestKey, Mode, Phase};
+use typhra_core::{Key as TestKey, Mode, Phase};
 
 use crate::sound::Tap;
 use crate::state::{Overlay, Screen, Shake, State};
@@ -20,8 +20,6 @@ use crate::{fonts, palette, replay};
 const TICK: Duration = Duration::from_millis(50);
 /// How long a word stays pushed aside after a wrong key before it springs back.
 const SHAKE_FOR: f64 = 0.07;
-/// How long a completed word's flash stays before it fades out.
-const FLASH_FOR: f64 = 0.12;
 /// How long the on-screen keyboard keeps a pressed key lit.
 const TAP_FOR: f64 = 0.14;
 /// How long a new best's burst stays out before it fades.
@@ -86,6 +84,11 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             _ => false,
         },
         Screen::Stats | Screen::Settings => match ev.key {
+            Key::Escape if s.renaming_theme => {
+                s.cancel_rename();
+                tx.blur();
+                true
+            }
             Key::Escape => {
                 s.go(Screen::Typing);
                 true
@@ -158,7 +161,6 @@ pub fn feed(s: &mut State, key: TestKey, at: f64, tx: &mut Tx) {
     let logged = s.session.events.len();
     let previous = s.session.events.last().map(|e| e.t_ms);
     let word = s.session.cursor.word;
-    let cell = s.session.cursor.ch;
     s.session.apply(key, at);
     if s.settings.show_keyboard {
         s.tap = Some((c.to_lowercase().next().unwrap_or(c), now + TAP_FOR));
@@ -168,22 +170,14 @@ pub fn feed(s: &mut State, key: TestKey, at: f64, tx: &mut Tx) {
     if event.correct {
         let gap = previous.map_or(0.4, |before| f64::from(event.t_ms.saturating_sub(before)) / 1000.0);
         s.heat.on_correct(now, gap);
-        if c == ' ' && s.effects() >= EffectsLevel::Full && s.session.cursor.word > word && s.session.word_correct(word) {
-            s.flash = Some((word, now));
-            tx.wake_after(Duration::from_secs_f64(FLASH_FOR));
-        }
         s.sound.key(if c == ' ' { Tap::Space } else { Tap::Key }, s.sound_pack(), level);
     } else {
         s.heat.on_error(now);
         s.sound.key(Tap::Error, s.sound_pack(), level);
-        if s.effects() >= EffectsLevel::Subtle && !s.settings.blind {
+        if s.moves() && !s.settings.blind {
             let left = s.shake.is_none_or(|shake| !shake.left);
             s.shake = Some(Shake { word, until: now + SHAKE_FOR, left });
             tx.wake_after(Duration::from_secs_f64(SHAKE_FOR));
-            if s.effects() >= EffectsLevel::Full && s.theme().error_fx == crate::theme::ErrorFx::Flare {
-                s.zap = Some((word, cell, now));
-                tx.wake_after(Duration::from_secs_f64(crate::gfx::ZAP_LIFE));
-            }
         }
     }
 }
@@ -200,7 +194,7 @@ fn after_typing(s: &mut State, tx: &mut Tx) {
         }
     }
     s.chrome_hidden = s.focused();
-    if s.effects() == EffectsLevel::Off {
+    if !s.moves() {
         // Colour changes only, and the caret moves without animation.
         tx.instant();
     }
@@ -250,14 +244,6 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
 
     if s.shake.is_some_and(|shake| clock >= shake.until) {
         s.shake = None;
-        changed = true;
-    }
-    if s.zap.is_some_and(|(_, _, at)| clock - at >= crate::gfx::ZAP_LIFE) {
-        s.zap = None;
-        changed = true;
-    }
-    if s.flash.is_some_and(|(_, at)| clock - at >= FLASH_FOR) {
-        s.flash = None;
         changed = true;
     }
     if s.tap.is_some_and(|(_, until)| clock >= until) {
@@ -328,7 +314,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     if replay::step(s, clock, tx) {
         changed = true;
     }
-    if s.screen != screen && s.effects() != EffectsLevel::Off {
+    if s.screen != screen && s.moves() {
         // A time test ran out, or a replay ended: no key caused it, and Rune lands a change
         // nothing asked for at once. The screens change the way they do on a key.
         tx.animated();

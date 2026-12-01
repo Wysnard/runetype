@@ -12,9 +12,12 @@
     "error-extra": "#8a3f3b"
   },
   "effects": {
+    "surface": "flat",
     "ignition": "plain",
-    "error": "shake",
-    "surface": "flat"
+    "error": "underline",
+    "caret": "plain",
+    "keycaps": "flat",
+    "celebration": "small"
   },
   "sound": "thock"
 }

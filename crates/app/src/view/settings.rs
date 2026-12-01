@@ -1,10 +1,12 @@
 //! The settings screen: every option as a row of choices. Changes apply and save at once.
 
 use rune::{Cx, El, ScrollSpec, col, el, row, text};
+use rune_kit::{ColorPicker, Hsv};
 use typhra_core::config::FONT_SIZE_RANGE;
-use typhra_core::{CaretStyle, EffectsLevel, Funbox, IconStyle, KeyboardLayout, Settings, SoundPack, StopOnError, WordList};
+use typhra_core::{CaretStyle, Funbox, IconStyle, KeyboardLayout, Motion, Settings, SoundPack, StopOnError, WordList};
 
 use crate::state::State;
+use crate::theme::{CaretGlow, Celebration, ColorSlot, ErrorFx, Ignition, Keycaps, Surface, Theme, Tweak};
 use crate::ui::Look;
 use crate::{fonts, palette};
 
@@ -55,12 +57,133 @@ fn choices<T: Copy + PartialEq + 'static>(look: &Look, key: &str, options: &[(T,
     group
 }
 
+/// A row of chips for one of the current theme's look settings. Choosing one changes the
+/// theme (an edited copy, for a built-in one).
+fn look_choices<T: Copy + PartialEq + 'static>(
+    look: &Look,
+    key: &str,
+    options: &[T],
+    label: fn(T) -> &'static str,
+    current: T,
+    tweak: fn(T) -> Tweak,
+) -> El {
+    let mut group = look.pill().role("radiogroup");
+    for value in options.iter().copied() {
+        group = group.child(
+            look.toggle_chip(format!("{key}-{}", label(value)), label(value), value == current)
+                .role("radio")
+                .checked(value == current)
+                .on_press(move |s: &mut State| s.tweak_theme(tweak(value))),
+        );
+    }
+    group
+}
+
+/// The theme's colours as swatches; pressing one opens the picker for it under the row.
+fn colours(s: &State, look: &Look) -> El {
+    let t = s.theme();
+    let open = s.color_edit.map(|(slot, _)| slot);
+    let mut group = row().key("colours").role("group").flex_wrap().gaps(8.0, 8.0).w(520.0).justify_end();
+    for slot in ColorSlot::ALL {
+        let color = slot.get(t);
+        let mut chip = look
+            .tab_stop(row())
+            .key(format!("color-{}", slot.label()))
+            .role("button")
+            .label(format!("{} colour, {}", slot.label(), color.hex()))
+            .checked(open == Some(slot))
+            .h(30.0)
+            .px(8.0)
+            .gap(7.0)
+            .center_y()
+            .radius(7.0)
+            .cursor(rune::Cursor::Pointer)
+            .hover_fill(look.t.text.alpha(0.06))
+            .on_press(move |s: &mut State| {
+                if s.color_edit.is_some_and(|(open, _)| open == slot) {
+                    s.color_edit = None;
+                } else {
+                    let hsv = Hsv::from_color(slot.get(s.theme()));
+                    ColorPicker::sync_hex(&mut s.color_hex, hsv);
+                    s.color_edit = Some((slot, hsv));
+                }
+            })
+            .child(el().size(16.0, 16.0).radius(8.0).fill(color).border(1.0, look.t.text.alpha(0.25)))
+            .child(text(slot.label()).font(look.ui(14.0)).color(look.t.sub));
+        if open == Some(slot) {
+            chip = chip.outline(2.0, 2.0, look.t.text);
+        }
+        group = group.child(chip);
+    }
+    group
+}
+
+/// The picker for the colour being edited.
+fn colour_picker(s: &State, look: &Look, slot: ColorSlot, last: Hsv) -> El {
+    let color = slot.get(s.theme());
+    // The picker's own value keeps the hue through grays; anything else (another theme, an
+    // edit from elsewhere) starts from the theme's colour.
+    let hsv = if last.hex() == color.hex() { last } else { Hsv::from_color(color) };
+    ColorPicker::new(hsv)
+        .label(format!("{} colour", slot.label()))
+        .size(260.0, 150.0)
+        .on_change(move |s: &mut State, hsv, _| {
+            s.color_edit = Some((slot, hsv));
+            s.tweak_theme(Tweak::Color(slot, hsv.to_color()));
+        })
+        .hex_field(&s.color_hex, |s: &mut State| &mut s.color_hex)
+        .build(&look.k)
+        .key("color-picker")
+}
+
+/// A warning under the colours when the text they make is hard to read.
+fn readability(t: &Theme) -> Option<&'static str> {
+    if Theme::contrast(t.text, t.bg) < 4.5 {
+        Some("Typed text is hard to read on this background.")
+    } else if Theme::contrast(t.sub, t.bg) < 2.5 {
+        Some("Untyped text is hard to read on this background.")
+    } else if Theme::contrast(t.sub, t.bg) >= Theme::contrast(t.text, t.bg) {
+        Some("Untyped text is as bright as typed text, so typing will not show.")
+    } else {
+        None
+    }
+}
+
 fn switch(look: &Look, key: &str, on: bool, set: fn(&mut Settings, bool)) -> El {
     choices(look, key, &[(false, "off"), (true, "on")], on, set)
 }
 
-fn theme_swatch(look: &Look, theme: &crate::theme::Theme, current: bool) -> El {
+/// The name field that takes a swatch's label while the user's own theme is renamed. Enter
+/// saves it, Escape leaves the name as it was, and clicking away saves it if it is a name that
+/// can be used.
+fn rename_field(s: &State, look: &Look) -> El {
+    rune_kit::TextInput::new(&s.theme_name)
+        .label("Theme name")
+        .width(Some(170.0))
+        .height(26.0)
+        .on_edit(|s: &mut State| &mut s.theme_name)
+        .on_submit(|s: &mut State, tx| {
+            s.finish_rename(true);
+            if !s.renaming_theme {
+                tx.blur();
+            }
+        })
+        .on_blur(|s: &mut State, _| s.finish_rename(false))
+        .on_key(|s: &mut State, ev, tx| {
+            if ev.key != rune::Key::Escape {
+                return false;
+            }
+            s.cancel_rename();
+            tx.blur();
+            true
+        })
+        .build(&look.k)
+        .key("theme-rename")
+}
+
+fn theme_swatch(s: &State, look: &Look, theme: &crate::theme::Theme, current: bool) -> El {
     let id = theme.id.clone();
+    let renaming = current && s.renaming_theme;
     let mut swatch = look
         .tab_stop(row())
         .key(format!("theme-{}", theme.id))
@@ -79,8 +202,16 @@ fn theme_swatch(look: &Look, theme: &crate::theme::Theme, current: bool) -> El {
             let id = id.clone();
             s.update_settings(|x| x.theme = id);
         })
-        .child(el().size(10.0, 10.0).radius(5.0).fill(theme.accent))
-        .child(text(theme.name.to_lowercase()).font(look.ui(14.0)).color(theme.text));
+        .child(el().size(10.0, 10.0).radius(5.0).fill(theme.accent));
+    if theme.custom {
+        // The first press of the pair chose the theme, so the rename is of the active one.
+        swatch = swatch.on_double_press_tx(|s: &mut State, tx| s.start_rename(tx));
+    }
+    swatch = if renaming {
+        swatch.child(rename_field(s, look))
+    } else {
+        swatch.child(text(theme.name.to_lowercase()).font(look.ui(14.0)).color(theme.text))
+    };
     if current {
         swatch = swatch.outline(2.0, 2.0, look.t.text);
     }
@@ -102,9 +233,10 @@ fn theme_swatch(look: &Look, theme: &crate::theme::Theme, current: bool) -> El {
 fn themes(s: &State, look: &Look) -> El {
     let mut grid = row().key("themes").role("radiogroup").flex_wrap().gaps(10.0, 10.0).w(520.0).justify_end();
     for theme in &s.themes {
-        grid = grid.child(theme_swatch(look, theme, theme.id == s.theme().id));
+        grid = grid.child(theme_swatch(s, look, theme, theme.id == s.theme().id));
     }
     grid.child(look.chip("theme-import", "import…", false).on_press_tx(crate::view::dialogs::open_theme_import))
+        .child(look.chip("theme-copy", "copy as json", false).on_press_tx(|s: &mut State, tx| s.copy_theme(tx)))
 }
 
 /// The fonts that ship with the app, each with a chip of its own.
@@ -144,6 +276,7 @@ fn font_size(s: &State, look: &Look) -> El {
 
 pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
     let x = &s.settings;
+    let t = s.theme();
     let mut word_lists = look.pill().role("radiogroup");
     for name in s.word_list_names() {
         let label = WordList::display_name(&name);
@@ -206,25 +339,69 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             look,
             "theme",
             "Theme",
-            "The colours of the page, and how typing and mistakes look. It does not follow your system.",
+            if s.gpu_paused {
+                "A preset for the colours and the look below. Glow and backgrounds are paused for now because frames were dropping: pick a theme to bring them back."
+            } else {
+                "A preset for the colours and the look below. Change anything below and you get your own copy, which you can double-click to rename; the preset stays as it was."
+            },
             themes(s, look),
+        ))
+        .child(setting(look, "colours", "Colours", readability(t).unwrap_or("The theme's colours. Pick one to change it."), colours(s, look)))
+        .children(s.color_edit.map(|(slot, last)| row().w_full().pl(NAMES).justify_end().pb(12.0).child(colour_picker(s, look, slot, last))))
+        .child(setting(
+            look,
+            "background",
+            "Background",
+            "Flat, film grain, or a soft gradient. It never moves while you type.",
+            look_choices(look, "background", Surface::ALL, Surface::label, t.surface, Tweak::Surface),
         ))
         .child(setting(
             look,
-            "effects",
-            "Effects",
-            if s.effects_cap.is_some() {
-                "How much motion and light. Lowered to subtle for now because frames were dropping: choose a level to undo."
-            } else {
-                "How much motion and light. Off moves nothing; subtle is the calm default."
-            },
-            choices(look, "effects", &EffectsLevel::ALL.map(|v| (v, v.label())), x.effects, |x, v| x.effects = v),
+            "typed-letters",
+            "Typed letters",
+            "Glow puts a soft light behind what you have typed. It never reaches the letters ahead.",
+            look_choices(look, "ignition", Ignition::ALL, Ignition::label, t.ignition, Tweak::Ignition),
+        ))
+        .child(setting(
+            look,
+            "mistakes",
+            "Mistakes",
+            "A mistake is always red and underlined. Ember adds a faint glow under the wrong letter.",
+            look_choices(look, "mistakes", ErrorFx::ALL, ErrorFx::label, t.error_fx, Tweak::Mistakes),
+        ))
+        .child(setting(
+            look,
+            "caret-glow",
+            "Caret glow",
+            "A small soft glow around the caret, the same at every speed.",
+            look_choices(look, "caret-glow", CaretGlow::ALL, CaretGlow::label, t.caret, Tweak::Caret),
+        ))
+        .child(setting(
+            look,
+            "keycaps",
+            "Keycaps",
+            "How the keys of the on-screen keyboard look.",
+            look_choices(look, "keycaps", Keycaps::ALL, Keycaps::label, t.keycaps, Tweak::Keycaps),
+        ))
+        .child(setting(
+            look,
+            "celebration",
+            "Personal best",
+            "Small underlines a new best; big adds sparks around the number.",
+            look_choices(look, "celebration", Celebration::ALL, Celebration::label, t.celebration, Tweak::Celebration),
+        ))
+        .child(setting(
+            look,
+            "motion",
+            "Motion",
+            "How things move: the caret, screen changes, shakes and reveals. Off moves nothing.",
+            choices(look, "motion", &Motion::ALL.map(|v| (v, v.label())), x.motion, |x, v| x.motion = v),
         ))
         .child(setting(
             look,
             "caret",
-            "Caret",
-            "The shape of the caret.",
+            "Caret shape",
+            "A line, a block or an underline.",
             choices(look, "caret", &CaretStyle::ALL.map(|v| (v, v.label())), x.caret, |x, v| x.caret = v),
         ))
         .child(setting(

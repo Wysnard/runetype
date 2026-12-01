@@ -6,10 +6,10 @@ use std::collections::HashMap;
 
 use rune::tok::motion;
 use rune::{Cx, El, Spring, TextStyle, col, el, row, text};
-use typhra_core::{CaretStyle, CharState, EffectsLevel, Funbox, Mode, Phase, QuoteLen, TestSession};
+use typhra_core::{CaretStyle, CharState, Funbox, Mode, Phase, QuoteLen, TestSession};
 
 use crate::state::State;
-use crate::theme::{ErrorFx, Ignition, Surface};
+use crate::theme::{CaretGlow, ErrorFx, Ignition, Surface};
 use crate::ui::{Look, MEASURE};
 use crate::view::keyboard;
 
@@ -19,6 +19,8 @@ pub const VISIBLE_LINES: usize = 3;
 const INSET: f32 = 12.0;
 /// How far a word is pushed by a wrong key before it springs back.
 const SHAKE: f32 = 4.0;
+/// How soft the edges of the typed line's light are, in points.
+const TRAIL_FADE: f32 = 14.0;
 
 /// The font epoch the widths were measured in, and the widths by character and font size.
 type WidthCache = (u64, HashMap<(char, u32), f32>);
@@ -264,7 +266,6 @@ fn caret(s: &State, look: &Look, [x, y]: [f32; 2], cell_width: f32) -> El {
     let t = &look.t;
     let size = look.test.size;
     let line = look.test.line_px();
-    let heat = s.heat.level(s.clock);
     let (w, h, dx, dy, radius, alpha) = match s.settings.caret {
         CaretStyle::Line => (2.5, size * 1.15, -1.5, (line - size * 1.15) / 2.0, 1.25, 1.0),
         CaretStyle::Block => (cell_width, size * 1.2, 0.0, (line - size * 1.2) / 2.0, 3.0, 0.35),
@@ -277,73 +278,41 @@ fn caret(s: &State, look: &Look, [x, y]: [f32; 2], cell_width: f32) -> El {
         .fill(t.accent.alpha(alpha))
         .absolute(x + dx, y + dy)
         .motion(look.spring(Spring::new(0.14, 0.12)));
-    if look.effects >= EffectsLevel::Subtle {
-        // Heat changes the caret's glow: barely there when cold, a soft pool of light when hot.
-        let glow = match look.effects {
-            EffectsLevel::Subtle => 4.0 + 6.0 * heat,
-            EffectsLevel::Full => 8.0 + 16.0 * heat,
-            _ => 10.0 + 26.0 * heat,
-        };
-        caret = caret.shadow(0.0, glow, t.accent.alpha(0.25 + 0.45 * heat));
+    if t.caret == CaretGlow::Glow {
+        // Small, soft and the same at every speed: it marks the caret without washing over
+        // the letter next to it.
+        caret = caret.shadow(0.0, 8.0, t.accent.alpha(0.35));
     }
-    if s.session.phase == Phase::Idle && look.effects != EffectsLevel::Off {
+    if s.session.phase == Phase::Idle && look.moves() {
         // A slow pulse says "start typing".
         caret = caret.looping(rune::LoopSpec::opacity(1.1, 0.0, 0.25, 1.0));
     }
     caret
 }
 
-/// GPU light at `Full` and above, as effect slots for the compositor (`gfx`): a glow on the
-/// caret that swells with heat, a trail of light behind the typed part of the line on glowing
-/// themes, and at `Unhinged` a flame on a hot caret. All of it is drawn under the text, never
-/// over it: no effect may blur or cover the letters about to be typed.
-fn light(s: &State, look: &Look, [x, y]: [f32; 2]) -> Vec<El> {
-    if look.effects < EffectsLevel::Full {
-        return Vec::new();
+/// On a theme whose typed letters glow, a soft light behind the typed part of the active
+/// line. It sits in a window that is exactly that part of the line, from the left edge to the
+/// caret, so the light can never reach a letter still to be typed or the line below
+/// (CONCEPT.md §2). It is the same at every speed.
+fn light(s: &State, look: &Look, [x, y]: [f32; 2]) -> Option<El> {
+    if look.t.ignition != Ignition::Glow || s.session.phase == Phase::Idle || x <= INSET + 4.0 {
+        return None;
     }
-    let t = &look.t;
-    let heat = s.heat.level(s.clock);
     let size = look.test.size;
     let line = look.test.line_px();
-    let loud = if look.effects == EffectsLevel::Unhinged { 1.5 } else { 1.0 };
-    let glows = t.ignition == Ignition::Glow;
     let follow = look.spring(Spring::new(0.14, 0.12));
-    let top = y + (line - size * 1.15) / 2.0;
-    if glows && look.effects == EffectsLevel::Unhinged && crate::gfx::lamp_supported() && s.overlay == crate::state::Overlay::None {
-        // "You are the light source": a real lamp over the caret, lighting the page and the
-        // text under it. It replaces the glow layers for the frame. Not while a dialog or the
-        // palette is open: the lighting pass draws all text as one layer above every surface,
-        // so text under an overlay would show through it.
-        return vec![crate::gfx::lamp(t.accent, 0.6 + 1.1 * heat).key("lamp").absolute(x - 1.5, top).size(2.5, size * 1.15).motion(follow)];
-    }
-    let mut out = Vec::new();
-    if glows && x > INSET + 4.0 && s.session.phase != Phase::Idle {
-        // The typed part of the active line lights the page around it.
-        out.push(
-            crate::gfx::glow(t.accent, (0.05 + 0.12 * heat) * loud)
-                .key("trail")
-                .absolute(INSET, top + size * 0.2)
-                .size(x - INSET, size * 0.75)
-                .radius(size * 0.35)
-                .motion(follow),
-        );
-    }
-    let strength = if glows { 0.3 + 0.45 * heat } else { 0.15 + 0.3 * heat };
-    out.push(
-        crate::gfx::glow(t.accent, strength * loud).key("lamp").absolute(x - 1.5, top).size(2.5, size * 1.15).radius(1.25).motion(follow),
-    );
-    if look.effects == EffectsLevel::Unhinged && heat > 0.55 {
-        // Faster than your own flow for a while: the caret catches fire.
-        out.push(
-            crate::gfx::fire(t.accent, (heat - 0.55) / 0.45)
-                .key("flame")
-                .absolute(x - 5.0, top - 2.0)
-                .size(10.0, 6.0)
-                .motion(follow)
-                .transition(rune::Transition::opacity()),
-        );
-    }
-    out
+    // A blurred band along the middle of the line: a haze behind the typed letters that
+    // fades before the window's edges, rather than a box drawn around the words.
+    let band = size * 0.5;
+    let glow = el()
+        .key("trail")
+        .absolute(INSET, (line - band) / 2.0)
+        .size(x - INSET, band)
+        .radius(band / 2.0)
+        .fill(look.t.accent.alpha(0.05))
+        .shadow(0.0, 16.0, look.t.accent.alpha(0.16))
+        .motion(follow);
+    Some(el().key("trail-window").absolute(0.0, y).size(x, line).clip_soft(TRAIL_FADE).motion(follow).inert().child(glow))
 }
 
 fn word(s: &State, look: &Look, w: usize, hide: bool) -> El {
@@ -360,36 +329,11 @@ fn word(s: &State, look: &Look, w: usize, hide: bool) -> El {
             // A mistake is underlined as well as coloured, so it never rests on colour alone.
             glyph = glyph.border_sides([0.0, 0.0, 2.0, 0.0], look.t.error);
         }
-        if cell.state == CharState::Correct && look.effects == EffectsLevel::Unhinged {
-            // Under the lamp, typed letters light the page around them.
-            glyph = glyph.mark(crate::gfx::TYPED);
-        }
-        if look.effects >= EffectsLevel::Full && look.t.error_fx == ErrorFx::Flare && cell.state == CharState::Incorrect && !blind {
+        if look.t.error_fx == ErrorFx::Ember && cell.state == CharState::Incorrect && !blind {
             // An ember under a wrong letter that stays until it is fixed.
             glyph = glyph.radius(4.0).fill(look.t.error.alpha(0.16));
         }
         word = word.child(glyph);
-    }
-    if look.effects >= EffectsLevel::Full && !blind {
-        if let Some((_, cell, at)) = s.zap.filter(|zap| zap.0 == w) {
-            // A crackle around the letter that was missed.
-            let before: f32 = session.char_states(w).take(cell).map(|c| char_width(c.ch, look.test)).sum();
-            let width = session.char_states(w).nth(cell).map_or(look.test.size * 0.6, |c| char_width(c.ch, look.test));
-            let line = look.test.line_px();
-            word =
-                word.child(crate::gfx::zap(look.t.error, at).key("zap").absolute(before, line * 0.14).size(width, line * 0.72).radius(4.0));
-        }
-        if s.flash.is_some_and(|flash| flash.0 == w) {
-            // A finished word flashes once as you leave it.
-            word = word.child(
-                crate::gfx::glow(look.t.accent, 0.5)
-                    .key("flash")
-                    .pin(Some(0.0), Some(look.test.line_px() * 0.3), Some(0.0), Some(look.test.line_px() * 0.3))
-                    .radius(6.0)
-                    .transition(rune::Transition::opacity())
-                    .transition_motion(Spring::new(0.06, 0.0), Spring::new(0.35, 0.0)),
-            );
-        }
     }
     // A word left behind with mistakes in it stays underlined, so it is easy to find again.
     let passed = w < session.submitted();
@@ -495,21 +439,19 @@ fn words(s: &State, cx: &mut Cx<State>, look: &Look, available: f32) -> El {
     block
 }
 
-/// The page background: flat, or the theme's surface at higher effects levels.
-pub fn surface(s: &State, look: &Look) -> El {
-    let t = &look.t;
+/// The page background: the theme's surface. It holds still, so nothing behind the text
+/// moves while you read it.
+pub fn surface(look: &Look) -> El {
     let base = el().key("surface").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert();
-    if look.effects < EffectsLevel::Full {
+    if !look.gpu {
         return base;
     }
-    let heat = s.heat.level(s.clock);
-    match t.surface {
+    match look.t.surface {
         Surface::Flat => base,
-        // Fine film grain, a little livelier as the page heats up.
-        Surface::Grain => base.child(crate::gfx::grain(0.045 + 0.03 * heat).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))),
-        // A slow mesh gradient in the theme's colours. It drifts while you type and holds
-        // still when you stop.
-        Surface::Gradient => base.child(crate::gfx::mesh(heat).key("mesh").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))),
+        // Fine film grain.
+        Surface::Grain => base.child(crate::gfx::grain(0.05).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))),
+        // A soft mesh gradient in the theme's colours.
+        Surface::Gradient => base.child(crate::gfx::mesh().key("mesh").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))),
     }
 }
 
@@ -521,10 +463,13 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     // The mode bar, the passage and the controls under it are all centred on the page.
     let body = col().key("typing").w_full().grow(1.0).justify_center().gap(40.0).pb(48.0);
     let mut bar = if s.replay.is_some() { replay_bar(s, look) } else { fade(mode_bar(s, look)) };
-    let mut column = if s.came_from == crate::state::Screen::Results && look.effects != EffectsLevel::Off {
-        bar = bar.transition(rune::Transition::opacity()).transition_motion(Spring::new(0.14, 0.0), Spring::NONE).enter_in_instant();
+    let mut column = if s.came_from == crate::state::Screen::Results && look.moves() {
+        bar = bar
+            .transition(rune::Transition::opacity())
+            .transition_motion(look.spring(Spring::new(0.14, 0.0)), Spring::NONE)
+            .enter_in_instant();
         body.transition(rune::Transition::asymmetric(rune::Transition::none(), rune::Transition::opacity()))
-            .transition_motion(Spring::NONE, Spring::new(0.11, 0.0))
+            .transition_motion(Spring::NONE, look.spring(Spring::new(0.11, 0.0)))
     } else {
         look.screen(body)
     };

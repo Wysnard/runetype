@@ -7,7 +7,7 @@ use std::cell::RefCell;
 
 use rune::{Color, Cursor, El, Icon, Spring, TextStyle, Transition, el, row, text};
 use rune_kit::Kit;
-use typhra_core::{EffectsLevel, IconStyle};
+use typhra_core::{IconStyle, Motion};
 
 use crate::state::State;
 use crate::theme::Theme;
@@ -50,7 +50,9 @@ pub static KEY: Icon = Icon::svg(
 pub struct Look {
     pub t: Theme,
     pub k: Kit,
-    pub effects: EffectsLevel,
+    pub motion: Motion,
+    /// Whether the theme's GPU effects are drawn (`State::gpu_effects`).
+    pub gpu: bool,
     /// Which of the two icon sets to draw (`icons`).
     pub icons: IconStyle,
     /// The room on each side of the page's column: the margin, or more in a wide window.
@@ -83,7 +85,8 @@ impl Look {
         Look {
             t,
             k,
-            effects: s.effects(),
+            motion: s.settings.motion,
+            gpu: s.gpu_effects(),
             icons: s.settings.icons,
             gutter: MARGIN.max((page_width - MEASURE) / 2.0),
             enters_from: s.screen.enters_from(s.came_from),
@@ -93,16 +96,16 @@ impl Look {
 
     /// Marks `e` as what a screen is made of (its body, its heading): when the screen
     /// changes, the old one fades out quickly where it stands and the new one fades in while
-    /// it travels a short way from the side it came from. With effects off the swap is a cut.
+    /// it travels a short way from the side it came from. With motion off the swap is a cut.
     /// It also plays when the change came from the command palette, whose commits are instant.
     pub fn screen(&self, e: El) -> El {
-        if self.effects == EffectsLevel::Off {
+        if !self.moves() {
             return e.transition(Transition::none());
         }
         let (x, y) = self.enters_from;
         let enter = Transition::offset(x * SCREEN_TRAVEL, y * SCREEN_TRAVEL).combined(Transition::opacity());
         e.transition(Transition::asymmetric(enter, Transition::opacity()))
-            .transition_motion(SCREEN_ENTER, SCREEN_EXIT)
+            .transition_motion(self.spring(SCREEN_ENTER), self.spring(SCREEN_EXIT))
             .enter_delay(SCREEN_ENTER_DELAY)
             .enter_in_instant()
     }
@@ -141,14 +144,14 @@ impl Look {
             .fill(if pointed { self.t.text.alpha(0.08) } else { Color::TRANSPARENT })
             .motion(self.spring(PLATE_MOTION))
             .press_fill(self.t.text.alpha(0.14))
-            .press_scale(if self.effects == EffectsLevel::Off { 1.0 } else { ICON_PRESSED })
+            .press_scale(if self.moves() { ICON_PRESSED } else { 1.0 })
             .on_hover_change(move |s: &mut State, inside, _tx: &mut rune::Tx| track(&mut s.hovered, &on_hover, inside))
             .on_focus_change(move |s: &mut State, focused, _tx: &mut rune::Tx| track(&mut s.focused, &on_focus, focused))
             .child(
                 self.icon(glyph, icon_size)
                     .key(format!("{key}-icon"))
                     .color(if pointed { self.t.text } else { ink })
-                    .scale(if pointed && self.effects != EffectsLevel::Off { ICON_POINTED } else { 1.0 })
+                    .scale(if pointed && self.moves() { ICON_POINTED } else { 1.0 })
                     .motion(self.spring(ICON_MOTION)),
             )
     }
@@ -189,9 +192,24 @@ impl Look {
         TextStyle::new(size, 600.0).mono()
     }
 
-    /// The spring for things that move: none at `Off`, where changes land at once.
+    /// Whether anything moves.
+    pub fn moves(&self) -> bool {
+        self.motion != Motion::Off
+    }
+
+    /// The spring for things that move, in the chosen motion style. Every spring in the app
+    /// is written for `smooth`; `snappy` shortens it and takes out any overshoot, `bouncy`
+    /// lengthens it a little and adds some, and `off` lands every change at once.
     pub fn spring(&self, spring: Spring) -> Spring {
-        if self.effects == EffectsLevel::Off { Spring::new(0.001, 0.0) } else { spring }
+        if spring == Spring::NONE {
+            return spring;
+        }
+        match self.motion {
+            Motion::Off => Spring::new(0.001, 0.0),
+            Motion::Snappy => Spring::new(spring.duration * 0.6, spring.bounce.min(0.0)),
+            Motion::Smooth => spring,
+            Motion::Bouncy => Spring::new(spring.duration * 1.2, (spring.bounce.max(0.0) + 0.3).min(0.6)),
+        }
     }
 
     /// A section heading on a ruled page: a strong rule, the name under it, and a quiet note
@@ -253,10 +271,10 @@ impl Look {
                         .h(2.0)
                         .w_frac(if state.hovered_link == Some(key) || state.focused_link == Some(key) { 1.0 } else { 0.0 })
                         .fill(self.t.accent)
-                        .motion(if state.focused_link == Some(key) || self.effects == EffectsLevel::Off {
+                        .motion(if state.focused_link == Some(key) || !self.moves() {
                             Spring::NONE
                         } else {
-                            Spring::new(0.12, 0.0)
+                            self.spring(Spring::new(0.12, 0.0))
                         }),
                 ),
             )
@@ -299,8 +317,8 @@ impl Look {
                 .radius(7.0)
                 .fill(self.selected_fill())
                 .inert();
-            if self.effects != EffectsLevel::Off {
-                pill = pill.matched(format!("{group}-selected")).matched_in_place().matched_motion(Spring::new(0.26, 0.14));
+            if self.moves() {
+                pill = pill.matched(format!("{group}-selected")).matched_in_place().matched_motion(self.spring(Spring::new(0.26, 0.14)));
             }
             chip = chip.child(pill);
         }
@@ -337,9 +355,9 @@ impl Look {
     }
 
     /// Whether panels are frosted glass: only where there is something behind them to frost
-    /// (a theme whose surface is a gradient, at an effects level that draws it).
+    /// (a theme whose background is a gradient, while GPU effects are drawn).
     pub fn glass(&self) -> bool {
-        self.effects >= EffectsLevel::Full && self.t.surface == crate::theme::Surface::Gradient
+        self.gpu && self.t.surface == crate::theme::Surface::Gradient
     }
 
     /// "<keys> label" as used in the shortcut line: the keys in ink, what they do muted.

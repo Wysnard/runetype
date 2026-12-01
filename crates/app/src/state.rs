@@ -1,12 +1,12 @@
 //! The app's state and everything that changes it. Views read this; handlers call these
 //! methods. Nothing here draws.
 
-use rune::{LiveText, TextEdit};
+use rune::{LiveText, TextEdit, Tx};
 use typhra_core::{GenOptions, Generator, Heatmap, History, Mode, PbOutcome, Phase, Quote, Record, Rng, Settings, TestSession, WordList};
 use typhra_storage::Store;
 
 use crate::fx::Heat;
-use crate::theme::Theme;
+use crate::theme::{ColorSlot, Theme, Tweak};
 use crate::{fonts, platform};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -145,10 +145,6 @@ pub struct State {
     pub chrome_hidden: bool,
     pub heat: Heat,
     pub shake: Option<Shake>,
-    /// The letter just mistyped (word, cell) and when, for the error zap at `Full` and above.
-    pub zap: Option<(usize, usize, f64)>,
-    /// The word just completed correctly and when, for its flash at `Full` and above.
-    pub flash: Option<(usize, f64)>,
     /// The timer (or word counter) and live WPM, updated without rebuilding the view.
     pub timer_text: LiveText,
     pub wpm_text: LiveText,
@@ -163,6 +159,14 @@ pub struct State {
     pub custom_edit: TextEdit,
     pub import_edit: TextEdit,
     pub import_error: Option<String>,
+    /// The theme colour open in the settings colour picker, as the picker last left it (so
+    /// dragging through grays keeps the hue), and the picker's hex field.
+    pub color_edit: Option<(ColorSlot, rune_kit::Hsv)>,
+    pub color_hex: TextEdit,
+    /// Whether the active theme's swatch is a name field (a double-click on the user's own
+    /// theme), and what the field holds.
+    pub renaming_theme: bool,
+    pub theme_name: TextEdit,
     /// The fonts the palette offers; listed from the OS the first time it opens.
     pub font_choices: Vec<fonts::FontChoice>,
     /// The key just pressed and when its highlight ends, for the on-screen keyboard.
@@ -173,9 +177,9 @@ pub struct State {
     /// (indices into `history.results`).
     pub table: rune_kit::TableState,
     pub table_rows: Vec<usize>,
-    /// The most the effects level may be for the rest of this session, set when frames were
-    /// dropping at a higher one. The saved setting is left alone.
-    pub effects_cap: Option<typhra_core::EffectsLevel>,
+    /// GPU effects (glow, grain, gradients, plastic keycaps, sparkles) are off for the rest of
+    /// this session because frames were dropping. The theme itself is left alone.
+    pub gpu_paused: bool,
     /// A headless run or a test: no audio, no frame-rate judgements, nothing from the real clock.
     pub headless: bool,
     /// A replay video being rendered by a headless copy of the app.
@@ -268,8 +272,6 @@ impl State {
             chrome_hidden: false,
             heat: Heat::default(),
             shake: None,
-            zap: None,
-            flash: None,
             timer_text: LiveText::new(""),
             wpm_text: LiveText::new(""),
             fonts_dirty,
@@ -279,12 +281,16 @@ impl State {
             custom_edit,
             import_edit: TextEdit::new(""),
             import_error: None,
+            color_edit: None,
+            color_hex: TextEdit::new(""),
+            renaming_theme: false,
+            theme_name: TextEdit::new(""),
             font_choices: Vec::new(),
             tap: None,
             inspect_key: None,
             table: rune_kit::TableState::new().key("history-table"),
             table_rows: Vec::new(),
-            effects_cap: None,
+            gpu_paused: false,
             headless: false,
             export: None,
             export_replay_at: None,
@@ -315,24 +321,25 @@ impl State {
         self.screen == Screen::Typing && self.session.phase == Phase::Running
     }
 
-    /// The effects level in force: the saved setting, unless this session has been capped
-    /// lower because frames were dropping.
-    pub fn effects(&self) -> typhra_core::EffectsLevel {
-        self.effects_cap.map_or(self.settings.effects, |cap| cap.min(self.settings.effects))
+    /// Whether the theme's GPU effects are drawn: always, unless this session paused them.
+    pub fn gpu_effects(&self) -> bool {
+        !self.gpu_paused
     }
 
-    /// Steps the effects down to `subtle` for this session: the compositor calls it when
-    /// frames with GPU effects have been dropping. The setting itself is not changed, and
-    /// choosing a level again in settings lifts the cap.
-    pub fn limit_effects(&mut self) {
-        use typhra_core::EffectsLevel;
-        if self.headless || self.effects() < EffectsLevel::Full {
+    /// Whether anything animates.
+    pub fn moves(&self) -> bool {
+        self.settings.motion != typhra_core::Motion::Off
+    }
+
+    /// Pauses the theme's GPU effects for this session: the compositor calls it when frames
+    /// with GPU effects have been dropping. The theme is not changed, and choosing a theme or
+    /// changing its look brings them back.
+    pub fn pause_gpu_effects(&mut self) {
+        if self.headless || self.gpu_paused {
             return;
         }
-        self.effects_cap = Some(EffectsLevel::Subtle);
-        self.zap = None;
-        self.flash = None;
-        self.notify("Effects lowered to subtle for now: frames were dropping. Set the level again in settings to undo.");
+        self.gpu_paused = true;
+        self.notify("Glow and backgrounds paused for now: frames were dropping. Pick a theme again to bring them back.");
     }
 
     /// The pace the ghost caret runs at: your best for the kind of test on screen, when the
@@ -454,8 +461,6 @@ impl State {
         self.overlay = Overlay::None;
         self.heat.reset();
         self.shake = None;
-        self.zap = None;
-        self.flash = None;
         self.replay = None;
         self.last_key = f64::NEG_INFINITY;
         self.chrome_hidden = false;
@@ -502,9 +507,11 @@ impl State {
         if self.settings.font_family != before.font_family {
             self.fonts_dirty = true;
         }
-        if self.settings.effects != before.effects {
-            // Choosing a level is a decision: it overrides this session's automatic cap.
-            self.effects_cap = None;
+        if self.settings.theme != before.theme {
+            // Choosing a theme is a decision: it lifts this session's automatic pause.
+            self.gpu_paused = false;
+            self.color_edit = None;
+            self.renaming_theme = false;
         }
         let s = &self.settings;
         let test_changed = s.mode != before.mode
@@ -554,7 +561,7 @@ impl State {
             PbOutcome::Unranked
         };
         // With effects off there is no reveal: the numbers are simply there.
-        let stage = if self.effects() == typhra_core::EffectsLevel::Off { 2 } else { 0 };
+        let stage = if self.moves() { 0 } else { 2 };
         self.outcome = Some(Outcome {
             word_spans: record.result.word_spans(self.session.options),
             mistakes: Outcome::mistakes(&record),
@@ -621,40 +628,166 @@ impl State {
         let name = theme.name.clone();
         self.themes.retain(|t| t.id != id);
         self.themes.push(theme);
-        // Keep the documents as pasted, so a theme round-trips exactly and can carry fields
+        // Keep the document as pasted, so a theme round-trips exactly and can carry fields
         // this version doesn't read.
-        let mut stored: Vec<serde_json::Value> =
-            self.store.custom_themes().and_then(|json| serde_json::from_str(&json).ok()).unwrap_or_default();
-        stored.retain(|v| Theme::from_value(v).map_or(true, |t| t.id != id));
-        stored.push(serde_json::from_str(json).map_err(|e| e.to_string())?);
-        if let Err(error) = self.store.save_custom_themes(&serde_json::Value::Array(stored).to_string()) {
-            self.notify(format!("The theme is in use but was not saved: {error}"));
-        } else {
-            self.notify(format!("Theme \"{name}\" added"));
+        let doc = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        match self.store_custom_theme(&id, Some(doc)) {
+            Err(error) => self.notify(format!("The theme is in use but was not saved: {error}")),
+            Ok(()) => self.notify(format!("Theme \"{name}\" added")),
         }
         self.update_settings(|s| s.theme = id);
         Ok(())
     }
 
-    /// Removes an imported theme; the default takes over if it was in use.
+    /// Changes one thing about the active theme's look. A built-in theme is never changed:
+    /// the first change makes your own copy ("Rune (edited)"), switches to it and changes
+    /// that, so the preset is always there to go back to.
+    pub fn tweak_theme(&mut self, tweak: Tweak) {
+        let current = self.theme().clone();
+        let mut probe = current.clone();
+        tweak.apply(&mut probe);
+        if probe == current {
+            // Choosing what is already chosen changes nothing, and makes no copy.
+            return;
+        }
+        let mut edited = if current.custom { current.clone() } else { current.copy_for_editing(&self.themes) };
+        tweak.apply(&mut edited);
+        let id = edited.id.clone();
+        match self.themes.iter_mut().find(|t| t.id == id) {
+            Some(theme) => *theme = edited.clone(),
+            None => self.themes.push(edited.clone()),
+        }
+        // Write the look over the stored document, keeping any fields this version doesn't read.
+        let mut doc = self.stored_themes().into_iter().find(|v| Theme::from_value(v).is_ok_and(|t| t.id == id)).unwrap_or_default();
+        if !doc.is_object() {
+            doc = serde_json::json!({});
+        }
+        let fresh = edited.to_value();
+        for (key, value) in fresh.as_object().into_iter().flatten() {
+            match (doc.get_mut(key), value) {
+                (Some(serde_json::Value::Object(old)), serde_json::Value::Object(new)) => old.extend(new.clone()),
+                _ => doc[key] = value.clone(),
+            }
+        }
+        if let Err(error) = self.store_custom_theme(&id, Some(doc)) {
+            self.notify(format!("The change is in use but was not saved: {error}"));
+        } else if !current.custom {
+            self.notify(format!("Your changes are in a copy, \"{}\": {} is unchanged", edited.name, current.name));
+        }
+        // Changing the look is a decision, like choosing a theme: it lifts the automatic pause.
+        self.gpu_paused = false;
+        if self.settings.theme != id {
+            let editing = self.color_edit;
+            self.update_settings(|s| s.theme = id);
+            self.color_edit = editing;
+        }
+    }
+
+    /// Renames the active theme, which must be the user's own. Its id stays as it is, so the
+    /// settings that point at it and the saved document still match.
+    pub fn rename_theme(&mut self, name: &str) -> Result<(), String> {
+        let name = name.trim();
+        let current = self.theme().clone();
+        if !current.custom {
+            return Err(format!("{} is built in and keeps its name", current.name));
+        }
+        if name.is_empty() {
+            return Err("A theme needs a name.".to_owned());
+        }
+        if self.themes.iter().any(|t| t.id != current.id && t.name.eq_ignore_ascii_case(name)) {
+            return Err(format!("Another theme is already called \"{name}\"."));
+        }
+        if name == current.name {
+            return Ok(());
+        }
+        let id = current.id.clone();
+        if let Some(theme) = self.themes.iter_mut().find(|t| t.id == id) {
+            theme.name = name.to_owned();
+        }
+        let mut doc = self.stored_themes().into_iter().find(|v| Theme::from_value(v).is_ok_and(|t| t.id == id)).unwrap_or_default();
+        if !doc.is_object() {
+            doc = self.theme().to_value();
+        }
+        doc["name"] = name.into();
+        // Pinned: without it the id would follow the new name the next time the theme loads.
+        doc["id"] = id.clone().into();
+        self.store_custom_theme(&id, Some(doc))
+    }
+
+    /// Turns the active theme's swatch into a name field, when the theme is the user's own.
+    pub fn start_rename(&mut self, tx: &mut Tx) {
+        if self.renaming_theme || !self.theme().custom {
+            return;
+        }
+        self.renaming_theme = true;
+        self.theme_name = TextEdit::new(self.theme().name.as_str());
+        tx.focus_when_shown("theme-rename", true);
+    }
+
+    /// Saves what the name field holds. A name that can't be used says why; with `keep` the
+    /// field stays open to fix it (Enter), otherwise the old name stays (clicking away).
+    pub fn finish_rename(&mut self, keep: bool) {
+        if !self.renaming_theme {
+            return;
+        }
+        let name = self.theme_name.text.clone();
+        match self.rename_theme(&name) {
+            Ok(()) => self.renaming_theme = false,
+            Err(error) => {
+                self.notify(error);
+                self.renaming_theme = keep;
+            }
+        }
+    }
+
+    /// Closes the name field without renaming.
+    pub fn cancel_rename(&mut self) {
+        self.renaming_theme = false;
+    }
+
+    /// The active theme as JSON, as it would be imported: for the user's own themes the saved
+    /// document (with any fields this version doesn't read), otherwise every colour and look
+    /// setting written out.
+    pub fn theme_json(&self) -> String {
+        let theme = self.theme();
+        let stored = theme.custom.then(|| self.stored_themes().into_iter().find(|v| Theme::from_value(v).is_ok_and(|t| t.id == theme.id)));
+        let doc = stored.flatten().unwrap_or_else(|| theme.to_value());
+        serde_json::to_string_pretty(&doc).unwrap_or_default()
+    }
+
+    /// Copies the active theme's JSON to the clipboard and says whether it worked.
+    pub fn copy_theme(&mut self, tx: &mut Tx) {
+        let name = self.theme().name.clone();
+        tx.copy_then(self.theme_json(), move |s: &mut State, result, _| match result {
+            Ok(()) => s.notify(format!("\"{name}\" copied as JSON: paste it into import… on any device")),
+            Err(error) => s.notify(format!("The theme was not copied: {error}")),
+        });
+    }
+
+    /// Removes an imported or edited theme; the default takes over if it was in use.
     pub fn remove_theme(&mut self, id: &str) {
         if !self.themes.iter().any(|t| t.id == id && t.custom) {
             return;
         }
         self.themes.retain(|t| t.id != id);
-        let stored: Vec<serde_json::Value> = self
-            .store
-            .custom_themes()
-            .and_then(|json| serde_json::from_str::<Vec<serde_json::Value>>(&json).ok())
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|v| Theme::from_value(v).map_or(true, |t| t.id != id))
-            .collect();
-        if let Err(error) = self.store.save_custom_themes(&serde_json::Value::Array(stored).to_string()) {
+        if let Err(error) = self.store_custom_theme(id, None) {
             self.notify(format!("The theme was not removed from storage: {error}"));
         }
         if self.settings.theme == id {
             self.update_settings(|s| s.theme = typhra_core::config::DEFAULT_THEME.to_owned());
         }
+    }
+
+    /// The user's theme documents as stored.
+    fn stored_themes(&self) -> Vec<serde_json::Value> {
+        self.store.custom_themes().and_then(|json| serde_json::from_str(&json).ok()).unwrap_or_default()
+    }
+
+    /// Saves the user's themes with `id`'s document replaced by `doc`, or removed.
+    fn store_custom_theme(&self, id: &str, doc: Option<serde_json::Value>) -> Result<(), String> {
+        let mut stored = self.stored_themes();
+        stored.retain(|v| Theme::from_value(v).map_or(true, |t| t.id != id));
+        stored.extend(doc);
+        self.store.save_custom_themes(&serde_json::Value::Array(stored).to_string()).map_err(|e| e.to_string())
     }
 }

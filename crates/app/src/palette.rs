@@ -2,9 +2,10 @@
 //! app can be driven without leaving the keyboard.
 
 use rune::{Cx, El, Key, KeyEvent, TextEdit, Tx, col, el, row, spacer, text, text_input};
-use typhra_core::{CaretStyle, EffectsLevel, Funbox, IconStyle, KeyboardLayout, Mode, QuoteLen, SoundPack, StopOnError, WordList};
+use typhra_core::{CaretStyle, Funbox, IconStyle, KeyboardLayout, Mode, Motion, QuoteLen, SoundPack, StopOnError, WordList};
 
 use crate::state::{Overlay, Screen, State};
+use crate::theme::{CaretGlow, Celebration, ErrorFx, Ignition, Keycaps, Surface, Tweak};
 use crate::ui::Look;
 use crate::{fonts, replay};
 
@@ -20,7 +21,9 @@ pub enum Action {
     Punctuation,
     Numbers,
     Theme(String),
-    Effects(EffectsLevel),
+    Motion(Motion),
+    /// A change to the current theme's look (an edited copy, for a built-in theme).
+    Tweak(Tweak),
     Caret(CaretStyle),
     Icons(IconStyle),
     Font(String),
@@ -44,6 +47,8 @@ pub enum Action {
     ExportVideo,
     CustomText,
     ImportTheme,
+    CopyTheme,
+    RenameTheme,
     ClearHistory,
 }
 
@@ -90,8 +95,31 @@ pub fn commands(s: &State) -> Vec<Command> {
         add(format!("theme: {}", theme.name.to_lowercase()), current(theme.id == s.theme().id), Action::Theme(theme.id.clone()));
     }
     add("theme: import from json…".into(), "", Action::ImportTheme);
-    for level in EffectsLevel::ALL {
-        add(format!("effects: {}", level.label()), current(x.effects == level), Action::Effects(level));
+    add("theme: copy as json".into(), "", Action::CopyTheme);
+    if s.theme().custom {
+        add("theme: rename…".into(), "", Action::RenameTheme);
+    }
+    let t = s.theme();
+    for v in Surface::ALL {
+        add(format!("theme background: {}", v.label()), current(t.surface == *v), Action::Tweak(Tweak::Surface(*v)));
+    }
+    for v in Ignition::ALL {
+        add(format!("theme typed letters: {}", v.label()), current(t.ignition == *v), Action::Tweak(Tweak::Ignition(*v)));
+    }
+    for v in ErrorFx::ALL {
+        add(format!("theme mistakes: {}", v.label()), current(t.error_fx == *v), Action::Tweak(Tweak::Mistakes(*v)));
+    }
+    for v in CaretGlow::ALL {
+        add(format!("theme caret glow: {}", v.label()), current(t.caret == *v), Action::Tweak(Tweak::Caret(*v)));
+    }
+    for v in Keycaps::ALL {
+        add(format!("theme keycaps: {}", v.label()), current(t.keycaps == *v), Action::Tweak(Tweak::Keycaps(*v)));
+    }
+    for v in Celebration::ALL {
+        add(format!("theme personal best: {}", v.label()), current(t.celebration == *v), Action::Tweak(Tweak::Celebration(*v)));
+    }
+    for motion in Motion::ALL {
+        add(format!("motion: {}", motion.label()), current(x.motion == motion), Action::Motion(motion));
     }
     for caret in CaretStyle::ALL {
         add(format!("caret: {}", caret.label()), current(x.caret == caret), Action::Caret(caret));
@@ -204,7 +232,8 @@ pub fn run(s: &mut State, action: Action, tx: &mut Tx) {
         Action::Punctuation => s.update_settings(|x| x.punctuation = !x.punctuation),
         Action::Numbers => s.update_settings(|x| x.numbers = !x.numbers),
         Action::Theme(id) => s.update_settings(|x| x.theme = id),
-        Action::Effects(level) => s.update_settings(|x| x.effects = level),
+        Action::Motion(motion) => s.update_settings(|x| x.motion = motion),
+        Action::Tweak(tweak) => s.tweak_theme(tweak),
         Action::Caret(caret) => s.update_settings(|x| x.caret = caret),
         Action::Icons(icons) => s.update_settings(|x| x.icons = icons),
         Action::Font(name) => s.update_settings(|x| x.font_family = name),
@@ -228,6 +257,12 @@ pub fn run(s: &mut State, action: Action, tx: &mut Tx) {
         Action::ExportVideo => crate::export::start(s),
         Action::CustomText => crate::view::dialogs::open_custom_text(s, tx),
         Action::ImportTheme => crate::view::dialogs::open_theme_import(s, tx),
+        Action::CopyTheme => s.copy_theme(tx),
+        Action::RenameTheme => {
+            s.go(Screen::Settings);
+            tx.scroll_into_view("set-theme");
+            s.start_rename(tx);
+        }
         Action::ClearHistory => s.clear_history(),
     }
 }

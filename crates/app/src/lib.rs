@@ -67,34 +67,18 @@ const SCENES: &[Scene] = &[
     }),
     ("keyboard", |s| s.update_settings(|x| x.show_keyboard = true)),
     ("paper", |s| s.update_settings(|x| x.theme = "paper".into())),
-    // The showcase at its loudest: the caret is a lamp (`rune-light`) on the Rune theme.
-    ("lamp", |s| {
-        s.update_settings(|x| {
-            x.theme = "rune".into();
-            x.effects = typhra_core::EffectsLevel::Unhinged;
-        });
-        demo::play(s, demo::Typist::flawless(80.0), Some(4.0));
-        s.chrome_hidden = true;
-    }),
-    // Glass at full effects: a mesh-gradient page behind a frosted mode bar.
-    ("glass", |s| {
-        s.update_settings(|x| {
-            x.theme = "glass".into();
-            x.effects = typhra_core::EffectsLevel::Full;
-        })
-    }),
-    // A new personal best at full effects: the sparkle burst around the number.
+    // Glass: a mesh-gradient page behind a frosted mode bar.
+    ("glass", |s| s.update_settings(|x| x.theme = "glass".into())),
+    // A new personal best on a theme that celebrates big: the sparks around the number.
     ("gold", |s| {
-        s.update_settings(|x| x.effects = typhra_core::EffectsLevel::Full);
+        s.update_settings(|x| x.theme = "rune".into());
         demo::finish(s, demo::Typist::new(60.0));
         s.new_test();
         demo::finish(s, demo::Typist::flawless(86.0));
     }),
+    // The showcase mid-test: grain, a glowing typed line, the caret's glow.
     ("rune", |s| {
-        s.update_settings(|x| {
-            x.theme = "rune".into();
-            x.effects = typhra_core::EffectsLevel::Full;
-        });
+        s.update_settings(|x| x.theme = "rune".into());
         demo::play(s, demo::Typist::flawless(95.0), Some(5.0));
         s.chrome_hidden = true;
     }),
