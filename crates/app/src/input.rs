@@ -73,6 +73,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         replay::stop(s);
         return true;
     }
+    if s.screen == Screen::Settings && !s.renaming_theme && settings_key(s, ev, tx) {
+        return true;
+    }
     match s.screen {
         Screen::Typing => typing_key(s, ev, tx),
         Screen::Results => match ev.key {
@@ -96,6 +99,24 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             _ => false,
         },
     }
+}
+
+/// Keys on the settings screen that the search field did not take (it is not focused): `/`
+/// or `mod+F` goes to it, any other typing starts a search there, and Escape clears a search
+/// before it leaves the screen.
+fn settings_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    match &ev.key {
+        Key::Text(_) if ev.is_command('f') => {}
+        Key::Text(_) if ev.is_command_chord() => return false,
+        Key::Text(text) if text == "/" => {}
+        Key::Text(text) => s.settings_query = rune::TextEdit::new(format!("{}{text}", s.settings_query.text)),
+        Key::Escape if !s.settings_query.text.is_empty() => s.settings_query = rune::TextEdit::new(""),
+        _ => return false,
+    }
+    tx.focus("settings-search", false);
+    // The list narrows in place; nothing should slide.
+    tx.instant();
+    true
 }
 
 fn typing_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {

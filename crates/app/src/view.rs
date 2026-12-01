@@ -87,7 +87,8 @@ fn footer(s: &State, look: &Look) -> El {
         Screen::Results => {
             hints = hints.child(look.hint(&["Tab", "Enter"], "next test"));
         }
-        Screen::Stats | Screen::Settings => hints = hints.child(look.hint(&["Esc"], "back to practice")),
+        Screen::Stats => hints = hints.child(look.hint(&["Esc"], "back to practice")),
+        Screen::Settings => hints = hints.child(look.hint(&["Esc"], "back to practice")).child(look.hint(&["/"], "search")),
     }
     hints = hints.child(look.hint(&chord(true, "P"), "commands"));
     if matches!(s.screen, Screen::Typing | Screen::Results) {

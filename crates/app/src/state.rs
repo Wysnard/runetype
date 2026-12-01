@@ -187,6 +187,9 @@ pub struct State {
     /// The command palette's query and highlighted row.
     pub palette_query: TextEdit,
     pub palette_index: usize,
+    /// What the settings screen's search field holds: only the settings that match it show.
+    /// Cleared on leaving the screen.
+    pub settings_query: TextEdit,
     /// The custom-text and theme-import editors.
     pub custom_edit: TextEdit,
     pub import_edit: TextEdit,
@@ -311,6 +314,7 @@ impl State {
             fonts_dirty,
             notice: None,
             palette_query: TextEdit::new(""),
+            settings_query: TextEdit::new(""),
             palette_index: 0,
             custom_edit,
             import_edit: TextEdit::new(""),
@@ -539,6 +543,9 @@ impl State {
             self.hovered = None;
             self.focused = None;
             self.bar_tip = None;
+            if self.screen == Screen::Settings {
+                self.settings_query = TextEdit::new("");
+            }
             self.came_from = self.screen;
             self.screen = screen;
         }

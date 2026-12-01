@@ -63,6 +63,7 @@ motion and effects of the optional themes.
 | `Enter` (zen mode) | finish |
 | `Cmd`/`Ctrl` + `Shift` + `P` | command palette |
 | `Cmd`/`Ctrl` + `,` | settings |
+| `/` or just type (settings) | search the settings; `Esc` clears the search |
 
 ## Run it
 
