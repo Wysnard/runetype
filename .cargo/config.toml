@@ -1,0 +1,6 @@
+# Only the bundled faces measure text, as in CI (.github/workflows/ci.yml), so headless UI
+# tests see the same metrics on every machine. It applies to what cargo starts (`cargo test`,
+# `cargo run`); a binary run directly is unaffected. A variable already set in the
+# environment wins: `RUNE_SYSTEM_FONTS=on cargo run -p typhra` lists your installed fonts.
+[env]
+RUNE_SYSTEM_FONTS = "off"
