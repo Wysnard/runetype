@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- icon.svg as macOS wants a Dock icon: an 824-unit plate with a clear margin around it. -->
+  <g transform="translate(100 100) scale(1.609375)">
+  <rect width="512" height="512" rx="115" fill="#0F1B3D"/>
+  <rect x="96" y="128" width="224" height="56" fill="#F4EFD8"/>
+  <rect x="180" y="128" width="56" height="256" fill="#F4EFD8"/>
+  <rect x="360" y="104" width="40" height="304" fill="#FFD23F"/>
+  </g>
+</svg>

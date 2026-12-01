@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Typhra's icon: the first letter, just typed, and the caret waiting after it.
+       Navy page, cream ink, the accent for the caret (assets/themes/navy.json). -->
+  <rect width="512" height="512" rx="112" fill="#0F1B3D"/>
+  <rect x="96" y="128" width="224" height="56" fill="#F4EFD8"/>
+  <rect x="180" y="128" width="56" height="256" fill="#F4EFD8"/>
+  <rect x="360" y="104" width="40" height="304" fill="#FFD23F"/>
+</svg>
