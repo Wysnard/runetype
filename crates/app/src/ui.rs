@@ -20,12 +20,11 @@ pub const MARGIN: f32 = 56.0;
 /// their left and right edges.
 pub const MEASURE: f32 = 1040.0;
 
-/// How an icon button answers the pointer or the focus: its plate fades in on the first spring,
-/// and its icon grows to `ICON_POINTED` on the second, with a little overshoot so it feels
-/// picked up. A press sinks the whole button to `ICON_PRESSED`.
+/// How an icon button answers the pointer or the focus: its plate fades in and its icon takes
+/// the text colour on `PLATE_MOTION`, and the icon plays its own move once (`Glyph::moving`).
+/// Nothing overshoots, so nothing is left wobbling. A press sinks the whole button to
+/// `ICON_PRESSED`.
 const PLATE_MOTION: Spring = Spring::new(0.18, 0.0);
-const ICON_MOTION: Spring = Spring::new(0.32, 0.38);
-const ICON_POINTED: f32 = 1.14;
 const ICON_PRESSED: f32 = 0.9;
 
 /// How far a screen travels as it comes in, in points: enough to say where it came from,
@@ -117,9 +116,11 @@ impl Look {
 
     /// A button that is only an icon: `(box, icon)` gives the button's square and the icon's, in
     /// points.
-    /// It is drawn in `ink`. While it is hovered or focused a faint plate fades in behind it and
-    /// the icon springs a little larger in the text colour, and a label under it names it
-    /// (`view::tooltip`); screen readers read `label`. With effects off nothing moves.
+    /// It is drawn in `ink`. While it is hovered or focused a faint plate shows behind it, the
+    /// icon is in the text colour, and a label under it names it (`view::tooltip`); screen
+    /// readers read `label`. Each time it becomes hovered or focused the icon plays its move
+    /// once (`Glyph::moving`), to the end even if the pointer leaves first. With motion off
+    /// nothing moves.
     pub fn icon_button(
         &self,
         s: &State,
@@ -133,6 +134,17 @@ impl Look {
         let pointed = is(&s.hovered) || is(&s.focused);
         let on_hover = (key.to_owned(), label.to_owned());
         let on_focus = on_hover.clone();
+        // The drawing that moves plays from the moment an element first shows it, so each play
+        // is a new element. It stays up until the move has had time to end, even if the pointer
+        // has left, and then the icon at rest takes its place, which looks the same.
+        let (plays, started) = s.icon_plays.get(key).copied().unwrap_or_default();
+        let playing = self.moves() && plays > 0 && (pointed || s.clock - started < crate::icons::MOVE_SECONDS);
+        let icon = if playing {
+            rune::icon(glyph.moving(self.icons), icon_size).key(format!("{key}-icon-{plays}"))
+        } else {
+            self.icon(glyph, icon_size).key(format!("{key}-icon"))
+        };
+        let icon = icon.transition(Transition::none()).color(if pointed { self.t.text } else { ink }).motion(self.spring(PLATE_MOTION));
         self.tab_stop(row())
             .key(key.to_owned())
             .role("button")
@@ -145,15 +157,9 @@ impl Look {
             .motion(self.spring(PLATE_MOTION))
             .press_fill(self.t.text.alpha(0.14))
             .press_scale(if self.moves() { ICON_PRESSED } else { 1.0 })
-            .on_hover_change(move |s: &mut State, inside, _tx: &mut rune::Tx| track(&mut s.hovered, &on_hover, inside))
-            .on_focus_change(move |s: &mut State, focused, _tx: &mut rune::Tx| track(&mut s.focused, &on_focus, focused))
-            .child(
-                self.icon(glyph, icon_size)
-                    .key(format!("{key}-icon"))
-                    .color(if pointed { self.t.text } else { ink })
-                    .scale(if pointed && self.moves() { ICON_POINTED } else { 1.0 })
-                    .motion(self.spring(ICON_MOTION)),
-            )
+            .on_hover_change(move |s: &mut State, inside, _tx: &mut rune::Tx| s.point_at(|s| &mut s.hovered, &on_hover, inside))
+            .on_focus_change(move |s: &mut State, focused, _tx: &mut rune::Tx| s.point_at(|s| &mut s.focused, &on_focus, focused))
+            .child(icon)
     }
 
     /// Interface text. It is in the font the user chose, like the passage: both font slots
@@ -395,16 +401,6 @@ impl Look {
             .hover(Color::WHITE.alpha(0.08))
             .press(Color::BLACK.alpha(0.10))
             .child(text(label).font(self.ui_strong(14.0)).color(ink))
-    }
-}
-
-/// Sets `slot` to `button` (key, name) when it turns on, and clears it when it turns off and
-/// still holds that button (another one may already have taken it).
-fn track(slot: &mut Option<(String, String)>, button: &(String, String), on: bool) {
-    if on {
-        *slot = Some(button.clone());
-    } else if slot.as_ref().is_some_and(|(k, _)| *k == button.0) {
-        *slot = None;
     }
 }
 

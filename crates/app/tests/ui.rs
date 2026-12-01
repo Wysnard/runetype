@@ -907,30 +907,40 @@ fn repeat_this_test_on_the_results_loads_the_same_words() {
     assert_eq!(words(&rt), taken, "the same words as the test just taken");
 }
 
+fn hover(rt: &mut Runtime<State>, button: &str) {
+    let (x, y) = rt.find(button).unwrap_or_else(|| panic!("no {button}"));
+    rt.pointer_move(x, y);
+    settle(rt, 0.05);
+}
+
 #[test]
-fn an_icon_springs_up_when_pointed_at_and_settles_back() {
+fn a_pointed_icon_plays_its_move_and_again_each_time() {
     let mut rt = app();
     settle(&mut rt, 0.5);
-    assert!((element(&rt, "nav-stats-icon").scale - 1.0).abs() < 0.01, "at rest it is its own size");
-    let (x, y) = rt.find("nav-stats").expect("the stats icon is there");
-    rt.pointer_move(x, y);
-    settle(&mut rt, 0.05);
-    let mid = element(&rt, "nav-stats-icon").scale;
-    assert!(mid > 1.0 && mid < 1.13, "it grows, not jumps: {mid}");
-    settle(&mut rt, 0.8);
-    assert!((element(&rt, "nav-stats-icon").scale - 1.14).abs() < 0.01, "and settles a little larger");
+    assert!(has(&rt, "nav-stats-icon"), "at rest it is the still drawing");
+    let place = drawn(&rt, "nav-stats-icon").0;
+    hover(&mut rt, "nav-stats");
+    assert!(has(&rt, "nav-stats-icon-1") && !has(&rt, "nav-stats-icon"), "pointed at, it is the drawing that moves");
+    assert_eq!(drawn(&rt, "nav-stats-icon-1").0, place, "in the same place: the parts move, not the icon");
+    assert_eq!(rt.presented_pose("nav-stats-icon-1").map(|p| (p.scale(), p.rotation())), Some((1.0, 0.0)), "and neither grown nor turned");
+    // Leaving early lets the move finish; the still drawing is back once it has.
     rt.pointer_move(1.0, 1.0);
-    settle(&mut rt, 0.8);
-    assert!((element(&rt, "nav-stats-icon").scale - 1.0).abs() < 0.01, "then back when the pointer leaves");
+    settle(&mut rt, 0.05);
+    assert!(has(&rt, "nav-stats-icon-1"), "the move is not cut short");
+    settle(&mut rt, 1.2);
+    hover(&mut rt, "nav-settings");
+    assert!(has(&rt, "nav-stats-icon") && has(&rt, "nav-settings-icon-1"));
+    hover(&mut rt, "nav-stats");
+    assert!(has(&rt, "nav-stats-icon-2"), "pointing at it again plays the move again");
 }
 
 #[test]
 fn with_motion_off_icons_do_not_move() {
     let mut rt = app_with(|s| s.update_settings(|x| x.motion = Motion::Off));
-    let (x, y) = rt.find("nav-stats").expect("the stats icon is there");
-    rt.pointer_move(x, y);
+    settle(&mut rt, 0.5);
+    hover(&mut rt, "nav-stats");
     settle(&mut rt, 0.8);
-    assert!((element(&rt, "nav-stats-icon").scale - 1.0).abs() < 0.01);
+    assert!(has(&rt, "nav-stats-icon") && !has(&rt, "nav-stats-icon-1"));
     assert_eq!(element(&rt, "tooltip-text").text.as_deref(), Some("Stats"), "but it is still named");
 }
 
