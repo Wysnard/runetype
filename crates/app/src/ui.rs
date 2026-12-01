@@ -86,7 +86,7 @@ impl Look {
             k,
             motion: s.settings.motion,
             gpu: s.gpu_effects(),
-            icons: s.settings.icons,
+            icons: s.theme().icons,
             gutter: MARGIN.max((page_width - MEASURE) / 2.0),
             enters_from: s.screen.enters_from(s.came_from),
             test: TextStyle::new(size, 400.0).mono().lh((size * 1.8).round()),

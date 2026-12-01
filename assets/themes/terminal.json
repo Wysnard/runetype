@@ -17,7 +17,9 @@
     "error": "ember",
     "caret": "glow",
     "keycaps": "flat",
-    "celebration": "small"
+    "celebration": "small",
+    "icons": "cut"
   },
-  "sound": "synth"
+  "sound": "synth",
+  "font": "VT323"
 }

@@ -893,6 +893,62 @@ fn the_theme_sound_setting_follows_the_theme() {
 }
 
 #[test]
+fn the_theme_font_setting_follows_the_theme() {
+    let mut s = State::ephemeral(3);
+    s.update_settings(|x| x.theme = "terminal".into());
+    assert_eq!(s.font_family(), "VT323", "the font follows the theme by default");
+    s.fonts_dirty = false;
+    s.update_settings(|x| x.theme = "rune".into());
+    assert_eq!(s.font_family(), "Crimson Text");
+    assert!(s.fonts_dirty, "a theme with another font swaps the slots");
+    // A font chosen by name wins over the theme.
+    s.update_settings(|x| x.font_family = "Inter".into());
+    s.fonts_dirty = false;
+    s.update_settings(|x| x.theme = "terminal".into());
+    assert_eq!(s.font_family(), "Inter");
+    assert!(!s.fonts_dirty, "nothing to swap");
+}
+
+#[test]
+fn round_icons_from_an_older_version_become_a_new_theme() {
+    use typhra_core::IconStyle;
+    use typhra_storage::{MemoryStorage, Storage, Store};
+    let open = |settings: &str| {
+        let memory = MemoryStorage::new();
+        memory.save("settings", settings).unwrap();
+        State::with_store(Store::new(Box::new(memory)), 3)
+    };
+    let s = open(r#"{"version":1,"theme":"rune","icons":"round"}"#);
+    assert_eq!((s.theme().id.as_str(), s.theme().icons), ("rune-edited", IconStyle::Round));
+    assert!(s.theme().custom);
+    assert_eq!(s.themes.iter().find(|t| t.id == "rune").unwrap().icons, IconStyle::Cut, "rune stays as it was");
+    assert!(s.notice.as_ref().is_some_and(|(m, _)| m.contains("Rune (edited)")), "{:?}", s.notice);
+    // Saved: the next launch finds the new theme and no old choice to act on again.
+    let saved = s.store.settings();
+    assert_eq!((saved.theme.as_str(), saved.legacy_icons), ("rune-edited", None));
+    // On a theme that is round already, or with cut chosen, nothing new is made.
+    for settings in [r#"{"version":1,"theme":"glass","icons":"round"}"#, r#"{"version":1,"theme":"rune","icons":"cut"}"#] {
+        let s = open(settings);
+        assert!(!s.theme().custom && s.notice.is_none(), "{settings}");
+    }
+}
+
+#[test]
+fn icons_are_part_of_the_theme() {
+    use typhra::theme::Tweak;
+    use typhra_core::IconStyle;
+    let mut s = State::ephemeral(3);
+    s.update_settings(|x| x.theme = "glass".into());
+    assert_eq!(s.theme().icons, IconStyle::Round);
+    s.update_settings(|x| x.theme = "rune".into());
+    assert_eq!(s.theme().icons, IconStyle::Cut);
+    // Changing them makes the user's own copy of the theme, like any other look setting.
+    s.tweak_theme(Tweak::Icons(IconStyle::Round));
+    assert_eq!((s.theme().id.as_str(), s.theme().icons), ("rune-edited", IconStyle::Round));
+    assert_eq!(s.themes.iter().find(|t| t.id == "rune").unwrap().icons, IconStyle::Cut, "the preset stays as it was");
+}
+
+#[test]
 fn practise_the_slow_words_starts_a_drill_from_the_last_result() {
     let mut rt = app();
     for c in "the quick brown fox jumps over the lazy dog".chars() {

@@ -1,7 +1,8 @@
 //! Fonts: the bundled faces, and the list a user can choose from.
 //!
-//! One typeface carries the whole app (IDENTITY.md §3): Sometype Mono unless the user picks
-//! another, for the passage, the numerals and every control alike.
+//! One typeface carries the whole app (IDENTITY.md §3): the one the theme names (Sometype
+//! Mono on the default theme) unless the user picks another, for the passage, the numerals
+//! and every control alike.
 //!
 //! Choosing a font swaps what is behind both of Rune's font slots (`Tx::set_font_families`),
 //! so every screen changes together. Nothing in the typing view assumes a fixed advance:
@@ -9,27 +10,50 @@
 
 use std::sync::Once;
 
-/// JetBrains Mono Regular (SIL Open Font License 1.1, `assets/fonts/JetBrainsMono-LICENSE.txt`).
-const JETBRAINS_MONO: &[u8] = include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf");
+pub const DEFAULT_FAMILY: &str = typhra_core::config::DEFAULT_FONT;
+/// Rune's own embedded sans: no file here, it is always there.
+pub const SANS_FAMILY: &str = "Inter";
 
-/// Sometype Mono and Archivo (SIL Open Font License 1.1; the licences sit beside the files).
-const BUNDLED: [&[u8]; 6] = [
-    include_bytes!("../../../assets/fonts/SometypeMono-Regular.ttf"),
-    include_bytes!("../../../assets/fonts/SometypeMono-Medium.ttf"),
-    include_bytes!("../../../assets/fonts/SometypeMono-Bold.ttf"),
-    include_bytes!("../../../assets/fonts/Archivo-Regular.ttf"),
-    include_bytes!("../../../assets/fonts/Archivo-SemiBold.ttf"),
-    include_bytes!("../../../assets/fonts/Archivo-ExtraBold.ttf"),
+/// A font that ships with the app, so it looks the same everywhere and exists on the web.
+/// Every one is under the SIL Open Font License 1.1; the licences sit beside the files.
+pub struct Bundled {
+    /// The family name inside the files, which is what a family list asks for.
+    pub name: &'static str,
+    pub mono: bool,
+    pub files: &'static [&'static [u8]],
+}
+
+macro_rules! ttf {
+    ($($file:literal),+) => { &[$(include_bytes!(concat!("../../../assets/fonts/", $file))),+] };
+}
+
+/// Every bundled font, in the order the settings screen and the palette offer them: the
+/// monospaces, then the proportional faces. A theme may name any of these.
+pub const BUNDLED: [Bundled; 9] = [
+    Bundled {
+        name: DEFAULT_FAMILY,
+        mono: true,
+        files: ttf!("SometypeMono-Regular.ttf", "SometypeMono-Medium.ttf", "SometypeMono-Bold.ttf"),
+    },
+    // The bundled monospace from before the redesign.
+    Bundled { name: "JetBrains Mono", mono: true, files: ttf!("JetBrainsMono-Regular.ttf") },
+    Bundled { name: "IBM Plex Mono", mono: true, files: ttf!("IBMPlexMono-Regular.ttf") },
+    Bundled { name: "Space Mono", mono: true, files: ttf!("SpaceMono-Regular.ttf") },
+    // A typewriter's face.
+    Bundled { name: "Courier Prime", mono: true, files: ttf!("CourierPrime-Regular.ttf") },
+    // A terminal's bitmap face.
+    Bundled { name: "VT323", mono: true, files: ttf!("VT323-Regular.ttf") },
+    Bundled { name: SANS_FAMILY, mono: false, files: &[] },
+    // The interface's face before one font carried the whole app.
+    Bundled { name: "Archivo", mono: false, files: ttf!("Archivo-Regular.ttf", "Archivo-SemiBold.ttf", "Archivo-ExtraBold.ttf") },
+    // A book serif.
+    Bundled { name: "Crimson Text", mono: false, files: ttf!("CrimsonText-Regular.ttf") },
 ];
 
-pub const DEFAULT_FAMILY: &str = typhra_core::config::DEFAULT_FONT;
-/// The bundled monospace from before the redesign, still offered as a choice.
-pub const CLASSIC_MONO: &str = "JetBrains Mono";
-/// Rune's own embedded sans, offered as the bundled proportional choice.
-pub const SANS_FAMILY: &str = "Inter";
-/// The bundled grotesque, in three weights: the interface's face before one font carried
-/// the whole app, still offered as a choice.
-pub const GROTESQUE: &str = "Archivo";
+/// Whether `family` is one of the [`BUNDLED`] fonts (any case).
+pub fn is_bundled(family: &str) -> bool {
+    BUNDLED.iter().any(|b| b.name.eq_ignore_ascii_case(family))
+}
 
 /// The family list behind both slots at launch: the bundled mono, then the older mono,
 /// `ui-monospace` and Inter for glyphs Sometype Mono lacks (the shortcut line's key symbols).
@@ -44,9 +68,8 @@ pub const LAUNCH_FAMILIES: (&str, &str) = (LAUNCH_STACK, LAUNCH_STACK);
 pub fn register() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        rune::text::add_font(JETBRAINS_MONO);
-        for font in BUNDLED {
-            rune::text::add_font(font);
+        for file in BUNDLED.iter().flat_map(|b| b.files) {
+            rune::text::add_font(*file);
         }
     });
 }
@@ -74,12 +97,7 @@ pub struct FontChoice {
 /// Every font the picker offers: the bundled ones first, then installed monospace families,
 /// then the rest of the system's. The web has only the bundled ones.
 pub fn choices() -> Vec<FontChoice> {
-    let mut out = vec![
-        FontChoice { name: DEFAULT_FAMILY.to_owned(), mono: true, bundled: true },
-        FontChoice { name: CLASSIC_MONO.to_owned(), mono: true, bundled: true },
-        FontChoice { name: SANS_FAMILY.to_owned(), mono: false, bundled: true },
-        FontChoice { name: GROTESQUE.to_owned(), mono: false, bundled: true },
-    ];
+    let mut out: Vec<FontChoice> = BUNDLED.iter().map(|b| FontChoice { name: b.name.to_owned(), mono: b.mono, bundled: true }).collect();
     let installed = rune::text::installed_families();
     for want_mono in [true, false] {
         for family in installed.iter().filter(|f| f.monospace() == want_mono) {
@@ -95,6 +113,25 @@ pub fn choices() -> Vec<FontChoice> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_bundled_file_carries_the_family_name_it_is_listed_under() {
+        // A family list finds a face by the name inside the file: a typo here would quietly
+        // fall back to Sometype Mono.
+        for bundled in &BUNDLED {
+            for file in bundled.files {
+                let face = ttf_parser::Face::parse(file, 0).expect("a bundled font parses");
+                let names: Vec<String> = face
+                    .names()
+                    .into_iter()
+                    .filter(|n| n.name_id == ttf_parser::name_id::FAMILY || n.name_id == ttf_parser::name_id::TYPOGRAPHIC_FAMILY)
+                    .filter_map(|n| n.to_string())
+                    .collect();
+                assert!(names.iter().any(|n| n == bundled.name), "{}: the file says {names:?}", bundled.name);
+                assert_eq!(face.is_monospaced(), bundled.mono, "{}", bundled.name);
+            }
+        }
+    }
 
     #[test]
     fn the_default_font_uses_the_launch_stack() {
@@ -113,9 +150,10 @@ mod tests {
         let choices = choices();
         assert_eq!(choices[0].name, "Sometype Mono");
         assert!(choices[0].bundled && choices[0].mono);
-        assert_eq!(choices[1].name, "JetBrains Mono");
-        assert_eq!(choices[2].name, "Inter");
-        assert_eq!(choices[3].name, "Archivo");
+        for (choice, bundled) in choices.iter().zip(&BUNDLED) {
+            assert_eq!(choice.name, bundled.name);
+            assert!(choice.bundled);
+        }
         let mut names: Vec<String> = choices.iter().map(|c| c.name.to_lowercase()).collect();
         let total = names.len();
         names.sort();

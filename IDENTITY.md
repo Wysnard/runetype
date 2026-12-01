@@ -56,8 +56,8 @@ are a row of icons centred below, with the line naming the test under them.
 - **The mode bar is kept from the original app.** One centred row above the passage: the punctuation and
   numbers toggles, the five modes, then the lengths, in a rounded band with the current choices
   tinted. Only its colours change. Actions elsewhere are icons (§3c).
-- **One typeface.** The passage, the numerals and every control are in the same font: Sometype
-  Mono (open-licensed) unless you pick another. Choosing a font in Settings changes all of
+- **One typeface.** The passage, the numerals and every control are in the same font: the
+  one the theme names (Sometype Mono on Navy, open-licensed) unless you pick another. Choosing a font in Settings changes all of
   it at once, on every screen. (The mockups still show Archivo for the interface and
   numerals; it stays bundled as a font you can choose.)
 - **Chrome disappears.** The mode bar, the menu and the shortcut line are visible before a

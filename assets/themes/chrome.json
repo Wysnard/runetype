@@ -17,7 +17,9 @@
     "error": "underline",
     "caret": "glow",
     "keycaps": "plastic",
-    "celebration": "big"
+    "celebration": "big",
+    "icons": "cut"
   },
-  "sound": "click"
+  "sound": "click",
+  "font": "Archivo"
 }

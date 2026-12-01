@@ -4211,6 +4211,7 @@ dependencies = [
  "rune-kit",
  "serde",
  "serde_json",
+ "ttf-parser",
  "typhra-core",
  "typhra-storage",
  "wasm-bindgen",

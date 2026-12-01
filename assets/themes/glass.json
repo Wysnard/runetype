@@ -17,7 +17,9 @@
     "error": "underline",
     "caret": "glow",
     "keycaps": "plastic",
-    "celebration": "big"
+    "celebration": "big",
+    "icons": "round"
   },
-  "sound": "click"
+  "sound": "click",
+  "font": "Inter"
 }

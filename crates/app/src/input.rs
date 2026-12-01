@@ -247,7 +247,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let screen = s.screen;
 
     if s.fonts_dirty {
-        let stack = fonts::stack(&s.settings.font_family);
+        let stack = fonts::stack(s.font_family());
         tx.set_font_families(stack.clone(), stack);
         s.fonts_dirty = false;
         changed = true;
