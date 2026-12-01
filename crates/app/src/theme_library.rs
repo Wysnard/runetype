@@ -183,19 +183,25 @@ impl<'a> IntoIterator for &'a ThemeLibrary {
     }
 }
 
-/// The user's theme documents as stored.
-fn stored_docs(store: &Store) -> Vec<Value> {
-    store.custom_themes().and_then(|json| serde_json::from_str(&json).ok()).unwrap_or_default()
+/// The user's theme documents as stored: none when nothing is stored yet. Stored themes that
+/// can't be read are an error, not an empty list, so that saving never writes over them.
+fn stored_docs(store: &Store) -> Result<Vec<Value>, String> {
+    let Some(json) = store.custom_themes() else { return Ok(Vec::new()) };
+    match serde_json::from_str(&json) {
+        Ok(Value::Array(docs)) => Ok(docs),
+        _ => Err("your saved themes could not be read, so they were left as they are".to_owned()),
+    }
 }
 
 /// The stored document of the user's theme `id`, if there is one.
 fn stored_doc(store: &Store, id: &str) -> Option<Value> {
-    stored_docs(store).into_iter().find(|v| Theme::from_value(v).is_ok_and(|t| t.id == id))
+    stored_docs(store).ok()?.into_iter().find(|v| Theme::from_value(v).is_ok_and(|t| t.id == id))
 }
 
-/// Saves the user's themes with `id`'s document replaced by `doc`, or removed.
+/// Saves the user's themes with `id`'s document replaced by `doc`, or removed. When the stored
+/// themes can't be read it writes nothing: replacing them would lose every other theme in them.
 fn save_doc(store: &Store, id: &str, doc: Option<Value>) -> Result<(), String> {
-    let mut stored = stored_docs(store);
+    let mut stored = stored_docs(store)?;
     stored.retain(|v| Theme::from_value(v).map_or(true, |t| t.id != id));
     stored.extend(doc);
     store.save_custom_themes(&Value::Array(stored).to_string()).map_err(|e| e.to_string())
@@ -303,5 +309,23 @@ mod tests {
         assert!(library.get("rune").is_some());
         assert!(ThemeLibrary::load(&store).get(&id).is_none());
         assert_eq!(library.active(&id).id, library.as_slice()[0].id, "an unknown id falls back to the default");
+    }
+
+    #[test]
+    fn saved_themes_that_cant_be_read_are_never_written_over() {
+        for unreadable in ["{\"truncated\": [", "{\"not\": \"an array\"}"] {
+            let store = Store::in_memory();
+            store.save_custom_themes(unreadable).unwrap();
+            let mut library = ThemeLibrary::load(&store);
+
+            let imported = library.import(&store, &pasted("Dusk")).unwrap();
+            assert!(imported.saved.is_err(), "the import says it was not saved");
+            assert!(library.get(&imported.id).is_some(), "the theme is still in use for this session");
+            let rune = library.get("rune").unwrap().clone();
+            assert!(library.tweak(&store, &rune, Tweak::Icons(IconStyle::Round)).unwrap().saved.is_err());
+            assert!(library.rename(&store, &imported.id, "Night").is_err());
+            assert!(library.remove(&store, &imported.id).unwrap().is_err());
+            assert_eq!(store.custom_themes().as_deref(), Some(unreadable), "the stored themes are as they were");
+        }
     }
 }
