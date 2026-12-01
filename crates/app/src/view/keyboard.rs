@@ -5,6 +5,7 @@
 use rune::{Cursor, El, Spring, col, row, text};
 use typhra_core::Phase;
 
+use crate::keys;
 use crate::state::State;
 use crate::ui::Look;
 
@@ -25,7 +26,7 @@ fn keycap(s: &State, look: &Look, mode: Mode, ch: char, width: f32) -> El {
     let t = &look.t;
     let label = if ch == ' ' { "space".to_owned() } else { ch.to_string() };
     let mut cap = row()
-        .key(format!("key-{}", if ch == ' ' { "space".to_owned() } else { ch.to_string() }))
+        .key(keys::key_cap(ch))
         .size(width, KEY)
         .center()
         .radius(7.0)
@@ -79,10 +80,9 @@ fn keycap(s: &State, look: &Look, mode: Mode, ch: char, width: f32) -> El {
         }
         // Moulded plastic keycaps: glossy at rest, matte while held down.
         let pressed = mode == Mode::Typing && s.tap.is_some_and(|(key, _)| key == ch);
-        let name = if ch == ' ' { "space".to_owned() } else { ch.to_string() };
         cap = cap.child(
             crate::gfx::plastic(fill, if pressed { 0.75 } else { 0.32 })
-                .key(format!("plastic-{name}"))
+                .key(keys::plastic(ch))
                 .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                 .radius(7.0),
         );
@@ -94,7 +94,7 @@ fn keycap(s: &State, look: &Look, mode: Mode, ch: char, width: f32) -> El {
 
 pub fn view(s: &State, look: &Look, mode: Mode) -> El {
     let rows = s.settings.keyboard_layout.rows();
-    let mut board = col().key("keyboard").gap(GAP).items_start();
+    let mut board = col().key(keys::KEYBOARD).gap(GAP).items_start();
     if mode == Mode::Typing {
         // Purely a visual aid: screen readers hear the test itself, not forty keycaps.
         board = board.role("img").label("On-screen keyboard").inert();
@@ -126,5 +126,5 @@ pub fn inspection(s: &State, look: &Look) -> El {
             }
         }
     };
-    text(message).key("key-inspection").font(look.ui(14.0)).color(t.sub)
+    text(message).key(keys::KEY_INSPECTION).font(look.ui(14.0)).color(t.sub)
 }

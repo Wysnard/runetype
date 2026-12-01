@@ -12,14 +12,15 @@ use rune::{Cx, El, TextStyle, col, el, row, spacer, text};
 use rune::{Spring, Transition};
 use typhra_core::{Mode, Phase};
 
+use crate::keys;
 use crate::state::{Overlay, Screen, State};
 use crate::ui::{Look, chord};
 
 /// The menu's buttons: key, icon, name, the screen it opens.
 const MENU: [(&str, &crate::icons::Glyph, &str, Screen); 3] = [
-    ("nav-test", &crate::icons::PRACTICE, "Practice", Screen::Typing),
-    ("nav-stats", &crate::icons::STATS, "Stats", Screen::Stats),
-    ("nav-settings", &crate::icons::SETTINGS, "Settings", Screen::Settings),
+    (keys::NAV_TEST, &crate::icons::PRACTICE, "Practice", Screen::Typing),
+    (keys::NAV_STATS, &crate::icons::STATS, "Stats", Screen::Stats),
+    (keys::NAV_SETTINGS, &crate::icons::SETTINGS, "Settings", Screen::Settings),
 ];
 
 /// One of the menu's icons: the screen you are on in the text colour, the others muted.
@@ -43,7 +44,7 @@ fn title(look: &Look, key: &'static str, name: &'static str) -> El {
 /// the word shakes as it springs back.
 fn logo(look: &Look) -> El {
     look.tab_stop(row())
-        .key("logo")
+        .key(keys::LOGO)
         .role("link")
         .label("Typhra, practice")
         .gap(12.0)
@@ -58,15 +59,15 @@ fn logo(look: &Look) -> El {
 /// The top of the page: the logo on the left, the menu on the right. It stays put while a
 /// test runs, so you can always see where you are and leave.
 fn header(s: &State, look: &Look) -> El {
-    let menu = row().key("header").gap(4.0).center_y().children(MENU.map(|item| nav(s, look, item)));
-    let mut bar = row().key("top").w_full().h(96.0).px(look.gutter).center_y();
+    let menu = row().key(keys::HEADER).gap(4.0).center_y().children(MENU.map(|item| nav(s, look, item)));
+    let mut bar = row().key(keys::TOP).w_full().h(96.0).px(look.gutter).center_y();
     let mark = logo(look);
     match s.screen {
         Screen::Typing => bar = bar.child(mark.absolute(look.gutter, 33.0)),
         Screen::Results => bar = bar.child(mark),
         // The heading belongs to its screen: it leaves and arrives with the body under it.
-        Screen::Stats => bar = bar.child(mark).child(el().w(40.0)).child(title(look, "title-stats", "Stats")),
-        Screen::Settings => bar = bar.child(mark).child(el().w(40.0)).child(title(look, "title-settings", "Settings")),
+        Screen::Stats => bar = bar.child(mark).child(el().w(40.0)).child(title(look, keys::TITLE_STATS, "Stats")),
+        Screen::Settings => bar = bar.child(mark).child(el().w(40.0)).child(title(look, keys::TITLE_SETTINGS, "Settings")),
     }
     bar.child(spacer()).child(menu)
 }
@@ -93,9 +94,9 @@ fn footer(s: &State, look: &Look) -> El {
     }
     let mut line = row().w_full().h(46.0).center_y().border_sides([2.0, 0.0, 0.0, 0.0], look.rule_color()).child(hints);
     if let Some((message, _)) = &s.notice {
-        line = line.child(spacer()).child(text(message.clone()).key("notice").role("status").font(look.ui(14.0)).color(look.t.text));
+        line = line.child(spacer()).child(text(message.clone()).key(keys::NOTICE).role("status").font(look.ui(14.0)).color(look.t.text));
     }
-    col().key("footer").w_full().px(look.gutter).pb(22.0).child(line)
+    col().key(keys::FOOTER).w_full().px(look.gutter).pb(22.0).child(line)
 }
 
 /// The name of the icon button under the pointer (or else the one with keyboard focus), in a
@@ -108,7 +109,7 @@ fn tooltip(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
     // The button may have just left the page (a screen change): no label then.
     cx.layout_size(key)?;
     let label = row()
-        .key("tooltip")
+        .key(keys::TOOLTIP)
         .role("tooltip")
         .anchored(key.clone(), rune::Side::Bottom, rune::Align::Center, 6.0)
         .h(26.0)
@@ -117,7 +118,7 @@ fn tooltip(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
         .radius(6.0)
         .fill(look.t.text)
         .inert()
-        .child(text(name.clone()).key("tooltip-text").font(look.ui_strong(13.0)).color(look.t.bg));
+        .child(text(name.clone()).key(keys::TOOLTIP_TEXT).font(look.ui_strong(13.0)).color(look.t.bg));
     if !look.moves() {
         return Some(label);
     }
@@ -136,7 +137,7 @@ fn bar_tooltip(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
     let tip = s.bar_tip.as_ref()?;
     cx.layout_size(&tip.anchor)?;
     let label = col()
-        .key("bar-tooltip")
+        .key(keys::BAR_TOOLTIP)
         .role("tooltip")
         .anchored(tip.anchor.clone(), rune::Side::Top, rune::Align::Center, 8.0)
         .px(10.0)
@@ -145,8 +146,8 @@ fn bar_tooltip(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
         .radius(6.0)
         .fill(look.t.text)
         .inert()
-        .child(text(tip.title.clone()).key("bar-tooltip-title").font(look.ui_strong(13.0)).color(look.t.bg))
-        .child(text(tip.detail.clone()).key("bar-tooltip-detail").font(look.ui(12.0)).color(look.t.bg.alpha(0.72)));
+        .child(text(tip.title.clone()).key(keys::BAR_TOOLTIP_TITLE).font(look.ui_strong(13.0)).color(look.t.bg))
+        .child(text(tip.detail.clone()).key(keys::BAR_TOOLTIP_DETAIL).font(look.ui(12.0)).color(look.t.bg.alpha(0.72)));
     if !look.moves() {
         return Some(label);
     }
@@ -159,7 +160,7 @@ fn bar_tooltip(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
-    let page_size = cx.layout_size("page").unwrap_or([crate::WINDOW.0, crate::WINDOW.1]);
+    let page_size = cx.layout_size(keys::PAGE).unwrap_or([crate::WINDOW.0, crate::WINDOW.1]);
     let look = Look::new(s, page_size[0]);
     let hidden = s.chrome_hidden;
     let chrome = |e: El| if hidden { e.opacity(0.0).inert() } else { e.opacity(1.0) };
@@ -170,7 +171,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         Screen::Settings => settings::view(s, cx, &look),
     };
     let page = col()
-        .key("page")
+        .key(keys::PAGE)
         .w_full()
         .h_full()
         .fill(look.t.bg)
@@ -189,7 +190,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     layer.extend(tooltip(s, cx, &look));
     layer.extend(bar_tooltip(s, cx, &look));
-    el().key("root")
+    el().key(keys::ROOT)
         .w_full()
         .h_full()
         .on_focus_within_change(|s: &mut State, within, _tx: &mut rune::Tx| s.has_focus = within)

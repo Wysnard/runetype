@@ -8,6 +8,7 @@ use rune::tok::motion;
 use rune::{Cx, El, Spring, TextStyle, col, el, row, text};
 use typhra_core::{CaretStyle, CharState, Counter, Funbox, Mode, Phase, QuoteLen, TestSession};
 
+use crate::keys;
 use crate::state::State;
 use crate::theme::{CaretGlow, ErrorFx, Ignition, Surface};
 use crate::ui::{Look, MEASURE};
@@ -99,20 +100,20 @@ fn mode_bar(s: &State, look: &Look) -> El {
     let family = settings.mode.family();
     let mut bar = look
         .pill()
-        .key("mode-bar")
+        .key(keys::MODE_BAR)
         .role("toolbar")
         .label("Test mode")
         .child(
-            look.toggle_chip("opt-punctuation", "punctuation", settings.punctuation)
+            look.toggle_chip(keys::OPT_PUNCTUATION, "punctuation", settings.punctuation)
                 .on_press(|s: &mut State| s.update_settings(|x| x.punctuation = !x.punctuation)),
         )
         .child(
-            look.toggle_chip("opt-numbers", "numbers", settings.numbers)
+            look.toggle_chip(keys::OPT_NUMBERS, "numbers", settings.numbers)
                 .on_press(|s: &mut State| s.update_settings(|x| x.numbers = !x.numbers)),
         )
         .child(look.rule());
     for name in ["time", "words", "quote", "zen", "custom"] {
-        bar = bar.child(look.choice("mode", format!("mode-{name}"), name, family == name).checked(family == name).on_press(
+        bar = bar.child(look.choice(keys::MODE_GROUP, keys::mode(name), name, family == name).checked(family == name).on_press(
             move |s: &mut State| {
                 let mode = s.settings.mode_for_family(name);
                 s.update_settings(|x| x.set_mode(mode));
@@ -125,7 +126,7 @@ fn mode_bar(s: &State, look: &Look) -> El {
             bar = bar.child(look.rule());
             for secs in Mode::TIMES {
                 bar = bar.child(
-                    look.choice("param", format!("time-{secs}"), &secs.to_string(), secs == current).on_press(pick(Mode::Time(secs))),
+                    look.choice(keys::PARAM_GROUP, keys::time(secs), &secs.to_string(), secs == current).on_press(pick(Mode::Time(secs))),
                 );
             }
         }
@@ -133,7 +134,8 @@ fn mode_bar(s: &State, look: &Look) -> El {
             bar = bar.child(look.rule());
             for count in Mode::WORD_COUNTS {
                 bar = bar.child(
-                    look.choice("param", format!("words-{count}"), &count.to_string(), count == current).on_press(pick(Mode::Words(count))),
+                    look.choice(keys::PARAM_GROUP, keys::words(count), &count.to_string(), count == current)
+                        .on_press(pick(Mode::Words(count))),
                 );
             }
         }
@@ -141,14 +143,14 @@ fn mode_bar(s: &State, look: &Look) -> El {
             bar = bar.child(look.rule());
             for len in QuoteLen::ALL {
                 bar = bar.child(
-                    look.choice("param", format!("quote-{}", len.label()), len.label(), len == current).on_press(pick(Mode::Quote(len))),
+                    look.choice(keys::PARAM_GROUP, keys::quote(len.label()), len.label(), len == current).on_press(pick(Mode::Quote(len))),
                 );
             }
         }
         Mode::Custom => {
             bar = bar
                 .child(look.rule())
-                .child(look.chip("custom-edit", "change text", false).on_press_tx(crate::view::dialogs::open_custom_text));
+                .child(look.chip(keys::CUSTOM_EDIT, "change text", false).on_press_tx(crate::view::dialogs::open_custom_text));
         }
         Mode::Zen => {}
     }
@@ -160,19 +162,19 @@ fn replay_bar(s: &State, look: &Look) -> El {
     let speed = s.replay.as_ref().map_or(1.0, |r| r.speed);
     let mut bar = look
         .pill()
-        .key("replay-bar")
+        .key(keys::REPLAY_BAR)
         .role("toolbar")
         .label("Replay")
         .child(text("replay").font(look.ui(14.0)).color(look.t.accent).px(8.0))
         .child(look.rule());
     for option in crate::replay::SPEEDS {
         bar = bar.child(
-            look.chip(format!("replay-{option:.0}x"), &format!("{option:.0}×"), option == speed)
+            look.chip(keys::replay_speed(option), &format!("{option:.0}×"), option == speed)
                 .on_press(move |s: &mut State| crate::replay::set_speed(s, option)),
         );
     }
     bar.child(look.rule()).child(
-        look.icon_button(s, "replay-stop", &crate::icons::BACK, "Back to the result", look.t.sub, (32.0, 18.0))
+        look.icon_button(s, keys::REPLAY_STOP, &crate::icons::BACK, "Back to the result", look.t.sub, (32.0, 18.0))
             .on_press(crate::replay::stop),
     )
 }
@@ -185,11 +187,16 @@ fn clock(s: &State, look: &Look) -> El {
     let running = s.session.phase != Phase::Idle;
     let size = (look.test.size * 1.15).round();
     let style = TextStyle::new(size, 500.0).mono().features("'tnum' 1").lh((size * 1.3).round());
-    let mut stats =
-        row().key("live").px(INSET).gap(size * 0.9).opacity(if running { 1.0 } else { 0.0 }).motion(look.spring(Spring::new(0.18, 0.0)));
-    stats = stats.child(text(timer_room(s)).key("timer").label("Timer").font(style).color(look.t.accent).live_text(&s.timer_text));
+    let mut stats = row()
+        .key(keys::LIVE)
+        .px(INSET)
+        .gap(size * 0.9)
+        .opacity(if running { 1.0 } else { 0.0 })
+        .motion(look.spring(Spring::new(0.18, 0.0)));
+    stats = stats.child(text(timer_room(s)).key(keys::TIMER).label("Timer").font(style).color(look.t.accent).live_text(&s.timer_text));
     if s.settings.show_live_wpm {
-        let wpm = text("000").key("live-wpm").label("Words per minute").font(style).color(look.t.accent.alpha(0.55)).live_text(&s.wpm_text);
+        let wpm =
+            text("000").key(keys::LIVE_WPM).label("Words per minute").font(style).color(look.t.accent.alpha(0.55)).live_text(&s.wpm_text);
         stats = stats.child(wpm);
     }
     stats
@@ -246,29 +253,37 @@ pub fn counter(s: &State, look: &Look, page: [f32; 2]) -> Option<El> {
     let label_line = (label_style.size * 1.3).round();
     let [first, second] = timer_meaning(s.session.mode);
     let meaning = col()
-        .key("timer-meaning")
+        .key(keys::TIMER_MEANING)
         .items_end()
         .inert()
         .child(text(first).font(label_style).color(look.t.text).h(label_line))
         .child(text(second).font(label_style).color(look.t.text).h(label_line));
-    let number = text(timer_room(s)).key("timer").label("Timer").font(numeral).align(rune::Align::End).color(ink).live_text(&s.timer_text);
+    let number =
+        text(timer_room(s)).key(keys::TIMER).label("Timer").font(numeral).align(rune::Align::End).color(ink).live_text(&s.timer_text);
     let fade = |e: El| e.opacity(if running { 1.0 } else { 0.0 }).motion(look.spring(Spring::new(0.18, 0.0)));
     // The label's foot lines up with the page's bottom margin, or with the digits' foot when
     // the whole number shows.
     let meaning_lift = if poster { FOOT + cut } else { digits_foot };
     let right = row()
-        .key("live")
+        .key(keys::LIVE)
         .items_end()
         .gap(if poster { 28.0 } else { 18.0 })
         .pin(None, None, Some(look.gutter - size * 0.04), Some(if poster { -cut } else { FOOT - digits_foot }))
         .child(meaning.pb(meaning_lift))
         .child(number);
-    let mut layer = el().key("counter").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).clip_soft(0.0).inert().child(fade(right));
+    let mut layer = el().key(keys::COUNTER).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).clip_soft(0.0).inert().child(fade(right));
     if s.settings.show_live_wpm {
         let speed = col()
-            .key("live-speed")
+            .key(keys::LIVE_SPEED)
             .pin(Some(look.gutter), None, None, Some(FOOT))
-            .child(text("000").key("live-wpm").label("Words per minute").font(look.numeral(60.0)).color(look.t.text).live_text(&s.wpm_text))
+            .child(
+                text("000")
+                    .key(keys::LIVE_WPM)
+                    .label("Words per minute")
+                    .font(look.numeral(60.0))
+                    .color(look.t.text)
+                    .live_text(&s.wpm_text),
+            )
             .child(text("words a minute").font(look.ui(18.0)).color(look.t.sub));
         layer = layer.child(fade(speed));
     }
@@ -285,7 +300,7 @@ pub fn time_line(s: &State, look: &Look) -> El {
         && session.mode != Mode::Zen;
     let now = s.replay.as_ref().map_or(s.clock, |replay| replay.time(s.clock));
     let done = if shown { session.progress(now).clamp(0.0, 1.0) as f32 } else { 0.0 };
-    el().key("time-line")
+    el().key(keys::TIME_LINE)
         .absolute(0.0, 0.0)
         .w_frac(done)
         .h(4.0)
@@ -300,7 +315,7 @@ pub fn time_line(s: &State, look: &Look) -> El {
 fn restart_button(s: &State, look: &Look) -> El {
     let shown = s.tab_armed || s.has_focus || !s.chrome_hidden;
     let button =
-        look.icon_button(s, "reset", &crate::icons::RESTART, "Restart", look.t.sub, (40.0, 20.0)).on_press_tx(|s: &mut State, tx| {
+        look.icon_button(s, keys::RESET, &crate::icons::RESTART, "Restart", look.t.sub, (40.0, 20.0)).on_press_tx(|s: &mut State, tx| {
             s.new_test();
             tx.blur();
         });
@@ -326,15 +341,15 @@ fn caret_target(s: &State, cx: &Cx<State>, estimate: [f32; 2]) -> [f32; 2] {
     let session = &s.session;
     let w = session.cursor.word;
     let cells = session.words[w].len().max(session.input[w].len());
-    let Some(origin) = cx.layout("words") else { return estimate };
+    let Some(origin) = cx.layout(keys::WORDS) else { return estimate };
     let (key, trailing) = if session.cursor.ch < cells {
-        (format!("{w}:{}", session.cursor.ch), false)
+        (keys::letter(w, session.cursor.ch), false)
     } else if cells > 0 {
-        (format!("{w}:{}", cells - 1), true)
+        (keys::letter(w, cells - 1), true)
     } else {
-        (format!("w{w}"), false)
+        (keys::word(w), false)
     };
-    match cx.layout_in("words", &key) {
+    match cx.layout_in(keys::WORDS, &key) {
         Some([x, y, width, _]) => [x - origin[0] + if trailing { width } else { 0.0 }, y - origin[1]],
         None => estimate,
     }
@@ -350,7 +365,7 @@ fn caret(s: &State, look: &Look, [x, y]: [f32; 2], cell_width: f32) -> El {
         CaretStyle::Underline => (cell_width, 2.5, 0.0, line - (line - size) / 2.0 + 1.0, 1.25, 1.0),
     };
     let mut caret = el()
-        .key("caret")
+        .key(keys::CARET)
         .size(w, h)
         .radius(radius)
         .fill(t.accent.alpha(alpha))
@@ -383,26 +398,26 @@ fn light(s: &State, look: &Look, [x, y]: [f32; 2]) -> Option<El> {
     // fades before the window's edges, rather than a box drawn around the words.
     let band = size * 0.5;
     let glow = el()
-        .key("trail")
+        .key(keys::TRAIL)
         .absolute(INSET, (line - band) / 2.0)
         .size(x - INSET, band)
         .radius(band / 2.0)
         .fill(look.t.accent.alpha(0.05))
         .shadow(0.0, 16.0, look.t.accent.alpha(0.16))
         .motion(follow);
-    Some(el().key("trail-window").absolute(0.0, y).size(x, line).clip_soft(TRAIL_FADE).motion(follow).inert().child(glow))
+    Some(el().key(keys::TRAIL_WINDOW).absolute(0.0, y).size(x, line).clip_soft(TRAIL_FADE).motion(follow).inert().child(glow))
 }
 
 fn word(s: &State, look: &Look, w: usize, hide: bool) -> El {
     let session = &s.session;
     let blind = s.settings.blind;
-    let mut word = row().key(format!("w{w}")).h(look.test.line_px()).center_y().motion(look.spring(motion::POP));
+    let mut word = row().key(keys::word(w)).h(look.test.line_px()).center_y().motion(look.spring(motion::POP));
     if hide {
         // The hidden-words toy keeps the layout and hides the ink.
         word = word.opacity(0.0);
     }
     for (j, cell) in session.char_states(w).enumerate() {
-        let mut glyph = text(cell.ch.to_string()).key(format!("{w}:{j}")).font(look.test).color(cell_color(cell.state, look, blind));
+        let mut glyph = text(cell.ch.to_string()).key(keys::letter(w, j)).font(look.test).color(cell_color(cell.state, look, blind));
         if cell.state == CharState::Incorrect && !blind {
             // A mistake is underlined as well as coloured, so it never rests on colour alone.
             glyph = glyph.border_sides([0.0, 0.0, 2.0, 0.0], look.t.error);
@@ -453,7 +468,7 @@ fn words(s: &State, cx: &mut Cx<State>, look: &Look, available: f32) -> El {
             break;
         }
         let y = (line as f32 - top as f32) * line_h;
-        let mut line_el = row().key(format!("l{line}")).absolute(INSET, y).h(line_h).gap(gap).motion(look.spring(Spring::new(0.28, 0.0)));
+        let mut line_el = row().key(keys::line(line)).absolute(INSET, y).h(line_h).gap(gap).motion(look.spring(Spring::new(0.28, 0.0)));
         for w in starts[line]..line_end(line) {
             let hide = hidden_words && (w < session.cursor.word || line > active);
             line_el = line_el.child(word(s, look, w, hide));
@@ -485,7 +500,7 @@ fn words(s: &State, cx: &mut Cx<State>, look: &Look, available: f32) -> El {
             within += next * (into - whole as f64) as f32;
             let size = style.size;
             ghost = Some(
-                el().key("ghost")
+                el().key(keys::GHOST)
                     .size(2.5, size * 1.15)
                     .radius(1.25)
                     .fill(look.t.text.alpha(0.28))
@@ -498,11 +513,11 @@ fn words(s: &State, cx: &mut Cx<State>, look: &Look, available: f32) -> El {
 
     // The lines are clipped to three; the light under them and the caret over them are not,
     // so a glow near the first line fades out naturally instead of being cut off.
-    let mut block = el().key("words").size(block_size.0, block_size.1);
+    let mut block = el().key(keys::WORDS).size(block_size.0, block_size.1);
     if session.phase != Phase::Finished {
         block = block.children(light(s, look, at));
     }
-    block = block.child(el().key("lines").size(block_size.0, block_size.1).clip_soft(0.0).children(lines));
+    block = block.child(el().key(keys::LINES).size(block_size.0, block_size.1).clip_soft(0.0).children(lines));
     if let Some(ghost) = ghost {
         block = block.child(ghost);
     }
@@ -520,7 +535,7 @@ fn words(s: &State, cx: &mut Cx<State>, look: &Look, available: f32) -> El {
 /// The page background: the theme's surface. It holds still, so nothing behind the text
 /// moves while you read it.
 pub fn surface(look: &Look) -> El {
-    let base = el().key("surface").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert();
+    let base = el().key(keys::SURFACE).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert();
     if !look.gpu {
         return base;
     }
@@ -529,17 +544,17 @@ pub fn surface(look: &Look) -> El {
         // Fine film grain.
         Surface::Grain => base.child(crate::gfx::grain(0.05).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))),
         // A soft mesh gradient in the theme's colours.
-        Surface::Gradient => base.child(crate::gfx::mesh().key("mesh").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))),
+        Surface::Gradient => base.child(crate::gfx::mesh().key(keys::MESH).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))),
     }
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     let hidden = s.chrome_hidden;
-    let available = cx.layout_size("stage").map_or(960.0, |[w, _]| w) - 2.0 * (look.gutter - INSET);
+    let available = cx.layout_size(keys::STAGE).map_or(960.0, |[w, _]| w) - 2.0 * (look.gutter - INSET);
     let fade = |e: El| if hidden { e.opacity(0.0).inert() } else { e.opacity(1.0) };
 
     // The mode bar, the passage and the controls under it are all centred on the page.
-    let body = col().key("typing").w_full().grow(1.0).justify_center().gap(40.0).pb(48.0);
+    let body = col().key(keys::TYPING).w_full().grow(1.0).justify_center().gap(40.0).pb(48.0);
     let mut bar = if s.replay.is_some() { replay_bar(s, look) } else { fade(mode_bar(s, look)) };
     let mut column = if s.came_from == crate::state::Screen::Results && look.moves() {
         bar = bar
@@ -567,7 +582,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     if s.settings.show_keyboard {
         column = column.child(keyboard::view(s, look, keyboard::Mode::Typing).self_center());
     }
-    col().key("stage").w_full().grow(1.0).min_h(0.0).child(column)
+    col().key(keys::STAGE).w_full().grow(1.0).min_h(0.0).child(column)
 }
 
 #[cfg(test)]

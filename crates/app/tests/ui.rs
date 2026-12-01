@@ -3,6 +3,7 @@
 //! engine, the letter changes colour, the caret moves to the measured glyph position.
 
 use rune::{Color, ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
+use typhra::keys;
 use typhra::state::{Screen, State};
 use typhra::theme::Theme;
 use typhra::theme::{CaretGlow, ErrorFx, Ignition, Surface, Tweak};
@@ -78,25 +79,25 @@ fn ink(rt: &Runtime<State>, key: &str) -> Color {
 }
 
 fn caret_x(rt: &Runtime<State>) -> f32 {
-    rt.presented("caret").expect("the caret is on screen").0[0]
+    rt.presented(keys::CARET).expect("the caret is on screen").0[0]
 }
 
 #[test]
 fn a_typed_letter_lights_up_and_the_caret_moves_past_it() {
     let mut rt = app();
     let theme = Theme::default_theme();
-    assert!(close(ink(&rt, "0:0"), theme.sub), "untyped text is quiet");
+    assert!(close(ink(&rt, &keys::letter(0, 0)), theme.sub), "untyped text is quiet");
     let start = caret_x(&rt);
 
     type_text(&mut rt, "t");
     settle(&mut rt, 0.5);
     assert_eq!(rt.state.session.phase, Phase::Running);
-    assert!(close(ink(&rt, "0:0"), theme.text), "a correct letter brightens");
-    assert!(close(ink(&rt, "0:1"), theme.sub), "the next one waits");
+    assert!(close(ink(&rt, &keys::letter(0, 0)), theme.text), "a correct letter brightens");
+    assert!(close(ink(&rt, &keys::letter(0, 1)), theme.sub), "the next one waits");
 
     // The caret rests on the left edge of the next letter, as measured, not as assumed.
-    let next = element(&rt, "0:1").rect;
-    let caret = rt.presented("caret").unwrap().0;
+    let next = element(&rt, &keys::letter(0, 1)).rect;
+    let caret = rt.presented(keys::CARET).unwrap().0;
     assert!(caret[0] > start + 5.0, "the caret moved: {start} -> {}", caret[0]);
     assert!((caret[0] + 1.5 - next[0]).abs() < 1.0, "caret {} vs next letter {}", caret[0], next[0]);
 }
@@ -107,24 +108,24 @@ fn a_wrong_key_turns_the_letter_red_and_backspace_takes_it_back() {
     let theme = Theme::default_theme();
     type_text(&mut rt, "tx");
     settle(&mut rt, 0.5);
-    assert!(close(ink(&rt, "0:1"), theme.error), "a wrong letter is red");
-    assert_eq!(element(&rt, "0:1").text.as_deref(), Some("h"), "and still shows what should have been typed");
+    assert!(close(ink(&rt, &keys::letter(0, 1)), theme.error), "a wrong letter is red");
+    assert_eq!(element(&rt, &keys::letter(0, 1)).text.as_deref(), Some("h"), "and still shows what should have been typed");
 
     key(&mut rt, Key::Backspace);
     settle(&mut rt, 0.5);
-    assert!(close(ink(&rt, "0:1"), theme.sub));
+    assert!(close(ink(&rt, &keys::letter(0, 1)), theme.sub));
     assert_eq!(rt.state.session.input[0], ['t']);
 }
 
 #[test]
 fn extra_letters_appear_after_the_word_and_push_the_next_one_along() {
     let mut rt = app();
-    let before = element(&rt, "w1").target[0];
+    let before = element(&rt, &keys::word(1)).target[0];
     type_text(&mut rt, "thexx");
     settle(&mut rt, 0.6);
-    assert_eq!(element(&rt, "0:4").text.as_deref(), Some("x"));
-    assert!(close(ink(&rt, "0:4"), Theme::default_theme().error_extra));
-    assert!(element(&rt, "w1").target[0] > before + 10.0, "the next word made room");
+    assert_eq!(element(&rt, &keys::letter(0, 4)).text.as_deref(), Some("x"));
+    assert!(close(ink(&rt, &keys::letter(0, 4)), Theme::default_theme().error_extra));
+    assert!(element(&rt, &keys::word(1)).target[0] > before + 10.0, "the next word made room");
 }
 
 #[test]
@@ -150,14 +151,14 @@ fn command_chords_are_not_typed() {
 #[test]
 fn the_chrome_hides_while_typing_and_returns_after_a_pause() {
     let mut rt = app();
-    assert!(element(&rt, "mode-bar").opacity > 0.99);
+    assert!(element(&rt, keys::MODE_BAR).opacity > 0.99);
     type_text(&mut rt, "the ");
     settle(&mut rt, 0.6);
-    assert!(element(&rt, "mode-bar").opacity < 0.05, "the mode bar fades out while typing");
-    assert!(element(&rt, "live").opacity > 0.95, "the live numbers show instead");
+    assert!(element(&rt, keys::MODE_BAR).opacity < 0.05, "the mode bar fades out while typing");
+    assert!(element(&rt, keys::LIVE).opacity > 0.95, "the live numbers show instead");
 
     settle(&mut rt, 4.0);
-    assert!(element(&rt, "mode-bar").opacity > 0.95, "stop typing and it fades back");
+    assert!(element(&rt, keys::MODE_BAR).opacity > 0.95, "stop typing and it fades back");
     assert_eq!(rt.state.session.phase, Phase::Running, "the test is still running");
 }
 
@@ -168,11 +169,11 @@ fn tab_then_enter_starts_the_next_test_and_so_does_escape() {
     let first = words[0].clone();
     type_text(&mut rt, &first);
     settle(&mut rt, 0.6);
-    assert!(element(&rt, "reset").opacity < 0.05, "the reset button is hidden while typing");
+    assert!(element(&rt, keys::RESET).opacity < 0.05, "the reset button is hidden while typing");
     key(&mut rt, Key::Tab);
     settle(&mut rt, 0.6);
     assert_eq!(rt.state.session.phase, Phase::Running, "tab alone only focuses the reset button");
-    assert!(element(&rt, "reset").opacity > 0.95, "which it brings up");
+    assert!(element(&rt, keys::RESET).opacity > 0.95, "which it brings up");
 
     // Any other key drops the focus and is typed.
     type_text(&mut rt, " ");
@@ -208,26 +209,26 @@ fn finishing_the_words_shows_the_result() {
     let outcome = rt.state.outcome.as_ref().expect("a finished test has an outcome");
     assert_eq!(outcome.record.result.accuracy, 100.0);
     assert_eq!(outcome.record.result.chars.correct, 35);
-    assert!(has(&rt, "chart") && has(&rt, "bar0") && has(&rt, "chart-average"), "the word chart is there");
-    let shown = element(&rt, "result-wpm").text.unwrap_or_default();
+    assert!(has(&rt, keys::WORD_CHART) && has(&rt, &keys::word_bar(0)) && has(&rt, keys::CHART_AVERAGE), "the word chart is there");
+    let shown = element(&rt, keys::RESULT_WPM).text.unwrap_or_default();
     assert_eq!(shown, format!("{:.0}", outcome.record.result.wpm.round()));
-    assert_eq!(element(&rt, "result-mistakes").text.as_deref(), Some("0"));
+    assert_eq!(element(&rt, keys::RESULT_MISTAKES).text.as_deref(), Some("0"));
     assert_eq!(rt.state.history.results.len(), 1, "and it is in the history");
 
     // Pointing at an action names it; moving away clears the name.
-    let (x, y) = rt.find("watch-replay").expect("the replay action is there");
+    let (x, y) = rt.find(keys::WATCH_REPLAY).expect("the replay action is there");
     rt.pointer_move(x, y);
     settle(&mut rt, 0.1);
-    assert_eq!(element(&rt, "tooltip-text").text.as_deref(), Some("Watch the replay"));
+    assert_eq!(element(&rt, keys::TOOLTIP_TEXT).text.as_deref(), Some("Watch the replay"));
     rt.pointer_move(1.0, 1.0);
     settle(&mut rt, 0.4);
-    assert!(!has(&rt, "tooltip"), "moving away takes the label down");
+    assert!(!has(&rt, keys::TOOLTIP), "moving away takes the label down");
 
     key(&mut rt, Key::Tab);
     settle(&mut rt, 0.1);
     assert_eq!(rt.state.screen, Screen::Results, "tab on the results focuses \"next test\"");
-    assert!(element(&rt, "next-test").focused);
-    assert_eq!(element(&rt, "tooltip-text").text.as_deref(), Some("Next test"), "the focused icon is named under it");
+    assert!(element(&rt, keys::NEXT_TEST).focused);
+    assert_eq!(element(&rt, keys::TOOLTIP_TEXT).text.as_deref(), Some("Next test"), "the focused icon is named under it");
     key(&mut rt, Key::Enter);
     assert_eq!(rt.state.screen, Screen::Typing, "and enter starts the next test");
     assert_eq!(rt.state.session.phase, Phase::Idle);
@@ -253,16 +254,16 @@ fn a_time_test_ends_when_the_clock_runs_out() {
 #[test]
 fn lines_scroll_so_the_active_line_stays_in_the_middle() {
     let mut rt = app_with(|s| s.update_settings(|x| x.set_mode(Mode::Words(100))));
-    let words_top = element(&rt, "words").rect[1];
-    let line_height = element(&rt, "l1").target[1] - element(&rt, "l0").target[1];
+    let words_top = element(&rt, keys::WORDS).rect[1];
+    let line_height = element(&rt, &keys::line(1)).target[1] - element(&rt, &keys::line(0)).target[1];
     assert!(line_height > 20.0);
-    let first_line_y = element(&rt, "l0").target[1];
+    let first_line_y = element(&rt, &keys::line(0)).target[1];
     assert!((first_line_y - words_top).abs() < 0.5);
 
     // Type until the cursor is on the third line.
     let text: Vec<String> = rt.state.session.words.iter().map(|w| w.text()).collect();
     let mut typed = 0;
-    while typed < text.len() && !has(&rt, "l4") {
+    while typed < text.len() && !has(&rt, &keys::line(4)) {
         type_text(&mut rt, &text[typed]);
         key(&mut rt, Key::Text(" ".into()));
         typed += 1;
@@ -270,11 +271,11 @@ fn lines_scroll_so_the_active_line_stays_in_the_middle() {
     settle(&mut rt, 1.0);
     assert!(typed > 10, "it took a couple of lines of words: {typed}");
     // The line holding the cursor is the middle of the three visible ones.
-    let caret = rt.presented("caret").unwrap().0;
+    let caret = rt.presented(keys::CARET).unwrap().0;
     let middle = words_top + line_height;
     assert!((caret[1] - middle).abs() < line_height * 0.5, "caret y {} vs middle line {middle}", caret[1]);
     // And the first line has slid out above the block.
-    let gone = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("l0"));
+    let gone = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(&keys::line(0)));
     assert!(gone.is_none_or(|e| e.target[1] < words_top - 1.0 || e.exiting));
 }
 
@@ -296,7 +297,7 @@ fn the_caret_follows_real_glyph_positions_in_a_proportional_font() {
     for (j, c) in "illuminate".chars().enumerate() {
         key(&mut rt, Key::Text(c.to_string()));
         rt.frame(FRAME);
-        let caret = rt.presented("caret").unwrap().0;
+        let caret = rt.presented(keys::CARET).unwrap().0;
         let cell = element(&rt, &format!("0:{j}")).rect;
         let edge = cell[0] + cell[2];
         assert!((caret[0] + 1.5 - edge).abs() < 1.0, "after {c:?}: caret {} vs glyph edge {edge}", caret[0]);
@@ -313,13 +314,13 @@ fn with_motion_off_the_caret_lands_at_once() {
         })
     });
     key(&mut rt, Key::Text("t".into()));
-    let caret = element(&rt, "caret");
+    let caret = element(&rt, keys::CARET);
     assert!((caret.rect[0] - caret.target[0]).abs() < 0.5, "no spring: {:?} vs {:?}", caret.rect, caret.target);
 
     // With the default motion the same key leaves the caret mid-flight a frame later.
     let mut rt = app();
     key(&mut rt, Key::Text("t".into()));
-    let caret = element(&rt, "caret");
+    let caret = element(&rt, keys::CARET);
     assert!((caret.rect[0] - caret.target[0]).abs() > 1.0, "the caret springs: {:?} vs {:?}", caret.rect, caret.target);
 }
 
@@ -327,15 +328,15 @@ fn with_motion_off_the_caret_lands_at_once() {
 fn the_mode_bar_switches_mode_and_starts_a_new_test() {
     let mut rt = app_with(|_| {});
     assert_eq!(rt.state.settings.mode, Mode::Time(30));
-    press(&mut rt, "mode-words");
+    press(&mut rt, &keys::mode("words"));
     assert_eq!(rt.state.settings.mode, Mode::Words(25));
     assert_eq!(rt.state.session.words.len(), 25);
-    press(&mut rt, "words-10");
+    press(&mut rt, &keys::words(10));
     assert_eq!(rt.state.session.words.len(), 10);
-    press(&mut rt, "mode-time");
-    press(&mut rt, "time-60");
+    press(&mut rt, &keys::mode("time"));
+    press(&mut rt, &keys::time(60));
     assert_eq!(rt.state.settings.mode, Mode::Time(60));
-    press(&mut rt, "opt-punctuation");
+    press(&mut rt, keys::OPT_PUNCTUATION);
     assert!(rt.state.settings.punctuation);
     // The choice was saved.
     assert_eq!(rt.state.store.settings().mode, Mode::Time(60));
@@ -349,24 +350,24 @@ fn the_mode_bar_switches_mode_and_starts_a_new_test() {
 #[test]
 fn settings_change_the_theme_and_persist() {
     let mut rt = app();
-    press(&mut rt, "nav-settings");
+    press(&mut rt, keys::NAV_SETTINGS);
     assert_eq!(rt.state.screen, Screen::Settings);
     settle(&mut rt, 0.3);
-    press(&mut rt, "theme-paper");
+    press(&mut rt, &keys::theme("paper"));
     settle(&mut rt, 1.0);
     assert_eq!(rt.state.settings.theme, "paper");
-    assert!(close(element(&rt, "page").fill, rt.state.theme().bg), "the page took the theme's background");
+    assert!(close(element(&rt, keys::PAGE).fill, rt.state.theme().bg), "the page took the theme's background");
     assert!(!rt.state.theme().dark);
     assert_eq!(rt.state.store.settings().theme, "paper");
 
     // The rows further down are below the fold: bring them into view as a person would.
-    rt.update(|_, tx| tx.scroll_into_view("set-font-size"));
+    rt.update(|_, tx| tx.scroll_into_view(keys::setting("font-size")));
     settle(&mut rt, 1.0);
-    press(&mut rt, "font-larger");
+    press(&mut rt, keys::FONT_LARGER);
     assert_eq!(rt.state.settings.font_size, 30.0);
-    rt.update(|_, tx| tx.scroll_into_view("set-motion"));
+    rt.update(|_, tx| tx.scroll_into_view(keys::setting("motion")));
     settle(&mut rt, 1.0);
-    press(&mut rt, "motion-off");
+    press(&mut rt, &keys::option("motion", "off"));
     assert_eq!(rt.state.settings.motion, Motion::Off);
 
     key(&mut rt, Key::Escape);
@@ -376,33 +377,33 @@ fn settings_change_the_theme_and_persist() {
 #[test]
 fn typing_on_settings_searches_them_and_escape_clears_the_search() {
     let mut rt = app();
-    press(&mut rt, "nav-settings");
+    press(&mut rt, keys::NAV_SETTINGS);
     settle(&mut rt, 0.5);
-    assert!(has(&rt, "set-theme") && has(&rt, "set-sound"));
+    assert!(has(&rt, &keys::setting("theme")) && has(&rt, &keys::setting("sound")));
 
     // Typing with nothing focused lands in the search field.
     type_text(&mut rt, "caret");
     settle(&mut rt, 0.3);
     assert_eq!(rt.state.settings_query.text, "caret");
-    assert!(element(&rt, "settings-search").focused, "the search field took the keyboard");
-    assert!(has(&rt, "set-caret") && has(&rt, "set-caret-glow"));
-    assert!(!has(&rt, "set-theme") && !has(&rt, "set-sound"), "settings that do not match are hidden");
+    assert!(element(&rt, keys::SETTINGS_SEARCH).focused, "the search field took the keyboard");
+    assert!(has(&rt, &keys::setting("caret")) && has(&rt, &keys::setting("caret-glow")));
+    assert!(!has(&rt, &keys::setting("theme")) && !has(&rt, &keys::setting("sound")), "settings that do not match are hidden");
     assert_eq!(rt.state.session.phase, Phase::Idle, "nothing reached the test");
 
     // An option's label finds its setting, and the section heading comes with it.
     rt.update(|s, _| s.settings_query = rune::TextEdit::new("dvorak"));
     settle(&mut rt, 0.3);
-    assert!(has(&rt, "set-layout") && !has(&rt, "set-caret"));
+    assert!(has(&rt, &keys::setting("layout")) && !has(&rt, &keys::setting("caret")));
 
     rt.update(|s, _| s.settings_query = rune::TextEdit::new("zzzz"));
     settle(&mut rt, 0.3);
-    assert!(has(&rt, "settings-none"));
+    assert!(has(&rt, keys::SETTINGS_NONE));
 
     // Escape clears the search first, then leaves the field, then leaves the screen.
     key(&mut rt, Key::Escape);
     settle(&mut rt, 0.3);
     assert_eq!(rt.state.settings_query.text, "");
-    assert!(has(&rt, "set-theme"));
+    assert!(has(&rt, &keys::setting("theme")));
     assert_eq!(rt.state.screen, Screen::Settings);
     key(&mut rt, Key::Escape);
     key(&mut rt, Key::Escape);
@@ -412,33 +413,33 @@ fn typing_on_settings_searches_them_and_escape_clears_the_search() {
 #[test]
 fn the_settings_search_spans_the_page_and_stays_put_while_the_list_scrolls() {
     let mut rt = app();
-    press(&mut rt, "nav-settings");
+    press(&mut rt, keys::NAV_SETTINGS);
     settle(&mut rt, 1.0);
-    let box_before = drawn(&rt, "settings-search-box").0;
-    let rule = drawn(&rt, "set-word-list").0;
+    let box_before = drawn(&rt, keys::SETTINGS_SEARCH_BOX).0;
+    let rule = drawn(&rt, &keys::setting("word-list")).0;
     assert!((box_before[2] - rule[2]).abs() < 1.0, "as wide as the settings: {box_before:?} vs {rule:?}");
-    let reset_before = drawn(&rt, "set-reset").0;
+    let reset_before = drawn(&rt, &keys::setting("reset")).0;
 
-    rt.update(|_, tx| tx.scroll_into_view("set-reset"));
+    rt.update(|_, tx| tx.scroll_into_view(keys::setting("reset")));
     settle(&mut rt, 1.0);
-    assert!(drawn(&rt, "set-reset").0[1] < reset_before[1] - 100.0, "the list scrolled");
-    assert_eq!(drawn(&rt, "settings-search-box").0, box_before, "the search did not move");
+    assert!(drawn(&rt, &keys::setting("reset")).0[1] < reset_before[1] - 100.0, "the list scrolled");
+    assert_eq!(drawn(&rt, keys::SETTINGS_SEARCH_BOX).0, box_before, "the search did not move");
 }
 
 #[test]
 fn leaving_settings_forgets_the_search() {
     let mut rt = app();
-    press(&mut rt, "nav-settings");
+    press(&mut rt, keys::NAV_SETTINGS);
     settle(&mut rt, 0.5);
     type_text(&mut rt, "sound");
-    press(&mut rt, "nav-stats");
+    press(&mut rt, keys::NAV_STATS);
     assert_eq!(rt.state.settings_query.text, "");
 }
 
 #[test]
 fn the_on_screen_keyboard_is_off_by_default_and_follows_the_keys() {
     let rt = app();
-    assert!(!has(&rt, "keyboard"));
+    assert!(!has(&rt, keys::KEYBOARD));
     let mut rt = app_with(|s| {
         s.update_settings(|x| {
             x.set_mode(Mode::Custom);
@@ -446,17 +447,17 @@ fn the_on_screen_keyboard_is_off_by_default_and_follows_the_keys() {
             x.show_keyboard = true;
         })
     });
-    assert!(has(&rt, "keyboard"));
+    assert!(has(&rt, keys::KEYBOARD));
     let accent = Theme::default_theme().accent;
     // The next key is hinted before anything is typed.
-    assert!(element(&rt, "key-t").border_color.is_some_and(|c| close(c, accent)));
+    assert!(element(&rt, &keys::key_cap('t')).border_color.is_some_and(|c| close(c, accent)));
     key(&mut rt, Key::Text("t".into()));
     settle(&mut rt, 0.05);
-    let lit = element(&rt, "key-t").fill;
+    let lit = element(&rt, &keys::key_cap('t')).fill;
     assert!(lit.r > 0.5, "the pressed key lights: {lit:?}");
     settle(&mut rt, 0.5);
-    assert!(!close(element(&rt, "key-t").fill, accent), "and lets go");
-    assert!(element(&rt, "key-h").border_color.is_some_and(|c| close(c, accent)), "the hint moved on");
+    assert!(!close(element(&rt, &keys::key_cap('t')).fill, accent), "and lets go");
+    assert!(element(&rt, &keys::key_cap('h')).border_color.is_some_and(|c| close(c, accent)), "the hint moved on");
 }
 
 #[test]
@@ -469,10 +470,10 @@ fn a_new_best_is_announced() {
     });
     settle(&mut rt, 0.2);
     assert!(rt.state.outcome.as_ref().unwrap().pb.is_new_best());
-    assert!(has(&rt, "pb-badge"));
+    assert!(has(&rt, keys::PB_BADGE));
     settle(&mut rt, 1.0);
-    assert!(element(&rt, "pb-underline").rect[2] > 40.0);
-    assert!(!has(&rt, "spark0"));
+    assert!(element(&rt, keys::PB_UNDERLINE).rect[2] > 40.0);
+    assert!(!has(&rt, &keys::spark(0)));
 }
 
 fn command_p(rt: &mut Runtime<State>) {
@@ -484,20 +485,20 @@ fn command_p(rt: &mut Runtime<State>) {
 fn the_command_palette_runs_commands_from_the_keyboard() {
     let mut rt = app();
     command_p(&mut rt);
-    assert!(has(&rt, "palette"));
-    assert_eq!(rt.presented_focus_key(), Some("palette-input"), "the query field has the keyboard");
+    assert!(has(&rt, keys::PALETTE));
+    assert_eq!(rt.presented_focus_key(), Some(keys::PALETTE_INPUT), "the query field has the keyboard");
 
     // Typing goes to the query, not to the test underneath.
     type_text(&mut rt, "theme pap");
     assert_eq!(rt.state.palette_query.text, "theme pap");
     assert_eq!(rt.state.session.phase, Phase::Idle);
-    assert!(has(&rt, "cmd-theme: paper"));
-    assert!(!has(&rt, "cmd-theme: slate"));
+    assert!(has(&rt, &keys::command("theme: paper")));
+    assert!(!has(&rt, &keys::command("theme: slate")));
 
     key(&mut rt, Key::Enter);
     settle(&mut rt, 0.5);
     assert_eq!(rt.state.settings.theme, "paper");
-    assert!(!has(&rt, "palette"), "running a command closes the palette");
+    assert!(!has(&rt, keys::PALETTE), "running a command closes the palette");
 
     // And the keyboard is back with the test.
     type_text(&mut rt, "t");
@@ -520,22 +521,22 @@ fn the_palette_moves_with_arrows_and_closes_with_escape() {
     command_p(&mut rt);
     key(&mut rt, Key::Escape);
     settle(&mut rt, 0.5);
-    assert!(!has(&rt, "palette"));
+    assert!(!has(&rt, keys::PALETTE));
     assert_eq!(rt.state.settings.mode, Mode::Time(30), "escape changes nothing");
 }
 
 #[test]
 fn custom_text_is_edited_in_a_dialog_and_becomes_the_test() {
     let mut rt = app_with(|_| {});
-    press(&mut rt, "mode-custom");
-    press(&mut rt, "custom-edit");
+    press(&mut rt, &keys::mode("custom"));
+    press(&mut rt, keys::CUSTOM_EDIT);
     settle(&mut rt, 0.3);
-    assert!(has(&rt, "custom-text-dialog"));
+    assert!(has(&rt, keys::CUSTOM_TEXT_DIALOG));
     type_text(&mut rt, "hello brave new world");
     assert_eq!(rt.state.custom_edit.text, "hello brave new world");
-    press(&mut rt, "custom-save");
+    press(&mut rt, keys::CUSTOM_SAVE);
     settle(&mut rt, 0.5);
-    assert!(!has(&rt, "custom-text-dialog"));
+    assert!(!has(&rt, keys::CUSTOM_TEXT_DIALOG));
     assert_eq!(rt.state.settings.custom_text, "hello brave new world");
     assert_eq!(rt.state.session.words.len(), 4);
     assert_eq!(rt.state.store.settings().custom_text, "hello brave new world");
@@ -546,53 +547,53 @@ fn custom_text_is_edited_in_a_dialog_and_becomes_the_test() {
 #[test]
 fn a_theme_can_be_imported_from_json_and_bad_json_says_why() {
     let mut rt = app();
-    press(&mut rt, "nav-settings");
+    press(&mut rt, keys::NAV_SETTINGS);
     settle(&mut rt, 0.3);
-    rt.update(|_, tx| tx.scroll_into_view("theme-import"));
+    rt.update(|_, tx| tx.scroll_into_view(keys::THEME_IMPORT));
     settle(&mut rt, 1.0);
-    press(&mut rt, "theme-import");
+    press(&mut rt, keys::THEME_IMPORT);
     settle(&mut rt, 0.3);
     type_text(&mut rt, "{ nope");
-    press(&mut rt, "import-save");
-    assert!(has(&rt, "theme-import-error"));
-    assert!(has(&rt, "theme-import-dialog"), "the dialog stays open on an error");
+    press(&mut rt, keys::IMPORT_SAVE);
+    assert!(has(&rt, keys::THEME_IMPORT_ERROR));
+    assert!(has(&rt, keys::THEME_IMPORT_DIALOG), "the dialog stays open on an error");
 
     rt.update(|s, _| {
         s.import_edit = rune::TextEdit::new(r##"{"name":"Mint","light":{"bg":"#f2fbf6","text":"#10231a","accent":"#0f9d68"}}"##)
     });
     rt.frame(FRAME);
-    press(&mut rt, "import-save");
+    press(&mut rt, keys::IMPORT_SAVE);
     settle(&mut rt, 0.8);
-    assert!(!has(&rt, "theme-import-dialog"));
+    assert!(!has(&rt, keys::THEME_IMPORT_DIALOG));
     assert_eq!(rt.state.settings.theme, "mint");
-    assert!(has(&rt, "theme-mint"));
+    assert!(has(&rt, &keys::theme("mint")));
     assert!(rt.state.store.custom_themes().is_some_and(|json| json.contains("Mint")), "and it is saved");
 
-    press(&mut rt, "theme-remove-mint");
+    press(&mut rt, &keys::theme_remove("mint"));
     settle(&mut rt, 0.5);
     assert_eq!(rt.state.settings.theme, "navy", "removing the active theme falls back to the default");
-    assert!(!has(&rt, "theme-mint"));
+    assert!(!has(&rt, &keys::theme("mint")));
 }
 
 #[test]
 fn the_stats_screen_shows_history_bests_and_the_heatmap() {
     let mut rt = app_with(|s| typhra::demo::seed_history(s, 12));
-    press(&mut rt, "nav-stats");
+    press(&mut rt, keys::NAV_STATS);
     settle(&mut rt, 0.5);
     assert_eq!(rt.state.screen, Screen::Stats);
-    for key in ["summary", "bests", "trends", "heatmap", "history", "key-a"] {
+    for key in [keys::SUMMARY, keys::BESTS, keys::TRENDS, keys::HEATMAP, keys::HISTORY, &keys::key_cap('a')] {
         assert!(has(&rt, key), "missing {key}");
     }
-    assert_eq!(element(&rt, "sum-tests").label.as_deref().or(Some("")).map(|_| ()), Some(()));
+    assert_eq!(element(&rt, keys::SUM_TESTS).label.as_deref().or(Some("")).map(|_| ()), Some(()));
     let texts: Vec<String> = rt.elements().into_iter().filter_map(|e| e.text).collect();
     assert!(texts.iter().any(|t| t == "12"), "the test count is shown");
     assert!(texts.iter().any(|t| t.contains("english 200")), "history rows name their test");
 
     // An empty history explains itself instead of showing empty charts.
     let mut rt = app();
-    press(&mut rt, "nav-stats");
+    press(&mut rt, keys::NAV_STATS);
     settle(&mut rt, 0.3);
-    assert!(has(&rt, "stats-empty"));
+    assert!(has(&rt, keys::STATS_EMPTY));
 }
 
 #[test]
@@ -604,22 +605,22 @@ fn a_replay_types_the_test_again_and_returns_to_the_result() {
     }
     settle(&mut rt, 1.5);
     let duration = rt.state.outcome.as_ref().unwrap().record.result.duration;
-    press(&mut rt, "watch-replay");
+    press(&mut rt, keys::WATCH_REPLAY);
     assert_eq!(rt.state.screen, Screen::Typing);
-    assert!(has(&rt, "replay-bar"));
+    assert!(has(&rt, keys::REPLAY_BAR));
     assert!(rt.state.session.events.len() <= 1, "the text starts over");
 
     settle(&mut rt, duration * 0.5);
     let midway = rt.state.session.events.len();
     assert!(midway > 5 && midway < 43, "halfway through, about half the keys are in: {midway}");
-    press(&mut rt, "replay-4x");
+    press(&mut rt, &keys::replay_speed(4.0));
     settle(&mut rt, duration + 1.5);
     assert_eq!(rt.state.screen, Screen::Results, "it ends back on the result");
     assert!(rt.state.replay.is_none());
     assert_eq!(rt.state.history.results.len(), 1, "and nothing new was recorded");
 
     // A key during a replay stops it.
-    press(&mut rt, "watch-replay");
+    press(&mut rt, keys::WATCH_REPLAY);
     settle(&mut rt, 0.3);
     key(&mut rt, Key::Text("x".into()));
     assert_eq!(rt.state.screen, Screen::Results);
@@ -637,10 +638,10 @@ fn a_glowing_theme_lights_the_typed_line_and_nothing_crackles() {
         })
     };
     let mut rt = custom("rune");
-    assert!(!has(&rt, "trail"), "nothing glows before the test starts");
+    assert!(!has(&rt, keys::TRAIL), "nothing glows before the test starts");
     type_text(&mut rt, "thx");
     rt.frame(FRAME);
-    assert!(has(&rt, "trail"), "the typed line glows");
+    assert!(has(&rt, keys::TRAIL), "the typed line glows");
     // The old loud effects are gone: no zap on a mistake, no word flash, no lamp or flame.
     for gone in ["zap", "flash", "lamp", "flame"] {
         assert!(!has(&rt, gone), "{gone}");
@@ -649,7 +650,7 @@ fn a_glowing_theme_lights_the_typed_line_and_nothing_crackles() {
     let mut rt = custom("slate");
     type_text(&mut rt, "thx");
     rt.frame(FRAME);
-    assert!(!has(&rt, "trail"), "a plain theme's typed letters don't glow");
+    assert!(!has(&rt, keys::TRAIL), "a plain theme's typed letters don't glow");
 }
 
 #[test]
@@ -674,9 +675,9 @@ fn no_effect_reaches_the_letters_still_to_be_typed() {
         });
         type_text(&mut rt, "the quick bx");
         settle(&mut rt, 0.6);
-        let caret = rt.presented("caret").unwrap().0;
-        let word = element(&rt, "w2").rect;
-        let window = element(&rt, "trail-window").rect;
+        let caret = rt.presented(keys::CARET).unwrap().0;
+        let word = element(&rt, &keys::word(2)).rect;
+        let window = element(&rt, keys::TRAIL_WINDOW).rect;
         let id = &rt.state.theme().id;
         assert!(window[0] + window[2] <= caret[0] + caret[2] + 0.5, "{id}: the light stops at the caret: {window:?} vs {caret:?}");
         assert!(
@@ -704,25 +705,25 @@ fn the_pace_ghost_races_at_the_personal_best() {
         typhra::demo::finish(s, typhra::demo::Typist::flawless(60.0));
         s.new_test();
     });
-    assert!(!has(&rt, "ghost"), "nothing moves before the test starts");
+    assert!(!has(&rt, keys::GHOST), "nothing moves before the test starts");
     let first = rt.state.session.words[0].text();
     type_text(&mut rt, &first[..1]);
     settle(&mut rt, 1.0);
-    let early = rt.presented("ghost").expect("the ghost runs once the test does").0[0];
+    let early = rt.presented(keys::GHOST).expect("the ghost runs once the test does").0[0];
     settle(&mut rt, 1.0);
-    let later = rt.presented("ghost").unwrap().0[0];
+    let later = rt.presented(keys::GHOST).unwrap().0[0];
     // About 60 WPM is five characters a second: several character widths in a second.
-    let cell = element(&rt, "0:0").rect[2];
+    let cell = element(&rt, &keys::letter(0, 0)).rect[2];
     let travelled = (later - early) / cell;
     assert!((3.5..7.0).contains(&travelled), "the ghost moved {travelled:.1} characters in a second");
-    assert!(element(&rt, "ghost").inert, "and it never takes the pointer");
+    assert!(element(&rt, keys::GHOST).inert, "and it never takes the pointer");
 
     // With no best to race, or with the setting off, there is no ghost.
     let mut rt = app_with(|s| s.update_settings(|x| x.pace_ghost = true));
     let first = rt.state.session.words[0].text();
     type_text(&mut rt, &first[..1]);
     settle(&mut rt, 0.5);
-    assert!(!has(&rt, "ghost"));
+    assert!(!has(&rt, keys::GHOST));
 }
 
 #[test]
@@ -754,24 +755,24 @@ fn keycaps_are_plastic_on_a_theme_that_says_so() {
         })
     };
     let rt = keyboard("rune");
-    assert!(has(&rt, "plastic-a") && has(&rt, "plastic-space"));
+    assert!(has(&rt, &keys::plastic('a')) && has(&rt, &keys::plastic(' ')));
     let rt = keyboard("navy");
-    assert!(has(&rt, "key-a") && !has(&rt, "plastic-a"));
+    assert!(has(&rt, &keys::key_cap('a')) && !has(&rt, &keys::plastic('a')));
 }
 
 #[test]
 fn changing_a_built_in_theme_makes_an_edited_copy() {
     let mut rt = app_with(|s| s.update_settings(|x| x.theme = "rune".into()));
-    press(&mut rt, "nav-settings");
+    press(&mut rt, keys::NAV_SETTINGS);
     settle(&mut rt, 0.5);
-    rt.update(|_, tx| tx.scroll_into_view("set-typed-letters"));
+    rt.update(|_, tx| tx.scroll_into_view(keys::setting("typed-letters")));
     settle(&mut rt, 1.0);
 
     // Choosing what the preset already has changes nothing.
-    press(&mut rt, "ignition-glow");
+    press(&mut rt, &keys::option("ignition", "glow"));
     assert_eq!(rt.state.settings.theme, "rune");
 
-    press(&mut rt, "ignition-plain");
+    press(&mut rt, &keys::option("ignition", "plain"));
     assert_eq!(rt.state.settings.theme, "rune-edited", "the change went to a copy");
     assert_eq!(rt.state.theme().name, "Rune (edited)");
     assert_eq!(rt.state.theme().ignition, Ignition::Plain);
@@ -779,9 +780,9 @@ fn changing_a_built_in_theme_makes_an_edited_copy() {
     assert_eq!(rune.ignition, Ignition::Glow, "the preset is as it was");
 
     // The next change edits the same copy, and it is all saved.
-    rt.update(|_, tx| tx.scroll_into_view("set-mistakes"));
+    rt.update(|_, tx| tx.scroll_into_view(keys::setting("mistakes")));
     settle(&mut rt, 1.0);
-    press(&mut rt, "mistakes-underline");
+    press(&mut rt, &keys::option("mistakes", "underline"));
     assert_eq!(rt.state.theme().error_fx, ErrorFx::Underline);
     assert_eq!(rt.state.settings.theme, "rune-edited");
     assert_eq!(rt.state.themes.iter().filter(|t| t.custom).count(), 1);
@@ -791,14 +792,14 @@ fn changing_a_built_in_theme_makes_an_edited_copy() {
     assert_eq!(stored[0].surface, Surface::Grain, "what was not changed is kept");
 
     // A colour opens a picker; it changes the copy too.
-    rt.update(|_, tx| tx.scroll_into_view("set-colours"));
+    rt.update(|_, tx| tx.scroll_into_view(keys::setting("colours")));
     settle(&mut rt, 1.0);
-    press(&mut rt, "color-accent");
-    assert!(has(&rt, "color-picker"));
+    press(&mut rt, &keys::colour("accent"));
+    assert!(has(&rt, keys::COLOR_PICKER));
     rt.state.tweak_theme(Tweak::Color(typhra::theme::ColorSlot::Accent, rune::oklch(0.6, 0.2, 260.0)));
     rt.frame(FRAME);
     assert_eq!(rt.state.settings.theme, "rune-edited");
-    assert!(has(&rt, "color-picker"), "the picker stays open while you edit");
+    assert!(has(&rt, keys::COLOR_PICKER), "the picker stays open while you edit");
 }
 
 #[test]
@@ -808,36 +809,36 @@ fn the_selection_pill_follows_the_chosen_mode() {
         let (p, c) = (element(rt, pill).target, element(rt, chip).target);
         (p[0] - c[0]).abs() < 1.0 && (p[2] - c[2]).abs() < 1.0
     };
-    assert!(inside(&rt, "mode-selected", "mode-time"));
-    assert!(inside(&rt, "param-selected", "time-30"));
-    press(&mut rt, "mode-words");
+    assert!(inside(&rt, &keys::selected(keys::MODE_GROUP), "mode-time"));
+    assert!(inside(&rt, &keys::selected(keys::PARAM_GROUP), "time-30"));
+    press(&mut rt, &keys::mode("words"));
     settle(&mut rt, 1.0);
-    assert!(inside(&rt, "mode-selected", "mode-words"), "the pill moved to the new mode");
-    assert!(inside(&rt, "param-selected", "words-25"));
+    assert!(inside(&rt, &keys::selected(keys::MODE_GROUP), "mode-words"), "the pill moved to the new mode");
+    assert!(inside(&rt, &keys::selected(keys::PARAM_GROUP), "words-25"));
     // Zen has no parameter to choose, so no second pill.
-    press(&mut rt, "mode-zen");
+    press(&mut rt, &keys::mode("zen"));
     settle(&mut rt, 1.0);
-    assert!(!has(&rt, "param-selected"));
+    assert!(!has(&rt, &keys::selected(keys::PARAM_GROUP)));
     // The pill is decoration: it never takes the press meant for the chip under it.
-    assert!(element(&rt, "mode-selected").inert);
+    assert!(element(&rt, &keys::selected(keys::MODE_GROUP)).inert);
 }
 
 #[test]
 fn glass_gets_a_mesh_background_and_a_frosted_mode_bar() {
     let themed = |theme: &'static str| app_with(move |s| s.update_settings(|x| x.theme = theme.into()));
     let rt = themed("glass");
-    assert!(has(&rt, "mesh"));
-    assert!(element(&rt, "mode-bar").backdrop_blur > 1.0, "the mode bar frosts what is behind it");
+    assert!(has(&rt, keys::MESH));
+    assert!(element(&rt, keys::MODE_BAR).backdrop_blur > 1.0, "the mode bar frosts what is behind it");
 
     // With GPU effects paused there is nothing behind it to frost, and on a flat theme never.
     let mut rt = themed("glass");
     rt.update(|s, _| s.gpu_paused = true);
     rt.frame(FRAME);
-    assert!(!has(&rt, "mesh"));
-    assert_eq!(element(&rt, "mode-bar").backdrop_blur, 0.0);
+    assert!(!has(&rt, keys::MESH));
+    assert_eq!(element(&rt, keys::MODE_BAR).backdrop_blur, 0.0);
     let rt = themed("slate");
-    assert!(!has(&rt, "mesh"));
-    assert_eq!(element(&rt, "mode-bar").backdrop_blur, 0.0);
+    assert!(!has(&rt, keys::MESH));
+    assert_eq!(element(&rt, keys::MODE_BAR).backdrop_blur, 0.0);
 }
 
 #[test]
@@ -861,17 +862,17 @@ fn a_new_best_counts_up_before_the_big_celebration() {
     assert!(rt.state.outcome.as_ref().unwrap().pb.is_new_best());
     assert_eq!(rt.state.outcome.as_ref().unwrap().stage, 0);
     settle(&mut rt, 0.15);
-    let first: u32 = element(&rt, "result-wpm").text.unwrap().parse().unwrap();
+    let first: u32 = element(&rt, keys::RESULT_WPM).text.unwrap().parse().unwrap();
     settle(&mut rt, 0.25);
     let outcome = rt.state.outcome.as_ref().unwrap();
-    let later: u32 = element(&rt, "result-wpm").text.unwrap().parse().unwrap();
+    let later: u32 = element(&rt, keys::RESULT_WPM).text.unwrap().parse().unwrap();
     assert!(0 < first && first < later && later < outcome.record.result.wpm.round() as u32);
     settle(&mut rt, 0.55);
-    assert!(has(&rt, "pb-badge") && has(&rt, "spark0"));
-    assert!(has(&rt, "pb-underline"));
+    assert!(has(&rt, keys::PB_BADGE) && has(&rt, &keys::spark(0)));
+    assert!(has(&rt, keys::PB_UNDERLINE));
     settle(&mut rt, 2.0);
     // The headline landed where the results put it, showing the real number.
-    let shown = element(&rt, "result-wpm");
+    let shown = element(&rt, keys::RESULT_WPM);
     assert_eq!(shown.text.unwrap_or_default(), format!("{:.0}", rt.state.outcome.as_ref().unwrap().record.result.wpm.round()));
     assert!((shown.rect[0] - shown.target[0]).abs() < 0.5 && (shown.rect[1] - shown.target[1]).abs() < 0.5);
 }
@@ -956,7 +957,7 @@ fn practise_the_slow_words_starts_a_drill_from_the_last_result() {
         settle(&mut rt, 0.05);
     }
     settle(&mut rt, 2.0);
-    press(&mut rt, "practise-slow");
+    press(&mut rt, keys::PRACTISE_SLOW);
     assert_eq!(rt.state.screen, Screen::Typing);
     assert_eq!(rt.state.session.mode, Mode::Custom, "a drill never counts towards a best");
     let drill: Vec<String> = rt.state.session.words.iter().map(|w| w.text()).collect();
@@ -996,9 +997,9 @@ fn the_logo_takes_you_home_to_practice() {
     let mut rt = app();
     rt.state.go(Screen::Stats);
     settle(&mut rt, 1.0);
-    press(&mut rt, "logo");
+    press(&mut rt, keys::LOGO);
     assert_eq!(rt.state.screen, Screen::Typing);
-    assert_eq!(element(&rt, "logo").role, "link");
+    assert_eq!(element(&rt, keys::LOGO).role, "link");
 }
 
 #[test]
@@ -1011,8 +1012,8 @@ fn the_restart_button_starts_a_new_test() {
     // The buttons hide while a test runs; Tab brings them up.
     key(&mut rt, Key::Tab);
     settle(&mut rt, 0.6);
-    assert_eq!(element(&rt, "reset").label.as_deref(), Some("Restart"));
-    press(&mut rt, "reset");
+    assert_eq!(element(&rt, keys::RESET).label.as_deref(), Some("Restart"));
+    press(&mut rt, keys::RESET);
     assert_eq!(rt.state.session.phase, Phase::Idle);
     assert_ne!(words(&rt), first, "with new words");
 }
@@ -1028,7 +1029,7 @@ fn repeat_this_test_on_the_results_loads_the_same_words() {
     }
     assert_eq!(rt.state.screen, Screen::Results);
     settle(&mut rt, 1.0);
-    press(&mut rt, "repeat-test");
+    press(&mut rt, keys::REPEAT_TEST);
     assert_eq!(rt.state.screen, Screen::Typing);
     assert_eq!(rt.state.session.phase, Phase::Idle, "nothing typed yet");
     assert_eq!(words(&rt), taken, "the same words as the test just taken");
@@ -1044,48 +1045,55 @@ fn hover(rt: &mut Runtime<State>, button: &str) {
 fn a_pointed_icon_plays_its_move_and_again_each_time() {
     let mut rt = app();
     settle(&mut rt, 0.5);
-    assert!(has(&rt, "nav-stats-icon"), "at rest it is the still drawing");
-    let place = drawn(&rt, "nav-stats-icon").0;
-    hover(&mut rt, "nav-stats");
-    assert!(has(&rt, "nav-stats-icon-1") && !has(&rt, "nav-stats-icon"), "pointed at, it is the drawing that moves");
-    assert_eq!(drawn(&rt, "nav-stats-icon-1").0, place, "in the same place: the parts move, not the icon");
-    assert_eq!(rt.presented_pose("nav-stats-icon-1").map(|p| (p.scale(), p.rotation())), Some((1.0, 0.0)), "and neither grown nor turned");
+    assert!(has(&rt, &keys::icon(keys::NAV_STATS)), "at rest it is the still drawing");
+    let place = drawn(&rt, &keys::icon(keys::NAV_STATS)).0;
+    hover(&mut rt, keys::NAV_STATS);
+    assert!(
+        has(&rt, &keys::icon_playing(keys::NAV_STATS, 1)) && !has(&rt, &keys::icon(keys::NAV_STATS)),
+        "pointed at, it is the drawing that moves"
+    );
+    assert_eq!(drawn(&rt, &keys::icon_playing(keys::NAV_STATS, 1)).0, place, "in the same place: the parts move, not the icon");
+    assert_eq!(
+        rt.presented_pose(&keys::icon_playing(keys::NAV_STATS, 1)).map(|p| (p.scale(), p.rotation())),
+        Some((1.0, 0.0)),
+        "and neither grown nor turned"
+    );
     // Leaving early lets the move finish; the still drawing is back once it has.
     rt.pointer_move(1.0, 1.0);
     settle(&mut rt, 0.05);
-    assert!(has(&rt, "nav-stats-icon-1"), "the move is not cut short");
+    assert!(has(&rt, &keys::icon_playing(keys::NAV_STATS, 1)), "the move is not cut short");
     settle(&mut rt, 1.2);
-    hover(&mut rt, "nav-settings");
-    assert!(has(&rt, "nav-stats-icon") && has(&rt, "nav-settings-icon-1"));
-    hover(&mut rt, "nav-stats");
-    assert!(has(&rt, "nav-stats-icon-2"), "pointing at it again plays the move again");
+    hover(&mut rt, keys::NAV_SETTINGS);
+    assert!(has(&rt, &keys::icon(keys::NAV_STATS)) && has(&rt, &keys::icon_playing(keys::NAV_SETTINGS, 1)));
+    hover(&mut rt, keys::NAV_STATS);
+    assert!(has(&rt, &keys::icon_playing(keys::NAV_STATS, 2)), "pointing at it again plays the move again");
 }
 
 #[test]
 fn with_motion_off_icons_do_not_move() {
     let mut rt = app_with(|s| s.update_settings(|x| x.motion = Motion::Off));
     settle(&mut rt, 0.5);
-    hover(&mut rt, "nav-stats");
+    hover(&mut rt, keys::NAV_STATS);
     settle(&mut rt, 0.8);
-    assert!(has(&rt, "nav-stats-icon") && !has(&rt, "nav-stats-icon-1"));
-    assert_eq!(element(&rt, "tooltip-text").text.as_deref(), Some("Stats"), "but it is still named");
+    assert!(has(&rt, &keys::icon(keys::NAV_STATS)) && !has(&rt, &keys::icon_playing(keys::NAV_STATS, 1)));
+    assert_eq!(element(&rt, keys::TOOLTIP_TEXT).text.as_deref(), Some("Stats"), "but it is still named");
 }
 
 #[test]
 fn the_menu_is_icons_named_when_focused() {
     let mut rt = app();
     settle(&mut rt, 0.2);
-    assert!(!has(&rt, "tooltip"), "nothing is named at rest");
+    assert!(!has(&rt, keys::TOOLTIP), "nothing is named at rest");
     // The reset button, then the logo, then the menu.
     for _ in 0..3 {
         key(&mut rt, Key::Tab);
     }
     settle(&mut rt, 0.2);
-    assert!(element(&rt, "nav-test").focused);
-    assert_eq!(element(&rt, "tooltip-text").text.as_deref(), Some("Practice"));
+    assert!(element(&rt, keys::NAV_TEST).focused);
+    assert_eq!(element(&rt, keys::TOOLTIP_TEXT).text.as_deref(), Some("Practice"));
     key(&mut rt, Key::Tab);
     settle(&mut rt, 0.2);
-    assert_eq!(element(&rt, "tooltip-text").text.as_deref(), Some("Stats"));
+    assert_eq!(element(&rt, keys::TOOLTIP_TEXT).text.as_deref(), Some("Stats"));
 }
 
 #[test]
@@ -1109,25 +1117,25 @@ fn drawn(rt: &Runtime<State>, key: &str) -> ([f32; 4], f32) {
 fn a_screen_comes_in_from_the_side_it_sits_on_in_the_menu() {
     let mut rt = app();
     settle(&mut rt, 0.2);
-    press(&mut rt, "nav-settings");
+    press(&mut rt, keys::NAV_SETTINGS);
     assert_eq!(rt.state.screen, Screen::Settings);
     settle(&mut rt, 0.12);
     // Settings is to the right of Practice: it starts a little to the right and see-through.
-    let ([x, ..], opacity) = drawn(&rt, "settings");
+    let ([x, ..], opacity) = drawn(&rt, keys::SETTINGS);
     assert!(x > 1.0, "still travelling in from the right: {x}");
     assert!(opacity < 0.9, "still fading in: {opacity}");
     settle(&mut rt, 1.0);
-    let ([x, ..], opacity) = drawn(&rt, "settings");
+    let ([x, ..], opacity) = drawn(&rt, keys::SETTINGS);
     assert!(x.abs() < 0.5 && opacity > 0.99, "at rest in its place: {x}, {opacity}");
-    assert!(!has(&rt, "typing"), "the old screen is gone");
+    assert!(!has(&rt, keys::TYPING), "the old screen is gone");
 
     // Stats is to the left of Settings, so it comes in from the left, with its heading.
-    press(&mut rt, "nav-stats");
+    press(&mut rt, keys::NAV_STATS);
     settle(&mut rt, 0.12);
-    assert!(drawn(&rt, "stats-empty").0[0] < element(&rt, "stats-empty").target[0] - 1.0);
-    assert!(drawn(&rt, "title-stats").1 < 0.9);
+    assert!(drawn(&rt, keys::STATS_EMPTY).0[0] < element(&rt, keys::STATS_EMPTY).target[0] - 1.0);
+    assert!(drawn(&rt, keys::TITLE_STATS).1 < 0.9);
     settle(&mut rt, 1.0);
-    assert!(drawn(&rt, "title-stats").1 > 0.99);
+    assert!(drawn(&rt, keys::TITLE_STATS).1 > 0.99);
 }
 
 #[test]
@@ -1140,26 +1148,26 @@ fn the_timed_result_is_stationary_while_the_chart_reveals() {
     }
     assert_eq!(rt.state.screen, Screen::Results);
     settle(&mut rt, 0.05);
-    let ([_, y, ..], opacity) = drawn(&rt, "results");
-    assert!((y - element(&rt, "results").target[1]).abs() < 0.5 && opacity > 0.99);
+    let ([_, y, ..], opacity) = drawn(&rt, keys::RESULTS);
+    assert!((y - element(&rt, keys::RESULTS).target[1]).abs() < 0.5 && opacity > 0.99);
     // The chart waits for the typing screen to go, then its bars come up left to right.
     let height = |rt: &Runtime<State>, key: &str| drawn(rt, key).0[3];
-    assert_eq!(height(&rt, "bar0"), 0.0);
+    assert_eq!(height(&rt, &keys::word_bar(0)), 0.0);
     settle(&mut rt, 0.17);
-    assert!(height(&rt, "bar0") > 0.0, "the first bar is on its way up");
-    assert_eq!(height(&rt, "bar3"), 0.0, "the last has not started");
-    let (x, y) = rt.find("next-test").unwrap();
+    assert!(height(&rt, &keys::word_bar(0)) > 0.0, "the first bar is on its way up");
+    assert_eq!(height(&rt, &keys::word_bar(3)), 0.0, "the last has not started");
+    let (x, y) = rt.find(keys::NEXT_TEST).unwrap();
     rt.pointer_move(x, y);
     settle(&mut rt, 0.3);
-    assert_eq!(element(&rt, "tooltip-text").text.as_deref(), Some("Next test"), "pointing at an action names it mid-reveal");
+    assert_eq!(element(&rt, keys::TOOLTIP_TEXT).text.as_deref(), Some("Next test"), "pointing at an action names it mid-reveal");
     settle(&mut rt, 0.8);
-    for bar in ["bar0", "bar3"] {
-        assert!((height(&rt, bar) - element(&rt, bar).target[3]).abs() < 0.5, "{bar} settles at its height");
+    for bar in [keys::word_bar(0), keys::word_bar(3)] {
+        assert!((height(&rt, &bar) - element(&rt, &bar).target[3]).abs() < 0.5, "{bar} settles at its height");
     }
-    let average = drawn(&rt, "chart-average").0[2];
-    assert!((average - element(&rt, "chart").target[2]).abs() < 0.5, "the average line is ruled all the way across");
-    assert!(drawn(&rt, "chart-average-label").1 > 0.99);
-    press(&mut rt, "next-test");
+    let average = drawn(&rt, keys::CHART_AVERAGE).0[2];
+    assert!((average - element(&rt, keys::WORD_CHART).target[2]).abs() < 0.5, "the average line is ruled all the way across");
+    assert!(drawn(&rt, keys::CHART_AVERAGE_LABEL).1 > 0.99);
+    press(&mut rt, keys::NEXT_TEST);
     let first_key = rt.state.session.expected().unwrap();
     key(&mut rt, Key::Text(first_key.to_string()));
     assert_eq!(rt.state.session.phase, Phase::Running);
@@ -1174,18 +1182,18 @@ fn a_screen_changed_from_the_command_palette_still_comes_in() {
     key(&mut rt, Key::Enter);
     assert_eq!(rt.state.screen, Screen::Settings);
     settle(&mut rt, 0.12);
-    assert!(drawn(&rt, "settings").1 < 0.9, "fading in, though the palette's commits are instant");
+    assert!(drawn(&rt, keys::SETTINGS).1 < 0.9, "fading in, though the palette's commits are instant");
 }
 
 #[test]
 fn with_motion_off_screens_cut() {
     let mut rt = app_with(|s| s.update_settings(|x| x.motion = Motion::Off));
     settle(&mut rt, 0.2);
-    press(&mut rt, "nav-settings");
+    press(&mut rt, keys::NAV_SETTINGS);
     rt.frame(FRAME);
-    let ([x, ..], opacity) = drawn(&rt, "settings");
+    let ([x, ..], opacity) = drawn(&rt, keys::SETTINGS);
     assert!(x.abs() < 0.5 && opacity > 0.99, "there at once: {x}, {opacity}");
-    assert!(rt.presented("typing").is_none_or(|(_, opacity)| opacity < 0.01), "and the old screen is not");
+    assert!(rt.presented(keys::TYPING).is_none_or(|(_, opacity)| opacity < 0.01), "and the old screen is not");
 }
 
 fn double_press(rt: &mut Runtime<State>, key: &str) {
@@ -1203,9 +1211,9 @@ fn edited_rune_in_settings() -> Runtime<State> {
         s.update_settings(|x| x.theme = "rune".into());
         s.tweak_theme(Tweak::Ignition(Ignition::Plain));
     });
-    press(&mut rt, "nav-settings");
+    press(&mut rt, keys::NAV_SETTINGS);
     settle(&mut rt, 0.5);
-    rt.update(|_, tx| tx.scroll_into_view("set-theme"));
+    rt.update(|_, tx| tx.scroll_into_view(keys::setting("theme")));
     settle(&mut rt, 1.0);
     rt
 }
@@ -1214,13 +1222,13 @@ fn edited_rune_in_settings() -> Runtime<State> {
 fn double_clicking_your_own_theme_renames_it_in_place() {
     let mut rt = edited_rune_in_settings();
     // Built-in themes keep their name: a double-click only chooses them.
-    double_press(&mut rt, "theme-neon");
-    assert!(!rt.state.renaming_theme && !has(&rt, "theme-rename"));
-    press(&mut rt, "theme-rune-edited");
+    double_press(&mut rt, &keys::theme("neon"));
+    assert!(!rt.state.renaming_theme && !has(&rt, keys::THEME_RENAME));
+    press(&mut rt, &keys::theme("rune-edited"));
 
-    double_press(&mut rt, "theme-rune-edited");
+    double_press(&mut rt, &keys::theme("rune-edited"));
     settle(&mut rt, 0.1);
-    assert!(has(&rt, "theme-rename"), "the swatch's label became a field");
+    assert!(has(&rt, keys::THEME_RENAME), "the swatch's label became a field");
     assert_eq!(rt.state.theme_name.text, "Rune (edited)");
     for _ in 0.."(edited)".len() {
         key(&mut rt, Key::Backspace);
@@ -1230,14 +1238,14 @@ fn double_clicking_your_own_theme_renames_it_in_place() {
     assert_eq!(rt.state.theme().name, "Rune (edited)", "nothing changes until Enter");
     key(&mut rt, Key::Enter);
     settle(&mut rt, 0.1);
-    assert!(!rt.state.renaming_theme && !has(&rt, "theme-rename"));
+    assert!(!rt.state.renaming_theme && !has(&rt, keys::THEME_RENAME));
     assert_eq!(rt.state.theme().name, "Rune by night");
     assert_eq!(rt.state.settings.theme, "rune-edited", "the id stays, so nothing loses track of it");
     let stored = Theme::custom_from_json(&rt.state.store.custom_themes().unwrap(), &Theme::builtin());
     assert_eq!((stored[0].id.as_str(), stored[0].name.as_str()), ("rune-edited", "Rune by night"));
 
     // Escape puts the name back and stays on settings.
-    double_press(&mut rt, "theme-rune-edited");
+    double_press(&mut rt, &keys::theme("rune-edited"));
     settle(&mut rt, 0.1);
     type_text(&mut rt, "zzz");
     key(&mut rt, Key::Escape);
@@ -1246,7 +1254,7 @@ fn double_clicking_your_own_theme_renames_it_in_place() {
     assert_eq!(rt.state.theme().name, "Rune by night");
 
     // A name in use keeps the field open after Enter and says why.
-    double_press(&mut rt, "theme-rune-edited");
+    double_press(&mut rt, &keys::theme("rune-edited"));
     settle(&mut rt, 0.1);
     for _ in 0.."Rune by night".len() {
         key(&mut rt, Key::Backspace);
@@ -1256,7 +1264,7 @@ fn double_clicking_your_own_theme_renames_it_in_place() {
     assert!(rt.state.renaming_theme, "still open to fix it");
     assert!(rt.state.notice.as_ref().is_some_and(|(message, _)| message.contains("already called")));
     // Clicking away gives up on it.
-    press(&mut rt, "nav-settings");
+    press(&mut rt, keys::NAV_SETTINGS);
     settle(&mut rt, 0.1);
     assert!(!rt.state.renaming_theme);
     assert_eq!(rt.state.theme().name, "Rune by night");
@@ -1273,7 +1281,7 @@ fn the_palette_can_rename_your_own_theme() {
     key(&mut rt, Key::Enter);
     settle(&mut rt, 0.5);
     assert_eq!(rt.state.screen, Screen::Settings);
-    assert!(has(&rt, "theme-rename"));
+    assert!(has(&rt, keys::THEME_RENAME));
     type_text(&mut rt, " 2");
     key(&mut rt, Key::Enter);
     assert_eq!(rt.state.theme().name, "Rune (edited) 2");
@@ -1302,11 +1310,11 @@ fn copying_a_theme_as_json_brings_it_back_through_import() {
         s.rename_theme("Frost").unwrap();
     });
     rt.use_clipboard(&clipboard);
-    press(&mut rt, "nav-settings");
+    press(&mut rt, keys::NAV_SETTINGS);
     settle(&mut rt, 0.5);
-    rt.update(|_, tx| tx.scroll_into_view("set-theme"));
+    rt.update(|_, tx| tx.scroll_into_view(keys::setting("theme")));
     settle(&mut rt, 1.0);
-    press(&mut rt, "theme-copy");
+    press(&mut rt, keys::THEME_COPY);
     settle(&mut rt, 0.1);
     let json = clipboard.text().expect("the theme is on the clipboard").to_string();
     assert!(rt.state.notice.as_ref().is_some_and(|(message, _)| message.contains("copied")));
@@ -1337,44 +1345,44 @@ fn a_word_bar_springs_up_and_names_its_word_when_pointed_at() {
     // The first bar's turn comes once the typing screen has gone, and then it is on its way
     // up, not there in one jump.
     settle(&mut rt, 0.24);
-    let ([_, _, _, h], _) = drawn(&rt, "bar0");
-    let full = element(&rt, "bar0").target[3];
+    let ([_, _, _, h], _) = drawn(&rt, &keys::word_bar(0));
+    let full = element(&rt, &keys::word_bar(0)).target[3];
     assert!(full > 0.0 && h > 0.0 && h < full - 0.5, "mid-rise: drawn {h} of {full}");
     settle(&mut rt, 1.5);
-    let ([_, _, _, h], _) = drawn(&rt, "bar0");
-    assert!((h - element(&rt, "bar0").target[3]).abs() < 0.5, "and it settles at its height");
+    let ([_, _, _, h], _) = drawn(&rt, &keys::word_bar(0));
+    assert!((h - element(&rt, &keys::word_bar(0)).target[3]).abs() < 0.5, "and it settles at its height");
 
     // Pointing at a bar names its word over it; the next bar along takes over the label.
-    let (x, y) = rt.find("bar-hover1").expect("the bar has a hover zone");
+    let (x, y) = rt.find(&keys::word_bar_hover(1)).expect("the bar has a hover zone");
     rt.pointer_move(x, y);
     settle(&mut rt, 0.3);
-    assert_eq!(element(&rt, "bar-tooltip-title").text.as_deref(), Some("quick"));
-    let detail = element(&rt, "bar-tooltip-detail").text.unwrap_or_default();
+    assert_eq!(element(&rt, keys::BAR_TOOLTIP_TITLE).text.as_deref(), Some("quick"));
+    let detail = element(&rt, keys::BAR_TOOLTIP_DETAIL).text.unwrap_or_default();
     assert!(detail.contains("wpm") && detail.contains("no mistakes"), "{detail}");
-    let (x, y) = rt.find("bar-hover2").unwrap();
+    let (x, y) = rt.find(&keys::word_bar_hover(2)).unwrap();
     rt.pointer_move(x, y);
     settle(&mut rt, 0.3);
-    assert_eq!(element(&rt, "bar-tooltip-title").text.as_deref(), Some("brown"));
+    assert_eq!(element(&rt, keys::BAR_TOOLTIP_TITLE).text.as_deref(), Some("brown"));
     assert!(rt.state.bar_tip.as_ref().is_some_and(|t| t.index == 2));
     rt.pointer_move(1.0, 1.0);
     settle(&mut rt, 0.4);
-    assert!(rt.state.bar_tip.is_none() && !has(&rt, "bar-tooltip"), "moving away takes the label down");
+    assert!(rt.state.bar_tip.is_none() && !has(&rt, keys::BAR_TOOLTIP), "moving away takes the label down");
 }
 
 #[test]
 fn a_trend_bar_gives_its_test_when_pointed_at() {
     let mut rt = app_with(|s| typhra::demo::seed_history(s, 12));
-    press(&mut rt, "nav-stats");
+    press(&mut rt, keys::NAV_STATS);
     settle(&mut rt, 1.2);
-    let (x, y) = rt.find("trend-wpm-hover3").expect("the trend bar has a hover zone");
+    let (x, y) = rt.find(&keys::trend_hover(keys::TREND_WPM, 3)).expect("the trend bar has a hover zone");
     rt.pointer_move(x, y);
     settle(&mut rt, 0.3);
-    let title = element(&rt, "bar-tooltip-title").text.unwrap_or_default();
+    let title = element(&rt, keys::BAR_TOOLTIP_TITLE).text.unwrap_or_default();
     assert!(title.ends_with(" wpm"), "{title}");
-    let detail = element(&rt, "bar-tooltip-detail").text.unwrap_or_default();
+    let detail = element(&rt, keys::BAR_TOOLTIP_DETAIL).text.unwrap_or_default();
     assert!(detail.contains("% accurate"), "{detail}");
-    let (x, y) = rt.find("trend-acc-hover3").unwrap();
+    let (x, y) = rt.find(&keys::trend_hover(keys::TREND_ACC, 3)).unwrap();
     rt.pointer_move(x, y);
     settle(&mut rt, 0.3);
-    assert!(element(&rt, "bar-tooltip-title").text.unwrap_or_default().ends_with("% accurate"));
+    assert!(element(&rt, keys::BAR_TOOLTIP_TITLE).text.unwrap_or_default().ends_with("% accurate"));
 }

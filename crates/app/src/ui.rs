@@ -9,6 +9,7 @@ use rune::{Color, Cursor, El, Icon, Spring, TextStyle, Transition, el, row, text
 use rune_kit::Kit;
 use typhra_core::{IconStyle, Motion};
 
+use crate::keys;
 use crate::state::State;
 use crate::theme::Theme;
 
@@ -140,9 +141,9 @@ impl Look {
         let (plays, started) = s.icon_plays.get(key).copied().unwrap_or_default();
         let playing = self.moves() && plays > 0 && (pointed || s.clock - started < crate::icons::MOVE_SECONDS);
         let icon = if playing {
-            rune::icon(glyph.moving(self.icons), icon_size).key(format!("{key}-icon-{plays}"))
+            rune::icon(glyph.moving(self.icons), icon_size).key(keys::icon_playing(key, plays))
         } else {
-            self.icon(glyph, icon_size).key(format!("{key}-icon"))
+            self.icon(glyph, icon_size).key(keys::icon(key))
         };
         let icon = icon.transition(Transition::none()).color(if pointed { self.t.text } else { ink }).motion(self.spring(PLATE_MOTION));
         self.tab_stop(row())
@@ -273,7 +274,7 @@ impl Look {
             })
             .child(
                 el().pin(Some(0.0), None, Some(0.0), Some(0.0)).h(2.0).fill(self.t.text).inert().child(
-                    el().key("accent-line")
+                    el().key(keys::ACCENT_LINE)
                         .h(2.0)
                         .w_frac(if state.hovered_link == Some(key) || state.focused_link == Some(key) { 1.0 } else { 0.0 })
                         .fill(self.t.accent)
@@ -318,13 +319,13 @@ impl Look {
         if selected {
             // Pinned, so it takes no room in the row, and first, so the label is drawn over it.
             let mut pill = el()
-                .key(format!("{group}-selected"))
+                .key(keys::selected(group))
                 .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                 .radius(7.0)
                 .fill(self.selected_fill())
                 .inert();
             if self.moves() {
-                pill = pill.matched(format!("{group}-selected")).matched_in_place().matched_motion(self.spring(Spring::new(0.26, 0.14)));
+                pill = pill.matched(keys::selected(group)).matched_in_place().matched_motion(self.spring(Spring::new(0.26, 0.14)));
             }
             chip = chip.child(pill);
         }
