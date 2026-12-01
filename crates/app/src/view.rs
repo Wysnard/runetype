@@ -102,7 +102,7 @@ fn footer(s: &State, look: &Look) -> El {
 /// The name of the icon button under the pointer (or else the one with keyboard focus), in a
 /// small label just under it. None while nothing is pointed at, or while a test runs.
 fn tooltip(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
-    let (key, name) = s.hovered.as_ref().or(s.focused.as_ref())?;
+    let (key, name) = s.pointer.hovered.as_ref().or(s.pointer.focused.as_ref())?;
     if s.chrome_hidden && !s.has_focus {
         return None;
     }
@@ -134,7 +134,7 @@ fn tooltip(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
 /// The numbers of the chart bar under the pointer, in a label just over it: a strong first
 /// line and a quiet second. It moves at once from bar to bar as the pointer runs along a chart.
 fn bar_tooltip(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
-    let tip = s.bar_tip.as_ref()?;
+    let tip = s.pointer.bar_tip.as_ref()?;
     cx.layout_size(&tip.anchor)?;
     let label = col()
         .key(keys::BAR_TOOLTIP)

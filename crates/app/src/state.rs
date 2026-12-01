@@ -9,7 +9,8 @@ use crate::fx::Heat;
 use crate::keys;
 use crate::route::{self, Link};
 use crate::theme::{ColorSlot, Theme, Tweak};
-use crate::{fonts, platform};
+use crate::theme_library::ThemeLibrary;
+use crate::{fonts, history_table, platform};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Screen {
@@ -126,6 +127,26 @@ pub struct Shake {
     pub left: bool,
 }
 
+/// What the pointer and the keyboard focus are on, for the hover underlines and the labels that
+/// float over icon buttons and chart bars. A new screen starts with nothing pointed at; only the
+/// count of each icon's plays carries on, so its next move still differs from the last.
+#[derive(Clone, Debug, Default)]
+pub struct Pointer {
+    pub hovered_link: Option<&'static str>,
+    pub focused_link: Option<&'static str>,
+    /// The icon button under the pointer, and the one with keyboard focus, as (key, name): a
+    /// label under it names it (`view::tooltip`), since icon buttons carry no text of their own.
+    pub hovered: Option<(String, String)>,
+    pub focused: Option<(String, String)>,
+    /// For each icon button (by key) that has been hovered or focused: how many times, and
+    /// when on the frame clock the last time began. Each time, its icon plays its move
+    /// (`Look::icon_button`).
+    pub icon_plays: std::collections::HashMap<String, (u32, f64)>,
+    /// The chart bar under the pointer: it stays lit while the rest dim, and a label over it
+    /// gives its numbers (`view::bar_tooltip`).
+    pub bar_tip: Option<BarTip>,
+}
+
 /// How long the chrome stays hidden after the last key of a running test.
 const HIDE_UI_FOR: f64 = 2.5;
 /// Custom mode's text when the user hasn't pasted any.
@@ -145,7 +166,8 @@ pub struct State {
     /// Per-key stats over the stored history; rebuilt when a result is added.
     pub heatmap: Heatmap,
     pub store: Store,
-    pub themes: Vec<Theme>,
+    /// Every theme on offer, and the user's own as stored.
+    pub themes: ThemeLibrary,
     /// Word lists the user added as data files, beside the built-in ones.
     pub word_lists: Vec<WordList>,
     pub outcome: Option<Outcome>,
@@ -162,19 +184,7 @@ pub struct State {
     /// Whether a control has keyboard focus. Tab moves it, Enter presses what it is on, and
     /// typing drops it so the keys reach the test again.
     pub has_focus: bool,
-    pub hovered_link: Option<&'static str>,
-    pub focused_link: Option<&'static str>,
-    /// The icon button under the pointer, and the one with keyboard focus, as (key, name): a
-    /// label under it names it (`view::tooltip`), since icon buttons carry no text of their own.
-    pub hovered: Option<(String, String)>,
-    pub focused: Option<(String, String)>,
-    /// For each icon button (by key) that has been hovered or focused: how many times, and
-    /// when on the frame clock the last time began. Each time, its icon plays its move
-    /// (`Look::icon_button`).
-    pub icon_plays: std::collections::HashMap<String, (u32, f64)>,
-    /// The chart bar under the pointer: it stays lit while the rest dim, and a label over it
-    /// gives its numbers (`view::bar_tooltip`).
-    pub bar_tip: Option<BarTip>,
+    pub pointer: Pointer,
     /// Whether the chrome is hidden right now; `poll` keeps it in step with [`State::focused`].
     pub chrome_hidden: bool,
     pub heat: Heat,
@@ -283,11 +293,7 @@ impl State {
     pub fn with_store(store: Store, seed: u64) -> State {
         let settings = store.settings();
         let history = store.history();
-        let mut themes = Theme::builtin();
-        if let Some(json) = store.custom_themes() {
-            let custom = Theme::custom_from_json(&json, &themes);
-            themes.extend(custom);
-        }
+        let themes = ThemeLibrary::load(&store);
         let word_lists = store.word_lists();
         let heatmap = history.heatmap();
         let session = TestSession::zen(Default::default());
@@ -315,12 +321,7 @@ impl State {
             last_key: f64::NEG_INFINITY,
             tab_armed: false,
             has_focus: false,
-            hovered_link: None,
-            focused_link: None,
-            hovered: None,
-            icon_plays: Default::default(),
-            focused: None,
-            bar_tip: None,
+            pointer: Pointer::default(),
             chrome_hidden: false,
             heat: Heat::default(),
             shake: None,
@@ -369,11 +370,10 @@ impl State {
         if current.icons == typhra_core::IconStyle::Round {
             return;
         }
-        let mut copy = current.copy_for_editing(&self.themes);
+        let mut copy = current.copy_for_editing(self.themes.as_slice());
         copy.icons = typhra_core::IconStyle::Round;
         let (id, name) = (copy.id.clone(), copy.name.clone());
-        let saved = self.store_custom_theme(&id, Some(copy.to_value()));
-        self.themes.push(copy);
+        let saved = self.themes.add(&self.store, copy);
         self.update_settings(|s| s.theme = id);
         match saved {
             Err(error) => self.notify(format!("Your round icons are in use but were not saved: {error}")),
@@ -386,7 +386,7 @@ impl State {
 
     /// The active theme; an unknown id (a removed custom theme) falls back to the default.
     pub fn theme(&self) -> &Theme {
-        self.themes.iter().find(|t| t.id == self.settings.theme).unwrap_or(&self.themes[0])
+        self.themes.active(&self.settings.theme)
     }
 
     /// The key sound to play: the chosen pack, or the theme's own when the setting is "theme".
@@ -656,14 +656,14 @@ impl State {
     /// Records that the icon button `button` (key, name) became, or stopped being, hovered or
     /// focused: `slot` picks which. Turning off clears the slot only if it still holds that
     /// button (another one may already have taken it).
-    pub(crate) fn point_at(&mut self, slot: fn(&mut State) -> &mut Option<(String, String)>, button: &(String, String), on: bool) {
+    pub(crate) fn point_at(&mut self, slot: fn(&mut Pointer) -> &mut Option<(String, String)>, button: &(String, String), on: bool) {
+        let pointer = &mut self.pointer;
         if on {
-            *slot(self) = Some(button.clone());
-            let clock = self.clock;
-            let plays = self.icon_plays.entry(button.0.clone()).or_default();
-            *plays = (plays.0.wrapping_add(1), clock);
-        } else if slot(self).as_ref().is_some_and(|(k, _)| *k == button.0) {
-            *slot(self) = None;
+            *slot(pointer) = Some(button.clone());
+            let plays = pointer.icon_plays.entry(button.0.clone()).or_default();
+            *plays = (plays.0.wrapping_add(1), self.clock);
+        } else if slot(pointer).as_ref().is_some_and(|(k, _)| *k == button.0) {
+            *slot(pointer) = None;
         }
     }
 
@@ -671,11 +671,11 @@ impl State {
     /// comes through here, so the view always knows which way the new one enters.
     pub(crate) fn show(&mut self, screen: Screen) {
         if screen != self.screen {
-            self.hovered_link = None;
-            self.focused_link = None;
-            self.hovered = None;
-            self.focused = None;
-            self.bar_tip = None;
+            self.pointer.hovered_link = None;
+            self.pointer.focused_link = None;
+            self.pointer.hovered = None;
+            self.pointer.focused = None;
+            self.pointer.bar_tip = None;
             if self.screen == Screen::Settings {
                 self.settings_query = TextEdit::new("");
             }
@@ -802,7 +802,7 @@ impl State {
 
     /// Rebuilds the history table's row order for its current sort.
     pub fn resort_table(&mut self) {
-        self.table_rows = crate::view::stats::sorted_rows(&self.history, self.table.sort());
+        self.table_rows = history_table::sorted_rows(&self.history, self.table.sort());
     }
 
     pub fn notify(&mut self, message: impl Into<String>) {
@@ -823,24 +823,13 @@ impl State {
 
     /// Adds a theme from pasted JSON and switches to it.
     pub fn import_theme(&mut self, json: &str) -> Result<(), String> {
-        let mut theme = Theme::from_json(json)?;
-        if self.themes.iter().any(|t| t.id == theme.id && !t.custom) {
-            return Err(format!("\"{}\" is the name of a built-in theme; give yours another name", theme.name));
-        }
-        theme.custom = true;
-        let id = theme.id.clone();
-        let name = theme.name.clone();
-        self.themes.retain(|t| t.id != id);
-        self.themes.push(theme);
+        let imported = self.themes.import(&self.store, json)?;
         self.sync_fonts();
-        // Keep the document as pasted, so a theme round-trips exactly and can carry fields
-        // this version doesn't read.
-        let doc = serde_json::from_str(json).map_err(|e| e.to_string())?;
-        match self.store_custom_theme(&id, Some(doc)) {
+        match imported.saved {
             Err(error) => self.notify(format!("The theme is in use but was not saved: {error}")),
-            Ok(()) => self.notify(format!("Theme \"{name}\" added")),
+            Ok(()) => self.notify(format!("Theme \"{}\" added", imported.name)),
         }
-        self.update_settings(|s| s.theme = id);
+        self.update_settings(|s| s.theme = imported.id);
         Ok(())
     }
 
@@ -849,41 +838,18 @@ impl State {
     /// that, so the preset is always there to go back to.
     pub fn tweak_theme(&mut self, tweak: Tweak) {
         let current = self.theme().clone();
-        let mut probe = current.clone();
-        tweak.apply(&mut probe);
-        if probe == current {
-            // Choosing what is already chosen changes nothing, and makes no copy.
-            return;
-        }
-        let mut edited = if current.custom { current.clone() } else { current.copy_for_editing(&self.themes) };
-        tweak.apply(&mut edited);
-        let id = edited.id.clone();
-        match self.themes.iter_mut().find(|t| t.id == id) {
-            Some(theme) => *theme = edited.clone(),
-            None => self.themes.push(edited.clone()),
-        }
-        // Write the look over the stored document, keeping any fields this version doesn't read.
-        let mut doc = self.stored_themes().into_iter().find(|v| Theme::from_value(v).is_ok_and(|t| t.id == id)).unwrap_or_default();
-        if !doc.is_object() {
-            doc = serde_json::json!({});
-        }
-        let fresh = edited.to_value();
-        for (key, value) in fresh.as_object().into_iter().flatten() {
-            match (doc.get_mut(key), value) {
-                (Some(serde_json::Value::Object(old)), serde_json::Value::Object(new)) => old.extend(new.clone()),
-                _ => doc[key] = value.clone(),
-            }
-        }
-        if let Err(error) = self.store_custom_theme(&id, Some(doc)) {
+        // Choosing what is already chosen changes nothing, and makes no copy.
+        let Some(edited) = self.themes.tweak(&self.store, &current, tweak) else { return };
+        if let Err(error) = edited.saved {
             self.notify(format!("The change is in use but was not saved: {error}"));
         } else if !current.custom {
             self.notify(format!("Your changes are in a copy, \"{}\": {} is unchanged", edited.name, current.name));
         }
         // Changing the look is a decision, like choosing a theme: it lifts the automatic pause.
         self.gpu_paused = false;
-        if self.settings.theme != id {
+        if self.settings.theme != edited.id {
             let editing = self.color_edit;
-            self.update_settings(|s| s.theme = id);
+            self.update_settings(|s| s.theme = edited.id);
             self.color_edit = editing;
         }
     }
@@ -891,32 +857,7 @@ impl State {
     /// Renames the active theme, which must be the user's own. Its id stays as it is, so the
     /// settings that point at it and the saved document still match.
     pub fn rename_theme(&mut self, name: &str) -> Result<(), String> {
-        let name = name.trim();
-        let current = self.theme().clone();
-        if !current.custom {
-            return Err(format!("{} is built in and keeps its name", current.name));
-        }
-        if name.is_empty() {
-            return Err("A theme needs a name.".to_owned());
-        }
-        if self.themes.iter().any(|t| t.id != current.id && t.name.eq_ignore_ascii_case(name)) {
-            return Err(format!("Another theme is already called \"{name}\"."));
-        }
-        if name == current.name {
-            return Ok(());
-        }
-        let id = current.id.clone();
-        if let Some(theme) = self.themes.iter_mut().find(|t| t.id == id) {
-            theme.name = name.to_owned();
-        }
-        let mut doc = self.stored_themes().into_iter().find(|v| Theme::from_value(v).is_ok_and(|t| t.id == id)).unwrap_or_default();
-        if !doc.is_object() {
-            doc = self.theme().to_value();
-        }
-        doc["name"] = name.into();
-        // Pinned: without it the id would follow the new name the next time the theme loads.
-        doc["id"] = id.clone().into();
-        self.store_custom_theme(&id, Some(doc))
+        self.themes.rename(&self.store, &self.settings.theme, name)
     }
 
     /// Turns the active theme's swatch into a name field, when the theme is the user's own.
@@ -954,10 +895,7 @@ impl State {
     /// document (with any fields this version doesn't read), otherwise every colour and look
     /// setting written out.
     pub fn theme_json(&self) -> String {
-        let theme = self.theme();
-        let stored = theme.custom.then(|| self.stored_themes().into_iter().find(|v| Theme::from_value(v).is_ok_and(|t| t.id == theme.id)));
-        let doc = stored.flatten().unwrap_or_else(|| theme.to_value());
-        serde_json::to_string_pretty(&doc).unwrap_or_default()
+        ThemeLibrary::json(&self.store, self.theme())
     }
 
     /// Copies the active theme's JSON to the clipboard and says whether it worked.
@@ -971,11 +909,8 @@ impl State {
 
     /// Removes an imported or edited theme; the default takes over if it was in use.
     pub fn remove_theme(&mut self, id: &str) {
-        if !self.themes.iter().any(|t| t.id == id && t.custom) {
-            return;
-        }
-        self.themes.retain(|t| t.id != id);
-        if let Err(error) = self.store_custom_theme(id, None) {
+        let Some(removed) = self.themes.remove(&self.store, id) else { return };
+        if let Err(error) = removed {
             self.notify(format!("The theme was not removed from storage: {error}"));
         }
         if self.settings.theme == id {
@@ -983,18 +918,5 @@ impl State {
         }
         // A font only this theme named is deleted with it.
         self.sync_fonts();
-    }
-
-    /// The user's theme documents as stored.
-    fn stored_themes(&self) -> Vec<serde_json::Value> {
-        self.store.custom_themes().and_then(|json| serde_json::from_str(&json).ok()).unwrap_or_default()
-    }
-
-    /// Saves the user's themes with `id`'s document replaced by `doc`, or removed.
-    fn store_custom_theme(&self, id: &str, doc: Option<serde_json::Value>) -> Result<(), String> {
-        let mut stored = self.stored_themes();
-        stored.retain(|v| Theme::from_value(v).map_or(true, |t| t.id != id));
-        stored.extend(doc);
-        self.store.save_custom_themes(&serde_json::Value::Array(stored).to_string()).map_err(|e| e.to_string())
     }
 }

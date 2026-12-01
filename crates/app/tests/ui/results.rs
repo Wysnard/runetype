@@ -235,8 +235,8 @@ fn a_word_bar_springs_up_and_names_its_word_when_pointed_at() {
     rt.pointer_move(x, y);
     settle(&mut rt, 0.3);
     assert_eq!(element(&rt, keys::BAR_TOOLTIP_TITLE).text.as_deref(), Some("brown"));
-    assert!(rt.state.bar_tip.as_ref().is_some_and(|t| t.index == 2));
+    assert!(rt.state.pointer.bar_tip.as_ref().is_some_and(|t| t.index == 2));
     rt.pointer_move(1.0, 1.0);
     settle(&mut rt, 0.4);
-    assert!(rt.state.bar_tip.is_none() && !has(&rt, keys::BAR_TOOLTIP), "moving away takes the label down");
+    assert!(rt.state.pointer.bar_tip.is_none() && !has(&rt, keys::BAR_TOOLTIP), "moving away takes the label down");
 }
