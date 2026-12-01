@@ -197,10 +197,13 @@ pub fn clock(s: &State, look: &Look) -> El {
 }
 
 /// The thin line along the top edge: time used in a time test, text done otherwise. Zen has
-/// no end, so it has no line.
+/// no end, so it has no line. Off unless the progress bar setting is on.
 pub fn time_line(s: &State, look: &Look) -> El {
     let session = &s.session;
-    let shown = s.screen == crate::state::Screen::Typing && session.phase == Phase::Running && session.mode != Mode::Zen;
+    let shown = s.settings.show_progress_bar
+        && s.screen == crate::state::Screen::Typing
+        && session.phase == Phase::Running
+        && session.mode != Mode::Zen;
     let now = s.replay.as_ref().map_or(s.clock, |replay| replay.time(s.clock));
     let done = if shown { session.progress(now).clamp(0.0, 1.0) as f32 } else { 0.0 };
     el().key("time-line")

@@ -214,6 +214,8 @@ pub struct Settings {
     pub show_keyboard: bool,
     pub keyboard_layout: KeyboardLayout,
     pub show_live_wpm: bool,
+    /// The thin line along the top edge that fills as a test runs.
+    pub show_progress_bar: bool,
     pub allow_skip: bool,
     /// Mistakes are not coloured while typing.
     pub blind: bool,
@@ -248,6 +250,7 @@ impl Default for Settings {
             show_keyboard: false,
             keyboard_layout: KeyboardLayout::Qwerty,
             show_live_wpm: false,
+            show_progress_bar: false,
             allow_skip: false,
             blind: false,
             stop_on_error: StopOnError::Off,

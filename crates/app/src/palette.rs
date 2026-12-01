@@ -34,6 +34,7 @@ pub enum Action {
     AllowSkip,
     WeakKeys,
     LiveWpm,
+    ProgressBar,
     PaceGhost,
     Go(Screen),
     NewTest,
@@ -114,6 +115,7 @@ pub fn commands(s: &State) -> Vec<Command> {
     add("allow skipping words".into(), on_off(x.allow_skip), Action::AllowSkip);
     add("weak keys practice".into(), on_off(x.weak_keys), Action::WeakKeys);
     add("live speed".into(), on_off(x.show_live_wpm), Action::LiveWpm);
+    add("progress bar".into(), on_off(x.show_progress_bar), Action::ProgressBar);
     add("pace ghost".into(), on_off(x.pace_ghost), Action::PaceGhost);
     add("go to: test".into(), "", Action::Go(Screen::Typing));
     add("go to: stats".into(), "", Action::Go(Screen::Stats));
@@ -212,6 +214,7 @@ pub fn run(s: &mut State, action: Action, tx: &mut Tx) {
         Action::AllowSkip => s.update_settings(|x| x.allow_skip = !x.allow_skip),
         Action::WeakKeys => s.update_settings(|x| x.weak_keys = !x.weak_keys),
         Action::LiveWpm => s.update_settings(|x| x.show_live_wpm = !x.show_live_wpm),
+        Action::ProgressBar => s.update_settings(|x| x.show_progress_bar = !x.show_progress_bar),
         Action::PaceGhost => s.update_settings(|x| x.pace_ghost = !x.pace_ghost),
         Action::Go(screen) => s.go(screen),
         Action::NewTest => s.new_test(),
