@@ -10,6 +10,7 @@ use std::time::Duration;
 use rune::{Key, KeyEvent, Tx};
 use typhra_core::{Key as TestKey, Mode, Phase};
 
+use crate::keys;
 use crate::sound::Tap;
 use crate::state::{Overlay, Screen, Shake, State};
 use crate::{fonts, palette, replay};
@@ -47,11 +48,11 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             Screen::Typing => {
                 // The button hides while a test runs: bring it up, then focus it.
                 s.tab_armed = true;
-                tx.focus_when_shown("reset", true);
+                tx.focus_when_shown(keys::RESET, true);
                 return true;
             }
             Screen::Results => {
-                tx.focus("next-test", true);
+                tx.focus(keys::NEXT_TEST, true);
                 return true;
             }
             Screen::Stats | Screen::Settings => {}
@@ -118,7 +119,7 @@ fn settings_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Escape if !s.settings_query.text.is_empty() => s.settings_query = rune::TextEdit::new(""),
         _ => return false,
     }
-    tx.focus("settings-search", false);
+    tx.focus(keys::SETTINGS_SEARCH, false);
     // The list narrows in place; nothing should slide.
     tx.instant();
     true

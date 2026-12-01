@@ -9,6 +9,7 @@ use rune::{Color, Cursor, El, Icon, Spring, TextStyle, Transition, el, row, text
 use rune_kit::Kit;
 use typhra_core::{IconStyle, Motion};
 
+use crate::keys;
 use crate::state::State;
 use crate::theme::Theme;
 
@@ -131,18 +132,18 @@ impl Look {
         (box_size, icon_size): (f32, f32),
     ) -> El {
         let is = |slot: &Option<(String, String)>| slot.as_ref().is_some_and(|(k, _)| k == key);
-        let pointed = is(&s.hovered) || is(&s.focused);
+        let pointed = is(&s.pointer.hovered) || is(&s.pointer.focused);
         let on_hover = (key.to_owned(), label.to_owned());
         let on_focus = on_hover.clone();
         // The drawing that moves plays from the moment an element first shows it, so each play
         // is a new element. It stays up until the move has had time to end, even if the pointer
         // has left, and then the icon at rest takes its place, which looks the same.
-        let (plays, started) = s.icon_plays.get(key).copied().unwrap_or_default();
+        let (plays, started) = s.pointer.icon_plays.get(key).copied().unwrap_or_default();
         let playing = self.moves() && plays > 0 && (pointed || s.clock - started < crate::icons::MOVE_SECONDS);
         let icon = if playing {
-            rune::icon(glyph.moving(self.icons), icon_size).key(format!("{key}-icon-{plays}"))
+            rune::icon(glyph.moving(self.icons), icon_size).key(keys::icon_playing(key, plays))
         } else {
-            self.icon(glyph, icon_size).key(format!("{key}-icon"))
+            self.icon(glyph, icon_size).key(keys::icon(key))
         };
         let icon = icon.transition(Transition::none()).color(if pointed { self.t.text } else { ink }).motion(self.spring(PLATE_MOTION));
         self.tab_stop(row())
@@ -157,8 +158,8 @@ impl Look {
             .motion(self.spring(PLATE_MOTION))
             .press_fill(self.t.text.alpha(0.14))
             .press_scale(if self.moves() { ICON_PRESSED } else { 1.0 })
-            .on_hover_change(move |s: &mut State, inside, _tx: &mut rune::Tx| s.point_at(|s| &mut s.hovered, &on_hover, inside))
-            .on_focus_change(move |s: &mut State, focused, _tx: &mut rune::Tx| s.point_at(|s| &mut s.focused, &on_focus, focused))
+            .on_hover_change(move |s: &mut State, inside, _tx: &mut rune::Tx| s.point_at(|p| &mut p.hovered, &on_hover, inside))
+            .on_focus_change(move |s: &mut State, focused, _tx: &mut rune::Tx| s.point_at(|p| &mut p.focused, &on_focus, focused))
             .child(icon)
     }
 
@@ -259,25 +260,25 @@ impl Look {
             .cursor(Cursor::Pointer)
             .on_hover_change(move |s: &mut State, inside, _| {
                 if inside {
-                    s.hovered_link = Some(key)
-                } else if s.hovered_link == Some(key) {
-                    s.hovered_link = None
+                    s.pointer.hovered_link = Some(key)
+                } else if s.pointer.hovered_link == Some(key) {
+                    s.pointer.hovered_link = None
                 }
             })
             .on_focus_change(move |s: &mut State, focused, _| {
                 if focused {
-                    s.focused_link = Some(key)
-                } else if s.focused_link == Some(key) {
-                    s.focused_link = None
+                    s.pointer.focused_link = Some(key)
+                } else if s.pointer.focused_link == Some(key) {
+                    s.pointer.focused_link = None
                 }
             })
             .child(
                 el().pin(Some(0.0), None, Some(0.0), Some(0.0)).h(2.0).fill(self.t.text).inert().child(
-                    el().key("accent-line")
+                    el().key(keys::ACCENT_LINE)
                         .h(2.0)
-                        .w_frac(if state.hovered_link == Some(key) || state.focused_link == Some(key) { 1.0 } else { 0.0 })
+                        .w_frac(if state.pointer.hovered_link == Some(key) || state.pointer.focused_link == Some(key) { 1.0 } else { 0.0 })
                         .fill(self.t.accent)
-                        .motion(if state.focused_link == Some(key) || !self.moves() {
+                        .motion(if state.pointer.focused_link == Some(key) || !self.moves() {
                             Spring::NONE
                         } else {
                             self.spring(Spring::new(0.12, 0.0))
@@ -318,13 +319,13 @@ impl Look {
         if selected {
             // Pinned, so it takes no room in the row, and first, so the label is drawn over it.
             let mut pill = el()
-                .key(format!("{group}-selected"))
+                .key(keys::selected(group))
                 .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                 .radius(7.0)
                 .fill(self.selected_fill())
                 .inert();
             if self.moves() {
-                pill = pill.matched(format!("{group}-selected")).matched_in_place().matched_motion(self.spring(Spring::new(0.26, 0.14)));
+                pill = pill.matched(keys::selected(group)).matched_in_place().matched_motion(self.spring(Spring::new(0.26, 0.14)));
             }
             chip = chip.child(pill);
         }

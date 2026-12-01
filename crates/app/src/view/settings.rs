@@ -3,8 +3,10 @@
 use rune::{Cx, El, ScrollSpec, TextEdit, col, el, row, text, text_input};
 use rune_kit::{ColorPicker, Hsv};
 use typhra_core::config::{FONT_SIZE_RANGE, THEME_FONT};
-use typhra_core::{CaretStyle, Counter, Funbox, IconStyle, KeyboardLayout, Motion, Settings, SoundPack, StopOnError, WordList};
+use typhra_core::{IconStyle, Settings, WordList};
 
+use crate::keys;
+use crate::settings_registry::{self as reg, Kind, SettingDef};
 use crate::state::State;
 use crate::theme::{CaretGlow, Celebration, ColorSlot, ErrorFx, Ignition, Keycaps, Surface, Theme, Tweak};
 use crate::ui::Look;
@@ -23,7 +25,7 @@ fn section(look: &Look, title: &str) -> El {
 /// A setting: its name and what it does on the left, its control on the right, in the
 /// right-hand column with a thin rule above.
 fn setting(look: &Look, key: &str, title: &str, help: &str, control: El) -> El {
-    row().key(format!("set-{key}")).w_full().pl(NAMES).child(
+    row().key(keys::setting(key)).w_full().pl(NAMES).child(
         row()
             .grow(1.0)
             .min_h(56.0)
@@ -48,7 +50,7 @@ fn choices<T: Copy + PartialEq + 'static>(look: &Look, key: &str, options: &[(T,
     let mut group = look.pill().role("radiogroup");
     for (value, label) in options.iter().copied() {
         group = group.child(
-            look.toggle_chip(format!("{key}-{label}"), label, value == current)
+            look.toggle_chip(keys::option(key, label), label, value == current)
                 .role("radio")
                 .checked(value == current)
                 .on_press(move |s: &mut State| s.update_settings(|x| set(x, value))),
@@ -70,7 +72,7 @@ fn look_choices<T: Copy + PartialEq + 'static>(
     let mut group = look.pill().role("radiogroup");
     for value in options.iter().copied() {
         group = group.child(
-            look.toggle_chip(format!("{key}-{}", label(value)), label(value), value == current)
+            look.toggle_chip(keys::option(key, label(value)), label(value), value == current)
                 .role("radio")
                 .checked(value == current)
                 .on_press(move |s: &mut State| s.tweak_theme(tweak(value))),
@@ -83,12 +85,12 @@ fn look_choices<T: Copy + PartialEq + 'static>(
 fn colours(s: &State, look: &Look) -> El {
     let t = s.theme();
     let open = s.color_edit.map(|(slot, _)| slot);
-    let mut group = row().key("colours").role("group").flex_wrap().gaps(8.0, 8.0).w(520.0).justify_end();
+    let mut group = row().key(keys::COLOURS).role("group").flex_wrap().gaps(8.0, 8.0).w(520.0).justify_end();
     for slot in ColorSlot::ALL {
         let color = slot.get(t);
         let mut chip = look
             .tab_stop(row())
-            .key(format!("color-{}", slot.label()))
+            .key(keys::colour(slot.label()))
             .role("button")
             .label(format!("{} colour, {}", slot.label(), color.hex()))
             .checked(open == Some(slot))
@@ -133,7 +135,7 @@ fn colour_picker(s: &State, look: &Look, slot: ColorSlot, last: Hsv) -> El {
         })
         .hex_field(&s.color_hex, |s: &mut State| &mut s.color_hex)
         .build(&look.k)
-        .key("color-picker")
+        .key(keys::COLOR_PICKER)
 }
 
 /// A warning under the colours when the text they make is hard to read.
@@ -151,6 +153,18 @@ fn readability(t: &Theme) -> Option<&'static str> {
 
 fn switch(look: &Look, key: &str, on: bool, set: fn(&mut Settings, bool)) -> El {
     choices(look, key, &[(false, "off"), (true, "on")], on, set)
+}
+
+/// A registry setting's control: an off/on switch or a chip per option.
+fn def_control(look: &Look, x: &Settings, def: &SettingDef) -> El {
+    match def.kind {
+        Kind::Toggle { get, set } => switch(look, def.control, get(x), set),
+        Kind::Choice { get, set, .. } => {
+            let options: Vec<(usize, &str)> = def.options().into_iter().enumerate().collect();
+            // An index no option has, so nothing is selected if the value is none of them.
+            choices(look, def.control, &options, get(x).unwrap_or(usize::MAX), set)
+        }
+    }
 }
 
 /// The name field that takes a swatch's label while the user's own theme is renamed. Enter
@@ -178,7 +192,7 @@ fn rename_field(s: &State, look: &Look) -> El {
             true
         })
         .build(&look.k)
-        .key("theme-rename")
+        .key(keys::THEME_RENAME)
 }
 
 fn theme_swatch(s: &State, look: &Look, theme: &crate::theme::Theme, current: bool) -> El {
@@ -186,7 +200,7 @@ fn theme_swatch(s: &State, look: &Look, theme: &crate::theme::Theme, current: bo
     let renaming = current && s.renaming_theme;
     let mut swatch = look
         .tab_stop(row())
-        .key(format!("theme-{}", theme.id))
+        .key(keys::theme(&theme.id))
         .role("radio")
         .label(format!("{} theme: {}", theme.name, theme.vibe))
         .checked(current)
@@ -219,7 +233,7 @@ fn theme_swatch(s: &State, look: &Look, theme: &crate::theme::Theme, current: bo
         let id = theme.id.clone();
         swatch = swatch.child(
             text("×")
-                .key(format!("theme-remove-{}", theme.id))
+                .key(keys::theme_remove(&theme.id))
                 .role("button")
                 .label(format!("Remove the {} theme", theme.name))
                 .font(look.mono(14.0))
@@ -231,12 +245,12 @@ fn theme_swatch(s: &State, look: &Look, theme: &crate::theme::Theme, current: bo
 }
 
 fn themes(s: &State, look: &Look) -> El {
-    let mut grid = row().key("themes").role("radiogroup").flex_wrap().gaps(10.0, 10.0).w(520.0).justify_end();
+    let mut grid = row().key(keys::THEMES).role("radiogroup").flex_wrap().gaps(10.0, 10.0).w(520.0).justify_end();
     for theme in &s.themes {
         grid = grid.child(theme_swatch(s, look, theme, theme.id == s.theme().id));
     }
-    grid.child(look.chip("theme-import", "import…", false).on_press_tx(crate::view::dialogs::open_theme_import))
-        .child(look.chip("theme-copy", "copy as json", false).on_press_tx(|s: &mut State, tx| s.copy_theme(tx)))
+    grid.child(look.chip(keys::THEME_IMPORT, "import…", false).on_press_tx(crate::view::dialogs::open_theme_import))
+        .child(look.chip(keys::THEME_COPY, "copy as json", false).on_press_tx(|s: &mut State, tx| s.copy_theme(tx)))
 }
 
 /// The theme's font, then a chip for each font offered by name (fetched when first needed, and
@@ -246,21 +260,21 @@ fn font_control(s: &State, look: &Look) -> El {
     let current = &s.settings.font_family;
     let by_theme = current.eq_ignore_ascii_case(THEME_FONT);
     let mut chips = vec![
-        look.toggle_chip("font-theme", "theme", by_theme)
+        look.toggle_chip(keys::FONT_THEME, "theme", by_theme)
             .label(format!("The theme's font: {}", s.theme().font))
             .on_press(|s: &mut State| s.update_settings(|x| x.font_family = THEME_FONT.to_owned())),
     ];
     let named = fonts::ONLINE.iter().map(|f| f.name).chain([fonts::SANS_FAMILY]);
     for name in named {
         chips.push(
-            look.toggle_chip(format!("font-{name}"), &name.to_lowercase(), current.eq_ignore_ascii_case(name))
+            look.toggle_chip(keys::font(name), &name.to_lowercase(), current.eq_ignore_ascii_case(name))
                 .on_press(move |s: &mut State| s.update_settings(|x| x.font_family = name.to_owned())),
         );
     }
     let other = !by_theme && !fonts::is_online(current) && !fonts::is_builtin(current);
     let label = if other { format!("{}…", current.to_lowercase()) } else { "system fonts…".to_owned() };
-    chips.push(look.toggle_chip("font-more", &label, other).on_press_tx(|s: &mut State, tx| palette::open_with(s, tx, "font ")));
-    let mut bands = col().key("fonts").role("radiogroup").gap(6.0).items_end();
+    chips.push(look.toggle_chip(keys::FONT_MORE, &label, other).on_press_tx(|s: &mut State, tx| palette::open_with(s, tx, "font ")));
+    let mut bands = col().key(keys::FONTS).role("radiogroup").gap(6.0).items_end();
     let mut chips = chips.into_iter().peekable();
     while chips.peek().is_some() {
         bands = bands.child(chips.by_ref().take(4).fold(look.pill(), El::child));
@@ -272,14 +286,14 @@ fn font_size(s: &State, look: &Look) -> El {
     let size = s.settings.font_size;
     look.pill()
         .child(
-            look.chip("font-smaller", "−", false)
+            look.chip(keys::FONT_SMALLER, "−", false)
                 .label("Smaller text")
                 .disabled(size <= FONT_SIZE_RANGE.0)
                 .on_press(|s: &mut State| s.update_settings(|x| x.font_size -= 2.0)),
         )
-        .child(text(format!("{size:.0}")).key("font-size").font(look.ui(14.0)).color(look.t.text).w(30.0).align(rune::Align::Center))
+        .child(text(format!("{size:.0}")).key(keys::FONT_SIZE).font(look.ui(14.0)).color(look.t.text).w(30.0).align(rune::Align::Center))
         .child(
-            look.chip("font-larger", "+", false)
+            look.chip(keys::FONT_LARGER, "+", false)
                 .label("Larger text")
                 .disabled(size >= FONT_SIZE_RANGE.1)
                 .on_press(|s: &mut State| s.update_settings(|x| x.font_size += 2.0)),
@@ -337,6 +351,23 @@ impl Page<'_> {
         self
     }
 
+    /// A registry setting, with its own help.
+    fn def(self, x: &Settings, def: &SettingDef) -> Self {
+        self.def_with_help(x, def, def.help)
+    }
+
+    /// A registry setting whose help depends on the moment (the sound one, when there is no
+    /// audio output). A choice is also found by its options' labels.
+    fn def_with_help(self, x: &Settings, def: &SettingDef, help: &str) -> Self {
+        let extra = match def.kind {
+            Kind::Toggle { .. } => def.search.to_owned(),
+            Kind::Choice { .. } if def.search.is_empty() => def.options().join(" "),
+            Kind::Choice { .. } => format!("{} {}", def.search, def.options().join(" ")),
+        };
+        let control = def_control(self.look, x, def);
+        self.setting(def.key, def.title, help, &extra, control)
+    }
+
     /// Something under the last setting that shows only when it does.
     fn under(mut self, e: Option<El>) -> Self {
         if self.last_shown {
@@ -368,7 +399,7 @@ fn search_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
 fn search(s: &State, look: &Look) -> El {
     let t = &look.t;
     let field = text_input(&s.settings_query, look.ui(15.0))
-        .key("settings-search")
+        .key(keys::SETTINGS_SEARCH)
         .label("Search settings")
         .placeholder("search settings…", t.sub)
         .color(t.text)
@@ -384,7 +415,7 @@ fn search(s: &State, look: &Look) -> El {
         })
         .on_input_key(search_key);
     let mut bar = row()
-        .key("settings-search-box")
+        .key(keys::SETTINGS_SEARCH_BOX)
         .role("search")
         .w_full()
         .h(40.0)
@@ -398,9 +429,9 @@ fn search(s: &State, look: &Look) -> El {
         .child(text("/").font(look.mono_bold(15.0)).color(t.accent))
         .child(field);
     if !s.settings_query.text.is_empty() {
-        bar = bar.child(look.chip("settings-search-clear", "×", false).label("Clear the search").on_press_tx(|s: &mut State, tx| {
+        bar = bar.child(look.chip(keys::SETTINGS_SEARCH_CLEAR, "×", false).label("Clear the search").on_press_tx(|s: &mut State, tx| {
             s.settings_query = TextEdit::new("");
-            tx.focus("settings-search", false);
+            tx.focus(keys::SETTINGS_SEARCH, false);
             tx.instant();
         }));
     }
@@ -416,7 +447,7 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
         let label = WordList::display_name(name);
         let chosen = name.clone();
         word_lists = word_lists.child(
-            look.toggle_chip(format!("list-{name}"), &label, x.word_list == *name)
+            look.toggle_chip(keys::word_list(name), &label, x.word_list == *name)
                 .on_press(move |s: &mut State| s.update_settings(|x| x.word_list = chosen.clone())),
         );
     }
@@ -431,40 +462,15 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
     let colour_words = format!("color colors palette hex {}", words(&ColorSlot::ALL, ColorSlot::label));
     let font_words =
         format!("typeface family theme {}", fonts::ONLINE.iter().map(|f| f.name).chain([fonts::SANS_FAMILY]).collect::<Vec<_>>().join(" "));
-    let on_off = "on off toggle";
 
-    let page = Page { look, terms: terms(&s.settings_query.text), body: col().key("settings-body").w_full().pb(32.0), section: "", section_shown: false, last_shown: false, shown: 0 }
+    let page = Page { look, terms: terms(&s.settings_query.text), body: col().key(keys::SETTINGS_BODY).w_full().pb(32.0), section: "", section_shown: false, last_shown: false, shown: 0 }
         .section("Test")
         .setting("word-list", "Word list", &lists_help, &format!("language words {list_words}"), word_lists)
-        .setting(
-            "stop-on-error",
-            "Stop on error",
-            "Letter: a wrong key is not accepted. Word: space waits until the word is right.",
-            &words(&StopOnError::ALL, StopOnError::label),
-            choices(look, "stop", &StopOnError::ALL.map(|v| (v, v.label())), x.stop_on_error, |x, v| x.stop_on_error = v),
-        )
-        .setting(
-            "confidence",
-            "Confidence mode",
-            "Backspace is disabled: commit to every key.",
-            on_off,
-            switch(look, "confidence", x.confidence, |x, v| x.confidence = v),
-        )
-        .setting("blind", "Blind mode", "Mistakes are not highlighted while you type.", on_off, switch(look, "blind", x.blind, |x, v| x.blind = v))
-        .setting(
-            "allow-skip",
-            "Allow skipping words",
-            "Space on a word with nothing typed moves past it.",
-            on_off,
-            switch(look, "skip", x.allow_skip, |x, v| x.allow_skip = v),
-        )
-        .setting(
-            "weak-keys",
-            "Weak keys practice",
-            "Favour words with the keys you miss most or type slowest, from your history.",
-            on_off,
-            switch(look, "weak", x.weak_keys, |x, v| x.weak_keys = v),
-        )
+        .def(x, &reg::STOP_ON_ERROR)
+        .def(x, &reg::CONFIDENCE)
+        .def(x, &reg::BLIND)
+        .def(x, &reg::ALLOW_SKIP)
+        .def(x, &reg::WEAK_KEYS)
         .section("Appearance")
         .setting(
             "theme",
@@ -528,20 +534,8 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             &format!("pb record celebration {}", words(Celebration::ALL, Celebration::label)),
             look_choices(look, "celebration", Celebration::ALL, Celebration::label, t.celebration, Tweak::Celebration),
         )
-        .setting(
-            "motion",
-            "Motion",
-            "How things move: the caret, screen changes, shakes and reveals. Off moves nothing.",
-            &format!("animation reduce {}", words(&Motion::ALL, Motion::label)),
-            choices(look, "motion", &Motion::ALL.map(|v| (v, v.label())), x.motion, |x, v| x.motion = v),
-        )
-        .setting(
-            "caret",
-            "Caret shape",
-            "A line, a block or an underline.",
-            &format!("cursor {}", words(&CaretStyle::ALL, CaretStyle::label)),
-            choices(look, "caret", &CaretStyle::ALL.map(|v| (v, v.label())), x.caret, |x, v| x.caret = v),
-        )
+        .def(x, &reg::MOTION)
+        .def(x, &reg::CARET)
         .setting(
             "font",
             "Font",
@@ -550,66 +544,18 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             font_control(s, look),
         )
         .setting("font-size", "Passage size", "The size of the text you type, in points.", "font text bigger smaller larger", font_size(s, look))
-        .setting(
-            "counter",
-            "Counter",
-            "Where the countdown sits while you type. Poster is one huge number bottom right, cut by the edge; corner is smaller and whole; above is a small number just over the text.",
-            &format!("timer clock {}", words(&Counter::ALL, Counter::label)),
-            choices(look, "counter", &Counter::ALL.map(|v| (v, v.label())), x.counter, |x, v| x.counter = v),
-        )
-        .setting(
-            "live-wpm",
-            "Live speed",
-            "Show words a minute while you type.",
-            "wpm on off",
-            switch(look, "livewpm", x.show_live_wpm, |x, v| x.show_live_wpm = v),
-        )
-        .setting(
-            "progress-bar",
-            "Progress bar",
-            "A thin line along the top that fills as the test runs.",
-            on_off,
-            switch(look, "progressbar", x.show_progress_bar, |x, v| x.show_progress_bar = v),
-        )
-        .setting(
-            "ghost",
-            "Pace ghost",
-            "A faint second caret moving at your best speed for the test on screen. Race yourself.",
-            on_off,
-            switch(look, "ghost", x.pace_ghost, |x, v| x.pace_ghost = v),
-        )
-        .setting(
-            "funbox",
-            "Funbox",
-            "Toys. Upside down turns the text over; hidden hides words you have typed and lines you have not reached.",
-            &words(&Funbox::ALL, Funbox::label),
-            choices(look, "funbox", &Funbox::ALL.map(|v| (v, v.label())), x.funbox, |x, v| x.funbox = v),
-        )
+        .def(x, &reg::COUNTER)
+        .def(x, &reg::LIVE_WPM)
+        .def(x, &reg::PROGRESS_BAR)
+        .def(x, &reg::PACE_GHOST)
+        .def(x, &reg::FUNBOX)
         .section("Keyboard and sound")
-        .setting(
-            "keyboard",
-            "On-screen keyboard",
-            "Shows the key you pressed and hints the next one. It pulls your eyes down, so it is off by default.",
-            on_off,
-            switch(look, "keyboard", x.show_keyboard, |x, v| x.show_keyboard = v),
-        )
-        .setting(
-            "layout",
-            "Keyboard layout",
-            "The layout the on-screen keyboard and the heatmap draw.",
-            &words(&KeyboardLayout::ALL, KeyboardLayout::label),
-            choices(look, "layout", &KeyboardLayout::ALL.map(|v| (v, v.label())), x.keyboard_layout, |x, v| x.keyboard_layout = v),
-        )
-        .setting(
-            "sound",
-            "Key sounds",
-            if s.sound.unavailable() {
-                "A sound on every key. No audio output could be opened, so this is silent for now."
-            } else {
-                "A sound on every key, pitched a little higher as you heat up. \"theme\" picks the one that suits the theme."
-            },
-            &format!("audio volume mute {}", words(&SoundPack::ALL, SoundPack::label)),
-            choices(look, "sound", &SoundPack::ALL.map(|v| (v, v.label())), x.sound, |x, v| x.sound = v),
+        .def(x, &reg::KEYBOARD)
+        .def(x, &reg::LAYOUT)
+        .def_with_help(
+            x,
+            &reg::SOUND,
+            if s.sound.unavailable() { "A sound on every key. No audio output could be opened, so this is silent for now." } else { reg::SOUND.help },
         )
         .section("Data")
         .setting(
@@ -618,7 +564,7 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             &s.store.describe(),
             "storage history clear delete results",
             look.pill().child(
-                look.chip("clear-history", "clear history", false)
+                look.chip(keys::CLEAR_HISTORY, "clear history", false)
                     .disabled(s.history.results.is_empty())
                     .on_press(|s: &mut State| s.clear_history()),
             ),
@@ -629,14 +575,14 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
             "Put every setting back to its default.",
             "defaults restore",
             look.pill().child(
-                look.chip("reset-settings", "reset", false).on_press(|s: &mut State| s.update_settings(|x| *x = Settings::default())),
+                look.chip(keys::RESET_SETTINGS, "reset", false).on_press(|s: &mut State| s.update_settings(|x| *x = Settings::default())),
             ),
         );
 
     let mut body = page.body;
     if page.shown == 0 {
         body = body.child(
-            row().key("settings-none").w_full().pl(NAMES).pt(24.0).child(
+            row().key(keys::SETTINGS_NONE).w_full().pl(NAMES).pt(24.0).child(
                 text(format!("No setting matches \u{201c}{}\u{201d}.", s.settings_query.text.trim()))
                     .font(look.ui(16.0))
                     .color(look.t.sub)
@@ -645,16 +591,16 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
         );
     }
 
-    col().key("stage").w_full().grow(1.0).min_h(0.0).child(
+    col().key(keys::STAGE).w_full().grow(1.0).min_h(0.0).child(
         look.screen(col())
-            .key("settings")
+            .key(keys::SETTINGS)
             .w_full()
             .grow(1.0)
             .min_h(0.0)
             .child(row().w_full().px(look.gutter).pb(6.0).child(search(s, look)))
             .child(
                 col()
-                    .key("settings-scroll")
+                    .key(keys::SETTINGS_SCROLL)
                     .w_full()
                     .grow(1.0)
                     .min_h(0.0)
