@@ -827,7 +827,10 @@ impl State {
         self.sync_fonts();
         match imported.saved {
             Err(error) => self.notify(format!("The theme is in use but was not saved: {error}")),
-            Ok(()) => self.notify(format!("Theme \"{}\" added", imported.name)),
+            Ok(()) => match &imported.replaced {
+                Some(old) => self.notify(format!("Theme \"{}\" replaced your earlier \"{old}\"", imported.name)),
+                None => self.notify(format!("Theme \"{}\" added", imported.name)),
+            },
         }
         self.update_settings(|s| s.theme = imported.id);
         Ok(())

@@ -19,6 +19,9 @@ pub struct ThemeLibrary {
 pub struct Imported {
     pub id: String,
     pub name: String,
+    /// The name of the user's own theme it replaced, when the pasted theme had the same id:
+    /// pasting a theme back in is how an edited copy comes over from another device.
+    pub replaced: Option<String>,
     /// Whether its document reached storage; the theme is in use either way.
     pub saved: Result<(), String>,
 }
@@ -69,13 +72,19 @@ impl ThemeLibrary {
         saved
     }
 
-    /// Adds a theme from pasted JSON, replacing one of the user's own with the same id. A theme
-    /// may not take a built-in theme's id.
+    /// Adds a theme from pasted JSON, replacing one of the user's own with the same id (and
+    /// saying which). A theme may not take a built-in theme's id or name, nor the name of
+    /// another theme of the user's: two swatches with one name couldn't be told apart.
     pub fn import(&mut self, store: &Store, json: &str) -> Result<Imported, String> {
         let mut theme = Theme::from_json(json)?;
-        if self.themes.iter().any(|t| t.id == theme.id && !t.custom) {
+        let same_name = |t: &Theme| t.name.trim().eq_ignore_ascii_case(theme.name.trim());
+        if self.themes.iter().any(|t| !t.custom && (t.id == theme.id || same_name(t))) {
             return Err(format!("\"{}\" is the name of a built-in theme; give yours another name", theme.name));
         }
+        if self.themes.iter().any(|t| t.id != theme.id && same_name(t)) {
+            return Err(format!("Another theme is already called \"{}\"; give yours another name", theme.name));
+        }
+        let replaced = self.get(&theme.id).map(|t| t.name.clone());
         // Keep the document as pasted, so a theme round-trips exactly and can carry fields
         // this version doesn't read. `from_json` has already read the same text, so this holds.
         let doc = serde_json::from_str(json).map_err(|e| e.to_string())?;
@@ -85,7 +94,7 @@ impl ThemeLibrary {
         self.themes.retain(|t| t.id != id);
         self.themes.push(theme);
         let saved = save_doc(store, &id, Some(doc));
-        Ok(Imported { id, name, saved })
+        Ok(Imported { id, name, replaced, saved })
     }
 
     /// Changes one thing about the look of `current`. A built-in theme is never changed: the
@@ -238,8 +247,11 @@ mod tests {
         let json: Value = serde_json::from_str(&ThemeLibrary::json(&store, reloaded.get(&imported.id).unwrap())).unwrap();
         assert_eq!(json["future"], "kept", "fields this version doesn't read survive");
 
-        // Importing it again replaces it rather than adding a second.
-        library.import(&store, &pasted("Dusk")).unwrap();
+        assert_eq!(imported.replaced, None);
+
+        // Importing it again replaces it rather than adding a second, and says so.
+        let again = library.import(&store, &pasted("Dusk")).unwrap();
+        assert_eq!(again.replaced.as_deref(), Some("Dusk"));
         assert_eq!(library.iter().count(), builtin + 1);
     }
 
@@ -250,7 +262,24 @@ mod tests {
         let error = library.import(&store, &pasted("Rune")).unwrap_err();
         assert_eq!(error, "\"Rune\" is the name of a built-in theme; give yours another name");
         assert!(library.import(&store, "{").is_err());
+        // An id of its own doesn't let it take the name either, in any case.
+        let mut pinned: Value = serde_json::from_str(&pasted("rune ")).unwrap();
+        pinned["id"] = "my-rune".into();
+        let error = library.import(&store, &pinned.to_string()).unwrap_err();
+        assert_eq!(error, "\"rune \" is the name of a built-in theme; give yours another name");
         assert_eq!(store.custom_themes(), None, "nothing was stored");
+    }
+
+    #[test]
+    fn an_import_may_not_take_the_name_of_another_of_the_users_themes() {
+        let store = Store::in_memory();
+        let mut library = ThemeLibrary::load(&store);
+        library.import(&store, &pasted("Dusk")).unwrap();
+        let mut other: Value = serde_json::from_str(&pasted("DUSK")).unwrap();
+        other["id"] = "another-dusk".into();
+        let error = library.import(&store, &other.to_string()).unwrap_err();
+        assert_eq!(error, "Another theme is already called \"DUSK\"; give yours another name");
+        assert_eq!(library.iter().filter(|t| t.custom).count(), 1);
     }
 
     #[test]
