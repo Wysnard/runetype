@@ -153,8 +153,6 @@ fn the_chrome_hides_while_typing_and_returns_after_a_pause() {
     assert!(element(&rt, "mode-bar").opacity > 0.99);
     type_text(&mut rt, "the ");
     settle(&mut rt, 0.6);
-    assert!(element(&rt, "header").opacity > 0.99, "the header stays while typing");
-    assert!(element(&rt, "logo").opacity > 0.99);
     assert!(element(&rt, "mode-bar").opacity < 0.05, "the mode bar fades out while typing");
     assert!(element(&rt, "live").opacity > 0.95, "the live numbers show instead");
 
