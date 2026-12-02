@@ -79,6 +79,12 @@ impl Mode {
         }
     }
 
+    /// Whether the words are made by the generator, so punctuation, capitals and numbers apply.
+    /// A quote or a custom text is typed exactly as written, and zen has no text at all.
+    pub fn generated(self) -> bool {
+        matches!(self, Mode::Time(_) | Mode::Words(_))
+    }
+
     /// Whether a personal best in this mode means anything. Zen has no target and a custom
     /// text is whatever was pasted, so neither is comparable from one run to the next.
     pub fn ranked(self) -> bool {
