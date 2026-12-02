@@ -9,9 +9,11 @@ use serde::{Deserialize, Serialize};
 use crate::heatmap::Heatmap;
 use crate::rng::{Rng, uuid_v7};
 use crate::stats::TestResult;
+use crate::words::GenOptions;
 
-/// Bumped when a stored field changes meaning.
-pub const SCHEMA_VERSION: u32 = 1;
+/// Bumped when a stored field changes meaning. Version 2: `punctuation` no longer brings
+/// capitals with it; they are `capitals`, and older records had both or neither.
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// One finished test as stored.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -27,36 +29,45 @@ pub struct Record {
     #[serde(default)]
     pub punctuation: bool,
     #[serde(default)]
+    pub capitals: bool,
+    #[serde(default)]
     pub numbers: bool,
     #[serde(flatten)]
     pub result: TestResult,
 }
 
 impl Record {
-    pub fn new(result: TestResult, ended_at_ms: u64, word_list: &str, punctuation: bool, numbers: bool, rng: &mut Rng) -> Record {
+    pub fn new(result: TestResult, ended_at_ms: u64, word_list: &str, decorations: GenOptions, rng: &mut Rng) -> Record {
+        let GenOptions { punctuation, capitals, numbers } = decorations;
         Record {
             schema: SCHEMA_VERSION,
             id: uuid_v7(ended_at_ms, rng),
             ended_at_ms,
             word_list: word_list.to_owned(),
             punctuation,
+            capitals,
             numbers,
             result,
         }
+    }
+
+    /// What the generator added to the words of this test.
+    pub fn decorations(&self) -> GenOptions {
+        GenOptions { punctuation: self.punctuation, capitals: self.capitals, numbers: self.numbers }
     }
 
     /// What a personal best is a best *of*: the mode, and for generated tests the word list
     /// and decorations, since 30 seconds of the 200 commonest words is a different test from
     /// 30 seconds of punctuated 1k.
     pub fn pb_key(&self) -> String {
-        pb_key_for(self.result.mode, &self.word_list, self.punctuation, self.numbers)
+        pb_key_for(self.result.mode, &self.word_list, self.decorations())
     }
 }
 
 /// The personal-best key for a kind of test, before any result of it exists: what a new test
 /// will be compared against. `word_list` and the decorations only matter for generated tests
 /// (time and words); pass them as they are set and they are ignored for the other modes.
-pub fn pb_key_for(mode: crate::Mode, word_list: &str, punctuation: bool, numbers: bool) -> String {
+pub fn pb_key_for(mode: crate::Mode, word_list: &str, decorations: GenOptions) -> String {
     let mut key = mode.key();
     if !matches!(mode, crate::Mode::Time(_) | crate::Mode::Words(_)) {
         return key;
@@ -65,10 +76,13 @@ pub fn pb_key_for(mode: crate::Mode, word_list: &str, punctuation: bool, numbers
         key.push('|');
         key.push_str(word_list);
     }
-    if punctuation {
+    if decorations.punctuation {
         key.push_str("|punct");
     }
-    if numbers {
+    if decorations.capitals {
+        key.push_str("|caps");
+    }
+    if decorations.numbers {
         key.push_str("|num");
     }
     key
@@ -107,10 +121,18 @@ impl History {
         History { schema: SCHEMA_VERSION, results: Vec::new() }
     }
 
-    /// Parses a stored history; anything unreadable gives an empty one.
+    /// Parses a stored history; anything unreadable gives an empty one. Records from before
+    /// capitals were their own choice had them exactly when they had punctuation, and say so
+    /// once read, so their bests stay bests of the same kind of test.
     pub fn from_json(json: &str) -> History {
         let mut history: History = serde_json::from_str(json).unwrap_or_default();
         history.schema = SCHEMA_VERSION;
+        for record in &mut history.results {
+            if record.schema < 2 {
+                record.capitals = record.punctuation;
+                record.schema = SCHEMA_VERSION;
+            }
+        }
         history
     }
 
@@ -189,7 +211,7 @@ mod tests {
     }
 
     fn record(mode: Mode, wpm: f64, at: u64, rng: &mut Rng) -> Record {
-        Record::new(result(mode, wpm), at, "english_200", false, false, rng)
+        Record::new(result(mode, wpm), at, "english_200", GenOptions::default(), rng)
     }
 
     #[test]
@@ -213,22 +235,28 @@ mod tests {
         h.add(record(Mode::Time(30), 80.0, 1, &mut rng));
         assert_eq!(h.add(record(Mode::Time(60), 50.0, 2, &mut rng)), PbOutcome::First);
         assert_eq!(h.add(record(Mode::Words(25), 90.0, 3, &mut rng)), PbOutcome::First);
-        let punctuated = Record::new(result(Mode::Time(30), 40.0), 4, "english_200", true, false, &mut rng);
+        let punct = GenOptions { punctuation: true, ..GenOptions::default() };
+        let punctuated = Record::new(result(Mode::Time(30), 40.0), 4, "english_200", punct, &mut rng);
         assert_eq!(punctuated.pb_key(), "time-30|english_200|punct");
         assert_eq!(h.add(punctuated), PbOutcome::First, "punctuation is its own kind of test");
-        assert_eq!(h.bests().len(), 4);
+        let caps = GenOptions { capitals: true, ..punct };
+        let capitalised = Record::new(result(Mode::Time(30), 40.0), 5, "english_200", caps, &mut rng);
+        assert_eq!(capitalised.pb_key(), "time-30|english_200|punct|caps");
+        assert_eq!(h.add(capitalised), PbOutcome::First, "and so are capitals");
+        assert_eq!(h.bests().len(), 5);
     }
 
     #[test]
     fn the_key_for_a_test_about_to_start_matches_the_key_its_result_gets() {
         let mut rng = Rng::new(8);
         let plain = record(Mode::Time(30), 50.0, 1, &mut rng);
-        assert_eq!(pb_key_for(Mode::Time(30), "english_200", false, false), plain.pb_key());
-        let decorated = Record::new(result(Mode::Words(25), 40.0), 2, "english_1k", true, true, &mut rng);
-        assert_eq!(pb_key_for(Mode::Words(25), "english_1k", true, true), decorated.pb_key());
+        assert_eq!(pb_key_for(Mode::Time(30), "english_200", GenOptions::default()), plain.pb_key());
+        let all = GenOptions { punctuation: true, capitals: true, numbers: true };
+        let decorated = Record::new(result(Mode::Words(25), 40.0), 2, "english_1k", all, &mut rng);
+        assert_eq!(pb_key_for(Mode::Words(25), "english_1k", all), decorated.pb_key());
         // A quote ignores the word list and decorations the settings happen to hold.
-        let quote = Record::new(result(Mode::Quote(crate::QuoteLen::Short), 40.0), 3, "", false, false, &mut rng);
-        assert_eq!(pb_key_for(Mode::Quote(crate::QuoteLen::Short), "english_1k", true, true), quote.pb_key());
+        let quote = Record::new(result(Mode::Quote(crate::QuoteLen::Short), 40.0), 3, "", GenOptions::default(), &mut rng);
+        assert_eq!(pb_key_for(Mode::Quote(crate::QuoteLen::Short), "english_1k", all), quote.pb_key());
     }
 
     #[test]
@@ -254,6 +282,26 @@ mod tests {
         let first = &value["results"][0];
         assert!(first["id"].is_string() && first["wpm"].is_number() && first["keystrokes"].is_array());
         assert_eq!(first["schema"], SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn an_older_punctuated_record_had_capitals_too() {
+        let mut rng = Rng::new(9);
+        let mut h = History::new();
+        let punct = GenOptions { punctuation: true, ..GenOptions::default() };
+        h.add(Record::new(result(Mode::Time(30), 40.0), 1, "english_200", punct, &mut rng));
+        h.add(record(Mode::Time(30), 50.0, 2, &mut rng));
+        let mut value: serde_json::Value = serde_json::from_str(&h.to_json()).unwrap();
+        for record in value["results"].as_array_mut().unwrap() {
+            record["schema"] = 1.into();
+            record.as_object_mut().unwrap().remove("capitals");
+        }
+        let read = History::from_json(&value.to_string());
+        assert_eq!(read.results[0].pb_key(), "time-30|english_200|punct|caps");
+        assert!(!read.results[1].capitals, "a plain record stays plain");
+        assert!(read.results.iter().all(|r| r.schema == SCHEMA_VERSION));
+        // Read again, a new punctuated record without capitals keeps them off.
+        assert!(!History::from_json(&h.to_json()).results[0].capitals);
     }
 
     #[test]

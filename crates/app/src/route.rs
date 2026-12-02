@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! ?mode=time-30&list=english_200            a 30 second test
-//! ?mode=words-50&list=english_1k&punct=1    fifty words with punctuation
+//! ?mode=words-50&list=english_1k&punct=1&caps=1    fifty words of prose: punctuation and capitals
 //! ?mode=quote-short                         a short quote
 //! ?screen=stats                             the stats screen
 //! ?screen=settings&q=caret                   the settings, searched for "caret"
@@ -34,6 +34,7 @@ pub struct TestSetup {
     pub mode: Mode,
     pub list: Option<String>,
     pub punctuation: Option<bool>,
+    pub capitals: Option<bool>,
     pub numbers: Option<bool>,
 }
 
@@ -45,6 +46,7 @@ impl TestSetup {
             mode: x.mode,
             list: words.then(|| x.word_list.clone()),
             punctuation: words.then_some(x.punctuation),
+            capitals: words.then_some(x.capitals),
             numbers: words.then_some(x.numbers),
         }
     }
@@ -55,11 +57,12 @@ impl TestSetup {
         self.mode == x.mode
             && self.list.as_deref() == words.then_some(x.word_list.as_str())
             && self.punctuation == words.then_some(x.punctuation)
+            && self.capitals == words.then_some(x.capitals)
             && self.numbers == words.then_some(x.numbers)
     }
 }
 
-/// Whether tests in this mode draw from a word list, with punctuation and numbers.
+/// Whether tests in this mode draw from a word list, with punctuation, capitals and numbers.
 fn has_words(mode: Mode) -> bool {
     matches!(mode, Mode::Time(_) | Mode::Words(_))
 }
@@ -131,9 +134,11 @@ impl Link {
                 mode,
                 list: get("list").map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned),
                 punctuation: flag("punct"),
+                // A link from before capitals were their own choice had them with punctuation.
+                capitals: flag("caps").or(flag("punct")),
                 numbers: flag("numbers"),
             }),
-            (Screen::Typing, Some(mode)) => Some(TestSetup { mode, list: None, punctuation: None, numbers: None }),
+            (Screen::Typing, Some(mode)) => Some(TestSetup { mode, list: None, punctuation: None, capitals: None, numbers: None }),
             _ => None,
         };
         let search = match screen {
@@ -162,7 +167,7 @@ impl Link {
                 parts.push(format!("list={}", encode(list)));
             }
             // Written whether on or off, so a shared link sets the test up the same for everyone.
-            for (name, value) in [("punct", test.punctuation), ("numbers", test.numbers)] {
+            for (name, value) in [("punct", test.punctuation), ("caps", test.capitals), ("numbers", test.numbers)] {
                 if let Some(on) = value {
                     parts.push(format!("{name}={}", u8::from(on)));
                 }
@@ -247,7 +252,7 @@ mod tests {
     use super::*;
 
     fn settings(mode: Mode) -> Settings {
-        let mut x = Settings { word_list: "english_1k".into(), punctuation: true, numbers: false, ..Settings::default() };
+        let mut x = Settings { word_list: "english_1k".into(), punctuation: true, capitals: false, numbers: false, ..Settings::default() };
         x.set_mode(mode);
         x
     }
@@ -262,7 +267,7 @@ mod tests {
             let link = typing(mode);
             assert_eq!(Link::parse(&link.query()), link, "{}", link.query());
         }
-        assert_eq!(typing(Mode::Words(50)).query(), "?mode=words-50&list=english_1k&punct=1&numbers=0");
+        assert_eq!(typing(Mode::Words(50)).query(), "?mode=words-50&list=english_1k&punct=1&caps=0&numbers=0");
     }
 
     #[test]
@@ -301,10 +306,18 @@ mod tests {
     #[test]
     fn what_a_link_does_not_say_is_left_alone() {
         let test = Link::parse("mode=time-60").test.unwrap();
-        assert_eq!(test, TestSetup { mode: Mode::Time(60), list: None, punctuation: None, numbers: None });
-        let test = Link::parse("?mode=time-15&numbers=1&punct=0&list=").test.unwrap();
-        assert_eq!((test.list, test.punctuation, test.numbers), (None, Some(false), Some(true)));
+        assert_eq!(test, TestSetup { mode: Mode::Time(60), list: None, punctuation: None, capitals: None, numbers: None });
+        let test = Link::parse("?mode=time-15&numbers=1&punct=0&caps=1&list=").test.unwrap();
+        assert_eq!((test.list, test.punctuation, test.capitals, test.numbers), (None, Some(false), Some(true), Some(true)));
         assert_eq!(Link::parse("?mode=time-15&punct=yes").test.unwrap().punctuation, None);
+    }
+
+    #[test]
+    fn an_older_link_with_punctuation_brings_capitals_too() {
+        let test = Link::parse("?mode=time-30&punct=1").test.unwrap();
+        assert_eq!((test.punctuation, test.capitals), (Some(true), Some(true)));
+        let test = Link::parse("?mode=time-30&punct=1&caps=0").test.unwrap();
+        assert_eq!((test.punctuation, test.capitals), (Some(true), Some(false)));
     }
 
     #[test]
@@ -336,10 +349,14 @@ mod tests {
         let screens = [Screen::Typing, Screen::Results, Screen::Stats, Screen::Settings];
         let mut setups = Vec::new();
         for mode in [Mode::Time(30), Mode::Time(60), Mode::Words(25), Mode::Quote(QuoteLen::Short), Mode::Zen] {
-            for (list, punctuation, numbers) in
-                [("english_1k", true, false), ("english_200", true, false), ("english_1k", false, false), ("english_1k", true, true)]
-            {
-                let mut x = Settings { word_list: list.into(), punctuation, numbers, ..Settings::default() };
+            for (list, punctuation, capitals, numbers) in [
+                ("english_1k", true, true, false),
+                ("english_200", true, true, false),
+                ("english_1k", false, false, false),
+                ("english_1k", true, false, true),
+                ("english_1k", false, true, false),
+            ] {
+                let mut x = Settings { word_list: list.into(), punctuation, capitals, numbers, ..Settings::default() };
                 x.set_mode(mode);
                 setups.push(x);
             }

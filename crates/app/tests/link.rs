@@ -54,7 +54,7 @@ fn opening_a_link_does_not_save_over_your_own_setup() {
         x.set_mode(Mode::Words(50));
         x.punctuation = true;
     });
-    s.open_link("?mode=time-15&list=english_1k&punct=0&numbers=0");
+    s.open_link("?mode=time-15&list=english_1k&punct=0&caps=0&numbers=0");
     assert_eq!(s.settings.mode, Mode::Time(15), "the link's test is the one on screen");
     let saved = s.store.settings();
     assert_eq!(saved.mode, Mode::Words(50));
@@ -103,7 +103,7 @@ fn an_address_the_app_could_not_follow_is_rewritten_to_what_it_shows() {
     }
     // An address the app wrote itself is left as it is.
     let mut s = State::ephemeral(1);
-    s.open_link("?mode=time-30&list=english_200&punct=0&numbers=0");
+    s.open_link("?mode=time-30&list=english_200&punct=0&caps=0&numbers=0");
     assert_eq!(sync(&mut s), None);
 }
 
@@ -111,12 +111,12 @@ fn an_address_the_app_could_not_follow_is_rewritten_to_what_it_shows() {
 fn the_address_follows_the_app() {
     let mut s = State::ephemeral(1);
     // Nothing written yet: the first look rewrites the entry the page loaded with.
-    assert_eq!(sync(&mut s), Some(("?mode=time-30&list=english_200&punct=0&numbers=0".to_owned(), false)));
+    assert_eq!(sync(&mut s), Some(("?mode=time-30&list=english_200&punct=0&caps=0&numbers=0".to_owned(), false)));
     assert_eq!(sync(&mut s), None, "nothing changed, nothing to write");
 
     // Another test setup: the same page, so the current entry is rewritten.
     s.update_settings(|x| x.set_mode(Mode::Words(25)));
-    assert_eq!(sync(&mut s), Some(("?mode=words-25&list=english_200&punct=0&numbers=0".to_owned(), false)));
+    assert_eq!(sync(&mut s), Some(("?mode=words-25&list=english_200&punct=0&caps=0&numbers=0".to_owned(), false)));
 
     // Another screen: a new entry, so Back has somewhere to go.
     s.go(Screen::Stats);
@@ -216,6 +216,6 @@ fn the_search_field_holds_no_more_than_a_link_can() {
 #[test]
 fn the_link_of_a_shared_address_is_the_address_the_app_writes() {
     let mut s = State::ephemeral(1);
-    s.open_link("?mode=time-60&list=english_1k&punct=0&numbers=1");
-    assert_eq!(s.link_now().query(), "?mode=time-60&list=english_1k&punct=0&numbers=1");
+    s.open_link("?mode=time-60&list=english_1k&punct=0&caps=0&numbers=1");
+    assert_eq!(s.link_now().query(), "?mode=time-60&list=english_1k&punct=0&caps=0&numbers=1");
 }

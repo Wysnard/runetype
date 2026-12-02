@@ -9,7 +9,7 @@ use rune::{Cx, El, Spring, TextStyle, col, el, row, text};
 use typhra_core::{CaretStyle, CharState, Counter, Funbox, Mode, Phase, QuoteLen, TestSession};
 
 use crate::keys;
-use crate::state::State;
+use crate::state::{Amount, State};
 use crate::theme::{CaretGlow, ErrorFx, Ignition, Surface};
 use crate::ui::{Look, MEASURE};
 use crate::view::keyboard;
@@ -95,6 +95,35 @@ pub fn top_line(active: usize) -> usize {
     active.saturating_sub(1)
 }
 
+/// The mode families, in the order the mode bar shows them.
+const FAMILIES: [&str; 5] = ["time", "words", "quote", "zen", "custom"];
+/// The label of the chip that opens the custom-length dialog.
+const CUSTOM: &str = "custom";
+/// The custom mode's one choice.
+const CHANGE_TEXT: &str = "change text";
+
+/// The labels of a mode family's own choices, as the mode bar shows them.
+fn param_labels(family: &str) -> Vec<String> {
+    match family {
+        "time" => Mode::TIMES.iter().map(u32::to_string).chain([CUSTOM.to_owned()]).collect(),
+        "words" => Mode::WORD_COUNTS.iter().map(u32::to_string).chain([CUSTOM.to_owned()]).collect(),
+        "quote" => QuoteLen::ALL.iter().map(|len| len.label().to_owned()).collect(),
+        "custom" => vec![CHANGE_TEXT.to_owned()],
+        _ => Vec::new(),
+    }
+}
+
+/// How wide the slot for a mode's own choices is: as wide as the widest family's, measured as
+/// the chips are drawn (a rule, then chips with their padding, all `gap` apart). The bar is
+/// centred, so a slot that changed with the mode would move everything in it.
+fn param_slot_width(look: &Look, gap: f32) -> f32 {
+    let style = look.ui(14.0);
+    let chip = |label: &str| rune::text::measure(label, &[], style, None).0 + 2.0 * crate::ui::CHIP_PAD;
+    let widest = FAMILIES.iter().map(|family| param_labels(family).iter().map(|label| chip(label) + gap).sum::<f32>()).fold(0.0, f32::max);
+    // Room for the rule and a point of slack, so rounding never pushes the last chip out.
+    (crate::ui::RULE_WIDTH + widest + 1.0).ceil()
+}
+
 fn mode_bar(s: &State, look: &Look) -> El {
     let settings = &s.settings;
     let family = settings.mode.family();
@@ -108,11 +137,15 @@ fn mode_bar(s: &State, look: &Look) -> El {
                 .on_press(|s: &mut State| s.update_settings(|x| x.punctuation = !x.punctuation)),
         )
         .child(
+            look.toggle_chip(keys::OPT_CAPITALS, "capitals", settings.capitals)
+                .on_press(|s: &mut State| s.update_settings(|x| x.capitals = !x.capitals)),
+        )
+        .child(
             look.toggle_chip(keys::OPT_NUMBERS, "numbers", settings.numbers)
                 .on_press(|s: &mut State| s.update_settings(|x| x.numbers = !x.numbers)),
         )
         .child(look.rule());
-    for name in ["time", "words", "quote", "zen", "custom"] {
+    for name in FAMILIES {
         bar = bar.child(look.choice(keys::MODE_GROUP, keys::mode(name), name, family == name).checked(family == name).on_press(
             move |s: &mut State| {
                 let mode = s.settings.mode_for_family(name);
@@ -120,41 +153,55 @@ fn mode_bar(s: &State, look: &Look) -> El {
             },
         ));
     }
+    bar.child(params(s, look))
+}
+
+/// A mode's own choices (its lengths, or changing the custom text), in a slot of one width
+/// whatever the mode, so the bar holds still when the mode changes.
+fn params(s: &State, look: &Look) -> El {
+    let gap = crate::ui::PILL_GAP;
+    let mut slot = row().key(keys::PARAMS).w(param_slot_width(look, gap)).gap(gap).center_y();
     let pick = |mode: Mode| move |s: &mut State| s.update_settings(|x| x.set_mode(mode));
-    match settings.mode {
+    let custom = |amount: Amount, selected: bool| {
+        look.choice(keys::PARAM_GROUP, keys::custom_amount(amount.family()), CUSTOM, selected)
+            .on_press_tx(move |s: &mut State, tx| crate::view::dialogs::open_custom_amount(s, tx, amount))
+    };
+    match s.settings.mode {
         Mode::Time(current) => {
-            bar = bar.child(look.rule());
+            slot = slot.child(look.rule());
             for secs in Mode::TIMES {
-                bar = bar.child(
+                slot = slot.child(
                     look.choice(keys::PARAM_GROUP, keys::time(secs), &secs.to_string(), secs == current).on_press(pick(Mode::Time(secs))),
                 );
             }
+            slot = slot.child(custom(Amount::Time, !Mode::TIMES.contains(&current)));
         }
         Mode::Words(current) => {
-            bar = bar.child(look.rule());
+            slot = slot.child(look.rule());
             for count in Mode::WORD_COUNTS {
-                bar = bar.child(
+                slot = slot.child(
                     look.choice(keys::PARAM_GROUP, keys::words(count), &count.to_string(), count == current)
                         .on_press(pick(Mode::Words(count))),
                 );
             }
+            slot = slot.child(custom(Amount::Words, !Mode::WORD_COUNTS.contains(&current)));
         }
         Mode::Quote(current) => {
-            bar = bar.child(look.rule());
+            slot = slot.child(look.rule());
             for len in QuoteLen::ALL {
-                bar = bar.child(
+                slot = slot.child(
                     look.choice(keys::PARAM_GROUP, keys::quote(len.label()), len.label(), len == current).on_press(pick(Mode::Quote(len))),
                 );
             }
         }
         Mode::Custom => {
-            bar = bar
+            slot = slot
                 .child(look.rule())
-                .child(look.chip(keys::CUSTOM_EDIT, "change text", false).on_press_tx(crate::view::dialogs::open_custom_text));
+                .child(look.chip(keys::CUSTOM_EDIT, CHANGE_TEXT, false).on_press_tx(crate::view::dialogs::open_custom_text));
         }
         Mode::Zen => {}
     }
-    bar
+    slot
 }
 
 /// Shown in place of the mode bar while a replay runs: its speed, and how to leave.
@@ -572,9 +619,13 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
         text_block = text_block.child(clock(s, look));
     }
     text_block = text_block.child(words(s, cx, look, available));
-    if let Some(source) = s.quote_source.as_deref() {
-        text_block = text_block.child(text(format!("— {source}")).font(look.ui(14.0)).color(look.t.sub).px(INSET).pt(6.0));
-    }
+    // A quote's source sits under it. Its line is kept in every mode, so the passage and the
+    // mode bar over it don't move when the mode changes.
+    let source_style = look.ui(14.0);
+    let source = s.quote_source.as_deref().map(|source| format!("— {source}")).unwrap_or_default();
+    text_block = text_block.child(
+        row().key(keys::QUOTE_SOURCE).px(INSET).pt(6.0).child(text(source).font(source_style).color(look.t.sub).h(source_style.line_px())),
+    );
     column = column.child(text_block.self_center());
     if s.replay.is_none() {
         column = column.child(restart_button(s, look).self_center());

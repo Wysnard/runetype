@@ -53,9 +53,11 @@ are a row of icons centred below, with the line naming the test under them.
   headline message. It is never used for decoration. The one other use is the
   current choice in the mode bar and in a Settings band, where it is set on the page colour
   (cut out of the band), never on a tint of the accent.
-- **The mode bar is kept from the original app.** One centred row above the passage: the punctuation and
-  numbers toggles, the five modes, then the lengths, in a rounded band with the current choices
-  tinted. Only its colours change. Actions elsewhere are icons (§3c).
+- **The mode bar is kept from the original app.** One centred row above the passage: the punctuation,
+  capitals and numbers toggles, the five modes, then the lengths (with "custom" for a time or
+  word count of your own), in a rounded band with the current choices tinted. The lengths sit in
+  a slot as wide as the widest set, so the band keeps one width and nothing in it moves when the
+  mode changes. Only its colours change. Actions elsewhere are icons (§3c).
 - **One typeface.** The passage, the numerals and every control are in the same font: choosing
   a theme sets it to the one the theme names (Sometype Mono on Navy, open-licensed), and you
   can pick another afterwards. Choosing a font in Settings changes all of
