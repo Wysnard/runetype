@@ -52,8 +52,9 @@ fn tab_moves_through_the_controls_and_enter_presses_the_focused_one() {
     settle(&mut rt, 0.2);
     assert!(rt.state.has_focus, "the first tab focuses the reset button");
 
-    // On from the reset button: the logo, the menu (Practice, Stats, Settings), then the mode bar.
-    for _ in 0..5 {
+    // On from the reset button: the footer's links (GitHub, Email), round to the logo, the menu
+    // (Practice, Stats, Settings), then the mode bar.
+    for _ in 0..7 {
         key(&mut rt, Key::Tab);
         settle(&mut rt, 0.1);
     }
@@ -145,8 +146,8 @@ fn the_menu_is_icons_named_when_focused() {
     let mut rt = app();
     settle(&mut rt, 0.2);
     assert!(!has(&rt, keys::TOOLTIP), "nothing is named at rest");
-    // The reset button, then the logo, then the menu.
-    for _ in 0..3 {
+    // The reset button, the footer's two links, then the logo, then the menu.
+    for _ in 0..5 {
         key(&mut rt, Key::Tab);
     }
     settle(&mut rt, 0.2);
@@ -215,4 +216,27 @@ fn with_motion_off_screens_cut() {
     let ([x, ..], opacity) = drawn(&rt, keys::SETTINGS);
     assert!(x.abs() < 0.5 && opacity > 0.99, "there at once: {x}, {opacity}");
     assert!(rt.presented(keys::TYPING).is_none_or(|(_, opacity)| opacity < 0.01), "and the old screen is not");
+}
+
+#[test]
+fn the_footer_links_open_github_and_mail() {
+    let mut rt = app();
+    rt.take_url_requests();
+    press(&mut rt, keys::FOOTER_GITHUB);
+    press(&mut rt, keys::FOOTER_MAIL);
+    assert_eq!(rt.take_url_requests(), vec![typhra::view::GITHUB_URL.to_string(), typhra::view::MAIL_URL.to_string()]);
+    assert_eq!(element(&rt, keys::FOOTER_GITHUB).role, "link");
+    // Pressing a link does not leave the screen you were on.
+    assert_eq!(rt.state.screen, Screen::Typing);
+}
+
+#[test]
+fn the_footer_icons_are_named_over_them() {
+    let mut rt = app();
+    rt.state.go(Screen::Stats);
+    settle(&mut rt, 1.0);
+    hover(&mut rt, keys::FOOTER_MAIL);
+    settle(&mut rt, 0.5);
+    assert_eq!(element(&rt, keys::TOOLTIP_TEXT).text.as_deref(), Some("Email"));
+    assert!(element(&rt, keys::TOOLTIP).target[1] < element(&rt, keys::FOOTER_MAIL).target[1], "the name sits over the icon");
 }
