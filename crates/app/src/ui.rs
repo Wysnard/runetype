@@ -373,13 +373,29 @@ impl Look {
         self.gpu && self.t.surface == crate::theme::Surface::Gradient
     }
 
-    /// "<keys> label" as used in the shortcut line: the keys in ink, what they do muted.
+    /// "<keys> label" as used in the shortcut line: each key on its own small keycap, so the
+    /// line reads at a glance as keys to press rather than words, and what they do muted.
     pub fn hint(&self, keys: &[&str], label: &str) -> El {
         row()
             .center_y()
-            .gap(7.0)
-            .child(text(keys.join(" ")).font(self.ui_strong(14.0)).color(self.t.text))
+            .gap(8.0)
+            .child(row().center_y().gap(4.0).children(keys.iter().map(|key| self.kbd(key))))
             .child(text(label).font(self.ui(14.0)).color(self.t.sub))
+    }
+
+    /// One key drawn as a keycap: a pad tinted with the accent, as the current choice in a
+    /// band is, so shortcuts read as keys without adding a colour. Square for a single glyph,
+    /// wider for a word such as "Enter".
+    pub fn kbd(&self, key: &str) -> El {
+        let wide = key.chars().count() > 1;
+        row()
+            .min_w(22.0)
+            .h(22.0)
+            .px(if wide { 7.0 } else { 0.0 })
+            .center()
+            .radius(6.0)
+            .fill(self.t.accent.alpha(0.14))
+            .child(text(key).font(self.ui_strong(11.5)).color(self.t.accent))
     }
 
     /// Like [`Look::hint`] for alternatives rather than a chord.
