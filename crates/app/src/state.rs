@@ -797,7 +797,7 @@ impl State {
     /// Records the finished test and shows its result.
     pub fn complete(&mut self) {
         let Some(result) = self.session.result() else { return };
-        let generated = matches!(result.mode, Mode::Time(_) | Mode::Words(_));
+        let generated = result.mode.generated();
         let record = Record::new(
             result,
             platform::unix_ms(),

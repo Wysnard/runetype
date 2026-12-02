@@ -5,8 +5,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use rune::tok::motion;
-use rune::{Cx, El, Spring, TextStyle, col, el, row, text};
-use typhra_core::{CaretStyle, CharState, Counter, Funbox, Mode, Phase, QuoteLen, TestSession};
+use rune::{Color, Cursor, Cx, El, Spring, TextStyle, col, el, row, text};
+use typhra_core::{CaretStyle, CharState, Counter, Funbox, Mode, Phase, QuoteLen, Settings, TestSession};
 
 use crate::keys;
 use crate::state::{Amount, State};
@@ -127,23 +127,15 @@ fn param_slot_width(look: &Look, gap: f32) -> f32 {
 fn mode_bar(s: &State, look: &Look) -> El {
     let settings = &s.settings;
     let family = settings.mode.family();
+    let generated = settings.mode.generated();
     let mut bar = look
         .pill()
         .key(keys::MODE_BAR)
         .role("toolbar")
         .label("Test mode")
-        .child(
-            look.toggle_chip(keys::OPT_PUNCTUATION, "punctuation", settings.punctuation)
-                .on_press(|s: &mut State| s.update_settings(|x| x.punctuation = !x.punctuation)),
-        )
-        .child(
-            look.toggle_chip(keys::OPT_CAPITALS, "capitals", settings.capitals)
-                .on_press(|s: &mut State| s.update_settings(|x| x.capitals = !x.capitals)),
-        )
-        .child(
-            look.toggle_chip(keys::OPT_NUMBERS, "numbers", settings.numbers)
-                .on_press(|s: &mut State| s.update_settings(|x| x.numbers = !x.numbers)),
-        )
+        .child(decoration(look, keys::OPT_PUNCTUATION, "punctuation", settings.punctuation, generated, |x| &mut x.punctuation))
+        .child(decoration(look, keys::OPT_CAPITALS, "capitals", settings.capitals, generated, |x| &mut x.capitals))
+        .child(decoration(look, keys::OPT_NUMBERS, "numbers", settings.numbers, generated, |x| &mut x.numbers))
         .child(look.rule());
     for name in FAMILIES {
         bar = bar.child(look.choice(keys::MODE_GROUP, keys::mode(name), name, family == name).checked(family == name).on_press(
@@ -154,6 +146,21 @@ fn mode_bar(s: &State, look: &Look) -> El {
         ));
     }
     bar.child(params(s, look))
+}
+
+/// One of the toggles for what the generator adds to the words. A quote or a custom text is
+/// typed exactly as written, so there the toggle is dimmed, reads as off and can't be pressed;
+/// the setting itself is kept for the next time or words test.
+fn decoration(look: &Look, key: &'static str, label: &str, on: bool, generated: bool, field: fn(&mut Settings) -> &mut bool) -> El {
+    if !generated {
+        return look.toggle_chip(key, label, false).disabled(true).opacity(0.4).cursor(Cursor::Default).hover_fill(Color::TRANSPARENT);
+    }
+    look.toggle_chip(key, label, on).on_press(move |s: &mut State| {
+        s.update_settings(|x| {
+            let value = field(x);
+            *value = !*value;
+        })
+    })
 }
 
 /// A mode's own choices (its lengths, or changing the custom text), in a slot of one width

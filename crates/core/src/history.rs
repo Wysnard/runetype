@@ -69,7 +69,7 @@ impl Record {
 /// (time and words); pass them as they are set and they are ignored for the other modes.
 pub fn pb_key_for(mode: crate::Mode, word_list: &str, decorations: GenOptions) -> String {
     let mut key = mode.key();
-    if !matches!(mode, crate::Mode::Time(_) | crate::Mode::Words(_)) {
+    if !mode.generated() {
         return key;
     }
     if !word_list.is_empty() {

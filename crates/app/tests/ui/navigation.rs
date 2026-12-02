@@ -46,7 +46,7 @@ fn the_selection_pill_follows_the_chosen_mode() {
 
 #[test]
 fn tab_moves_through_the_controls_and_enter_presses_the_focused_one() {
-    let mut rt = app();
+    let mut rt = app_with(|_| {}); // A time test: in a custom one the decoration toggles are off and skipped.
     assert!(!rt.state.has_focus);
     key(&mut rt, Key::Tab);
     settle(&mut rt, 0.2);
@@ -320,4 +320,19 @@ fn capitals_are_a_choice_of_their_own() {
     assert!(rt.state.settings.capitals);
     assert!(rt.state.store.settings().capitals, "saved");
     assert!(text(&rt).starts_with(char::is_uppercase), "the first sentence opens with a capital");
+}
+
+#[test]
+fn a_quote_is_typed_as_written_whatever_the_decorations() {
+    let mut rt = app_with(|s| s.update_settings(|x| (x.punctuation, x.capitals, x.numbers) = (true, true, true)));
+    press(&mut rt, &keys::mode("quote"));
+    for chip in [keys::OPT_PUNCTUATION, keys::OPT_CAPITALS, keys::OPT_NUMBERS] {
+        assert!(!element(&rt, chip).focusable, "{chip} can't be reached in a quote");
+        press(&mut rt, chip);
+    }
+    assert!(rt.state.settings.punctuation && rt.state.settings.capitals && rt.state.settings.numbers, "pressing changed nothing");
+    // The choices come back with a generated test.
+    press(&mut rt, &keys::mode("time"));
+    press(&mut rt, keys::OPT_NUMBERS);
+    assert!(!rt.state.settings.numbers);
 }
