@@ -242,34 +242,46 @@ fn the_footer_icons_are_named_over_them() {
 }
 
 #[test]
-fn the_mode_bar_holds_still_whatever_the_mode() {
+fn the_mode_bar_fits_what_it_holds_and_stays_centred() {
     let mut rt = app_with(|_| {});
     settle(&mut rt, 1.0);
-    let at = |rt: &Runtime<State>| (element(rt, keys::MODE_BAR).target, element(rt, "mode-time").target);
-    let (bar, chip) = at(&rt);
+    let centre = |rt: &Runtime<State>| {
+        let bar = element(rt, keys::MODE_BAR).target;
+        bar[0] + bar[2] / 2.0
+    };
+    let middle = centre(&rt);
+    let mut widths = Vec::new();
     for family in ["words", "quote", "zen", "custom", "time"] {
         press(&mut rt, &keys::mode(family));
         settle(&mut rt, 1.0);
-        let (now_bar, now_chip) = at(&rt);
-        for i in 0..4 {
-            assert!((now_bar[i] - bar[i]).abs() < 0.5, "{family}: the bar moved from {bar:?} to {now_bar:?}");
-            assert!((now_chip[i] - chip[i]).abs() < 0.5, "{family}: the modes moved");
-        }
+        let bar = element(&rt, keys::MODE_BAR).target;
+        assert!((centre(&rt) - middle).abs() < 0.5, "{family}: the bar left the middle");
+        // No empty room at its right end: the last chip ends where the bar's padding starts.
+        let right = rt
+            .elements()
+            .iter()
+            .filter(|e| e.role == "button" && (e.target[1] - bar[1]).abs() < bar[3])
+            .map(|e| e.target[0] + e.target[2])
+            .fold(0.0, f32::max);
+        assert!(bar[0] + bar[2] - right < 8.0, "{family}: the bar runs {} past its last chip", bar[0] + bar[2] - right);
+        assert_eq!(has(&rt, keys::PARAMS), family != "zen", "{family}: a slot only for a mode with choices");
+        widths.push(bar[2]);
     }
-    // Every family's choices fit in their slot.
-    let slot = element(&rt, keys::PARAMS).target;
-    for family in ["time", "words", "quote", "custom"] {
-        press(&mut rt, &keys::mode(family));
-        settle(&mut rt, 1.0);
-        let elements = rt.elements();
-        let chips: Vec<_> =
-            elements.iter().filter(|e| e.role == "button" && e.target[0] >= slot[0] && (e.target[1] - slot[1]).abs() < slot[3]).collect();
-        assert!(!chips.is_empty(), "{family} has choices");
-        for chip in chips {
-            let right = chip.target[0] + chip.target[2];
-            assert!(right <= slot[0] + slot[2] + 0.5, "{family}: {:?} runs past the slot", chip.key);
-        }
-    }
+    assert!(widths[2] < widths[0], "zen, with no choices, is narrower than words: {widths:?}");
+}
+
+#[test]
+fn the_mode_bar_eases_to_its_new_width() {
+    let mut rt = app_with(|_| {});
+    settle(&mut rt, 1.0);
+    let from = rt.presented(keys::MODE_BAR).expect("the bar is drawn").0[2];
+    press(&mut rt, &keys::mode("zen"));
+    settle(&mut rt, 1.0);
+    let to = rt.presented(keys::MODE_BAR).expect("the bar is drawn").0[2];
+    press(&mut rt, &keys::mode("time"));
+    rt.frame(0.03);
+    let between = rt.presented(keys::MODE_BAR).expect("the bar is drawn").0[2];
+    assert!(between > to + 1.0 && between < from - 1.0, "part way from {to} back to {from}: {between}");
 }
 
 #[test]
