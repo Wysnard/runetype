@@ -25,6 +25,12 @@ pub const MEASURE: f32 = 1040.0;
 /// the text colour on `PLATE_MOTION`, and the icon plays its own move once (`Glyph::moving`).
 /// Nothing overshoots, so nothing is left wobbling. A press sinks the whole button to
 /// `ICON_PRESSED`.
+/// Room on each side of a chip's label.
+pub const CHIP_PAD: f32 = 10.0;
+/// What a rule between groups of chips takes along a row, its margins included.
+pub const RULE_WIDTH: f32 = 10.0;
+/// The space between the chips in a pill.
+pub const PILL_GAP: f32 = 3.0;
 const PLATE_MOTION: Spring = Spring::new(0.18, 0.0);
 const ICON_PRESSED: f32 = 0.9;
 
@@ -298,7 +304,7 @@ impl Look {
             .key(key)
             .role("button")
             .label(label)
-            .px(10.0)
+            .px(CHIP_PAD)
             .h(30.0)
             .center_y()
             .radius(7.0)
@@ -347,12 +353,12 @@ impl Look {
 
     /// A thin vertical rule between groups of chips.
     pub fn rule(&self) -> El {
-        el().w(2.0).h(14.0).radius(1.0).fill(self.t.text.alpha(0.10)).mx(4.0)
+        el().w(2.0).h(14.0).radius(1.0).fill(self.t.text.alpha(0.10)).mx((RULE_WIDTH - 2.0) / 2.0)
     }
 
     /// A pill holding a row of chips.
     pub fn pill(&self) -> El {
-        let pill = row().center_y().px(7.0).h(44.0).radius(11.0).gap(3.0);
+        let pill = row().center_y().px(7.0).h(44.0).radius(11.0).gap(PILL_GAP);
         if self.glass() {
             // Frosted glass over a moving background: blur what is behind, tint it lightly.
             pill.backdrop_blur(18.0).fill(self.t.raised().alpha(0.5)).border(1.0, self.t.text.alpha(0.10))

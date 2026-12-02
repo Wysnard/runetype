@@ -69,10 +69,23 @@ impl WordList {
 /// Decorations the generator adds to plain words.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GenOptions {
-    /// Capitalise sentences and add `. , ? ! ; : " ( ) -` as prose would.
+    /// Add `. , ? ! ; : " ( ) -` as prose would.
     pub punctuation: bool,
+    /// Capital letters: at the start of each sentence when there is punctuation to end one,
+    /// and on about one word in four when there is not.
+    pub capitals: bool,
     /// Replace about one word in ten with a number.
     pub numbers: bool,
+}
+
+impl GenOptions {
+    /// The decorations that are on, by the names the UI gives them.
+    pub fn labels(self) -> Vec<&'static str> {
+        [(self.punctuation, "punctuation"), (self.capitals, "capitals"), (self.numbers, "numbers")]
+            .into_iter()
+            .filter_map(|(on, name)| on.then_some(name))
+            .collect()
+    }
 }
 
 /// An endless, seeded stream of words from a list, never repeating a word immediately.
@@ -160,15 +173,16 @@ impl Generator {
         }
         if self.options.punctuation {
             word = self.punctuate(word);
+        } else if self.options.capitals && self.rng.chance(0.25) {
+            word = capitalise(&word);
         }
         word
     }
 
     fn punctuate(&mut self, mut word: String) -> String {
         if self.sentence_start {
-            let mut chars = word.chars();
-            if let Some(first) = chars.next() {
-                word = first.to_uppercase().chain(chars).collect();
+            if self.options.capitals {
+                word = capitalise(&word);
             }
             self.sentence_start = false;
         }
@@ -199,6 +213,12 @@ impl Generator {
         }
         word
     }
+}
+
+/// The word with its first letter in capitals.
+fn capitalise(word: &str) -> String {
+    let mut chars = word.chars();
+    chars.next().map_or(String::new(), |first| first.to_uppercase().chain(chars).collect())
 }
 
 /// A passage to type, with where it came from.
@@ -279,7 +299,7 @@ mod tests {
     #[test]
     fn the_same_seed_gives_the_same_words() {
         let stream = |seed| {
-            let mut g = Generator::new(WordList::english_1k(), GenOptions { punctuation: true, numbers: true }, seed);
+            let mut g = Generator::new(WordList::english_1k(), GenOptions { punctuation: true, capitals: true, numbers: true }, seed);
             (0..200).map(|_| g.next_word()).collect::<Vec<_>>()
         };
         assert_eq!(stream(99), stream(99));
@@ -296,8 +316,8 @@ mod tests {
     }
 
     #[test]
-    fn punctuation_capitalises_sentences() {
-        let mut g = Generator::new(WordList::english_200(), GenOptions { punctuation: true, numbers: false }, 4);
+    fn capitals_with_punctuation_open_each_sentence() {
+        let mut g = Generator::new(WordList::english_200(), GenOptions { punctuation: true, capitals: true, numbers: false }, 4);
         let words: Vec<String> = (0..2000).map(|_| g.next_word()).collect();
         let starts_upper = |w: &str| w.trim_start_matches(['"', '(']).chars().next().is_some_and(char::is_uppercase);
         assert!(starts_upper(&words[0]), "the first word opens a sentence: {}", words[0]);
@@ -315,8 +335,26 @@ mod tests {
     }
 
     #[test]
+    fn punctuation_alone_keeps_every_letter_small() {
+        let mut g = Generator::new(WordList::english_200(), GenOptions { punctuation: true, ..GenOptions::default() }, 4);
+        let words: Vec<String> = (0..2000).map(|_| g.next_word()).collect();
+        assert!(words.iter().all(|w| !w.chars().any(char::is_uppercase)), "no capitals");
+        assert!(words.iter().any(|w| w.ends_with('.')) && words.iter().any(|w| w.ends_with(',')), "but the marks are there");
+    }
+
+    #[test]
+    fn capitals_alone_start_some_words_and_add_no_marks() {
+        let list = WordList::english_200();
+        let mut g = Generator::new(list, GenOptions { capitals: true, ..GenOptions::default() }, 4);
+        let words: Vec<String> = (0..2000).map(|_| g.next_word()).collect();
+        let capitalised = words.iter().filter(|w| w.starts_with(char::is_uppercase)).count();
+        assert!((300..700).contains(&capitalised), "about one in four: {capitalised}");
+        assert!(words.iter().all(|w| list.words.contains(&w.to_lowercase())), "the words are otherwise the list's own");
+    }
+
+    #[test]
     fn numbers_appear_without_leading_zeros() {
-        let mut g = Generator::new(WordList::english_200(), GenOptions { punctuation: false, numbers: true }, 6);
+        let mut g = Generator::new(WordList::english_200(), GenOptions { numbers: true, ..GenOptions::default() }, 6);
         let numbers: Vec<String> = (0..3000).map(|_| g.next_word()).filter(|w| w.chars().all(|c| c.is_ascii_digit())).collect();
         assert!(numbers.len() > 150, "about one in ten: {}", numbers.len());
         assert!(numbers.iter().all(|n| n.len() <= 4 && (n.len() == 1 || !n.starts_with('0'))));

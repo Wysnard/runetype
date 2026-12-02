@@ -73,10 +73,8 @@ fn bests(s: &State, look: &Look, width: f32) -> El {
     let mut grid = row().key(keys::BESTS).w_full().pt(12.0).flex_wrap().gaps(18.0, 0.0);
     for record in s.history.bests() {
         let mut caption = capitalised(&record.result.mode.label());
-        for (on, name) in [(record.punctuation, "punctuation"), (record.numbers, "numbers")] {
-            if on {
-                caption.push_str(&format!(" · {name}"));
-            }
+        for name in record.decorations().labels() {
+            caption.push_str(&format!(" · {name}"));
         }
         grid = grid.child(look.figure(
             &keys::best(&record.pb_key()),

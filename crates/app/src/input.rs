@@ -230,7 +230,7 @@ fn after_typing(s: &mut State, tx: &mut Tx) {
 fn overlay_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match s.overlay {
         Overlay::Palette => palette::on_key(s, ev, tx),
-        Overlay::CustomText | Overlay::ThemeImport => {
+        Overlay::CustomText | Overlay::ThemeImport | Overlay::CustomAmount(_) => {
             if ev.key == Key::Escape {
                 s.overlay = Overlay::None;
                 tx.blur();

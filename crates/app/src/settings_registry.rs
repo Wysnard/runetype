@@ -40,7 +40,7 @@ pub struct SettingDef {
     pub search: &'static str,
     /// The command's label (a toggle) or the part before `: option` (a choice).
     pub palette_label: &'static str,
-    /// False for a setting that lives elsewhere (punctuation and numbers are on the mode bar
+    /// False for a setting that lives elsewhere (punctuation, capitals and numbers are on the mode bar
     /// over the test), so it is only in the palette.
     pub on_settings_page: bool,
     pub kind: Kind,
@@ -124,17 +124,28 @@ macro_rules! choice {
 /// The search words every switch is found by.
 const ON_OFF: &str = "on off toggle";
 
-// Punctuation and numbers are chips on the mode bar (`view/typing.rs`), so their title, help and
+// Punctuation, capitals and numbers are chips on the mode bar (`view/typing.rs`), so their title, help and
 // search words are not shown anywhere yet; they are filled in so a settings row is one flag away.
 pub static PUNCTUATION: SettingDef = SettingDef {
     key: "punctuation",
     control: "punctuation",
     title: "Punctuation",
-    help: "Commas, full stops and capitals in time and words tests.",
+    help: "Commas, full stops and other marks in time and words tests.",
     search: ON_OFF,
     palette_label: "punctuation",
     on_settings_page: false,
     kind: toggle!(punctuation),
+};
+
+pub static CAPITALS: SettingDef = SettingDef {
+    key: "capitals",
+    control: "capitals",
+    title: "Capitals",
+    help: "Capital letters in time and words tests: at the start of each sentence with punctuation, on about one word in four without.",
+    search: "uppercase shift case",
+    palette_label: "capitals",
+    on_settings_page: false,
+    kind: toggle!(capitals),
 };
 
 pub static NUMBERS: SettingDef = SettingDef {
@@ -317,6 +328,7 @@ pub static SOUND: SettingDef = SettingDef {
 /// Every entry, for the test that checks each one is placed in the palette and on the page.
 pub static ALL: &[&SettingDef] = &[
     &PUNCTUATION,
+    &CAPITALS,
     &NUMBERS,
     &STOP_ON_ERROR,
     &CONFIDENCE,

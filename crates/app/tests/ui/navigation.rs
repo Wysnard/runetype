@@ -216,3 +216,84 @@ fn with_motion_off_screens_cut() {
     assert!(x.abs() < 0.5 && opacity > 0.99, "there at once: {x}, {opacity}");
     assert!(rt.presented(keys::TYPING).is_none_or(|(_, opacity)| opacity < 0.01), "and the old screen is not");
 }
+
+#[test]
+fn the_mode_bar_holds_still_whatever_the_mode() {
+    let mut rt = app_with(|_| {});
+    settle(&mut rt, 1.0);
+    let at = |rt: &Runtime<State>| (element(rt, keys::MODE_BAR).target, element(rt, "mode-time").target);
+    let (bar, chip) = at(&rt);
+    for family in ["words", "quote", "zen", "custom", "time"] {
+        press(&mut rt, &keys::mode(family));
+        settle(&mut rt, 1.0);
+        let (now_bar, now_chip) = at(&rt);
+        for i in 0..4 {
+            assert!((now_bar[i] - bar[i]).abs() < 0.5, "{family}: the bar moved from {bar:?} to {now_bar:?}");
+            assert!((now_chip[i] - chip[i]).abs() < 0.5, "{family}: the modes moved");
+        }
+    }
+    // Every family's choices fit in their slot.
+    let slot = element(&rt, keys::PARAMS).target;
+    for family in ["time", "words", "quote", "custom"] {
+        press(&mut rt, &keys::mode(family));
+        settle(&mut rt, 1.0);
+        let elements = rt.elements();
+        let chips: Vec<_> =
+            elements.iter().filter(|e| e.role == "button" && e.target[0] >= slot[0] && (e.target[1] - slot[1]).abs() < slot[3]).collect();
+        assert!(!chips.is_empty(), "{family} has choices");
+        for chip in chips {
+            let right = chip.target[0] + chip.target[2];
+            assert!(right <= slot[0] + slot[2] + 0.5, "{family}: {:?} runs past the slot", chip.key);
+        }
+    }
+}
+
+#[test]
+fn custom_sets_a_time_or_word_count_of_your_own() {
+    let mut rt = app_with(|_| {});
+    press(&mut rt, &keys::custom_amount("time"));
+    settle(&mut rt, 0.3);
+    assert!(has(&rt, keys::AMOUNT_DIALOG));
+    // Something it can't read keeps the dialog open and says why.
+    rt.state.amount_edit = rune::TextEdit::new("soon");
+    press(&mut rt, keys::AMOUNT_SAVE);
+    assert!(has(&rt, keys::AMOUNT_ERROR));
+    assert_eq!(rt.state.settings.mode, Mode::Time(30));
+
+    rt.state.amount_edit = rune::TextEdit::new("1m30s");
+    press(&mut rt, keys::AMOUNT_SAVE);
+    settle(&mut rt, 0.3);
+    assert!(!has(&rt, keys::AMOUNT_DIALOG));
+    assert_eq!(rt.state.settings.mode, Mode::Time(90));
+    assert_eq!(rt.state.store.settings().mode, Mode::Time(90), "saved");
+    // A length of your own is selected under custom, and switching away and back keeps it.
+    let selected = element(&rt, &keys::selected(keys::PARAM_GROUP)).target;
+    assert!((selected[0] - element(&rt, &keys::custom_amount("time")).target[0]).abs() < 1.0);
+    press(&mut rt, &keys::mode("words"));
+    press(&mut rt, &keys::mode("time"));
+    assert_eq!(rt.state.settings.mode, Mode::Time(90));
+
+    // Words, with Enter in the field.
+    press(&mut rt, &keys::mode("words"));
+    press(&mut rt, &keys::custom_amount("words"));
+    settle(&mut rt, 0.3);
+    rt.state.amount_edit = rune::TextEdit::new("37");
+    key(&mut rt, Key::Enter);
+    settle(&mut rt, 0.3);
+    assert_eq!(rt.state.settings.mode, Mode::Words(37));
+    assert_eq!(rt.state.session.words.len(), 37);
+    assert!(!has(&rt, keys::AMOUNT_DIALOG));
+}
+
+#[test]
+fn capitals_are_a_choice_of_their_own() {
+    let mut rt = app_with(|_| {});
+    press(&mut rt, keys::OPT_PUNCTUATION);
+    assert!(rt.state.settings.punctuation && !rt.state.settings.capitals);
+    let text = |rt: &Runtime<State>| rt.state.session.words.iter().map(|w| w.text()).collect::<Vec<_>>().join(" ");
+    assert!(!text(&rt).chars().any(char::is_uppercase), "punctuation alone brings no capitals");
+    press(&mut rt, keys::OPT_CAPITALS);
+    assert!(rt.state.settings.capitals);
+    assert!(rt.state.store.settings().capitals, "saved");
+    assert!(text(&rt).starts_with(char::is_uppercase), "the first sentence opens with a capital");
+}

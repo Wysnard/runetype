@@ -89,6 +89,17 @@ const SCENES: &[Scene] = &[
     }),
     ("keyboard", |s| s.update_settings(|x| x.show_keyboard = true)),
     ("paper", |s| s.update_settings(|x| x.theme = "paper".into())),
+    // The dialog for a time limit of your own, over a words test with every decoration on.
+    ("custom-time", |s| {
+        s.update_settings(|x| {
+            x.set_mode(typhra_core::Mode::Words(25));
+            x.punctuation = true;
+            x.capitals = true;
+            x.numbers = true;
+        });
+        s.amount_edit = rune::TextEdit::new("1m30s");
+        s.overlay = state::Overlay::CustomAmount(state::Amount::Time);
+    }),
     // Glass: a mesh-gradient page behind a frosted mode bar.
     ("glass", |s| s.update_settings(|x| x.theme = "glass".into())),
     // A new personal best on a theme that celebrates big: the sparks around the number.
