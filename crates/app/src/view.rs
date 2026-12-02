@@ -72,7 +72,24 @@ fn header(s: &State, look: &Look) -> El {
     bar.child(spacer()).child(menu)
 }
 
-/// The shortcut line along the bottom: the keys for the current screen.
+/// Where the footer's links go.
+pub const GITHUB_URL: &str = "https://github.com/Wysnard/runetype";
+pub const MAIL_URL: &str = "mailto:vincent.lay77@gmail.com";
+
+/// The footer's links: key, icon, name, where it goes.
+const FOOTER_LINKS: [(&str, &crate::icons::Glyph, &str, &str); 2] =
+    [(keys::FOOTER_GITHUB, &crate::icons::GITHUB, "GitHub", GITHUB_URL), (keys::FOOTER_MAIL, &crate::icons::MAIL, "Email", MAIL_URL)];
+
+/// One of the footer's links out of the app: a muted icon like the menu's, named in a tooltip.
+fn out_link(s: &State, look: &Look, (key, glyph, label, url): (&str, &'static crate::icons::Glyph, &str, &'static str)) -> El {
+    // The links are constants the check accepts, so it never refuses them.
+    look.icon_button(s, key, glyph, label, look.t.sub, (32.0, 18.0)).role("link").on_press_tx(move |_: &mut State, tx| {
+        let _ = tx.open_url(url);
+    })
+}
+
+/// The shortcut line along the bottom: the keys for the current screen, then any notice and
+/// the links to the source code and to the author on the right.
 fn footer(s: &State, look: &Look) -> El {
     let mut hints = row().center_y().gap(32.0);
     match s.screen {
@@ -95,7 +112,11 @@ fn footer(s: &State, look: &Look) -> El {
     let mut line = row().w_full().h(46.0).center_y().border_sides([2.0, 0.0, 0.0, 0.0], look.rule_color()).child(hints);
     if let Some((message, _)) = &s.notice {
         line = line.child(spacer()).child(text(message.clone()).key(keys::NOTICE).role("status").font(look.ui(14.0)).color(look.t.text));
+    } else {
+        line = line.child(spacer());
     }
+    let links = row().center_y().gap(4.0).pl(32.0).children(FOOTER_LINKS.map(|item| out_link(s, look, item)));
+    line = line.child(links);
     col().key(keys::FOOTER).w_full().px(look.gutter).pb(22.0).child(line)
 }
 
@@ -108,10 +129,12 @@ fn tooltip(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
     }
     // The button may have just left the page (a screen change): no label then.
     cx.layout_size(key)?;
+    // The footer's icons sit at the foot of the page, so their names go over them.
+    let above = FOOTER_LINKS.iter().any(|(k, ..)| k == key);
     let label = row()
         .key(keys::TOOLTIP)
         .role("tooltip")
-        .anchored(key.clone(), rune::Side::Bottom, rune::Align::Center, 6.0)
+        .anchored(key.clone(), if above { rune::Side::Top } else { rune::Side::Bottom }, rune::Align::Center, 6.0)
         .h(26.0)
         .px(9.0)
         .center_y()
@@ -122,8 +145,8 @@ fn tooltip(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
     if !look.moves() {
         return Some(label);
     }
-    // It drops in from just under the icon as it fades in, and only fades as it goes.
-    let enter = Transition::offset(0.0, -4.0).combined(Transition::opacity());
+    // It drops in from just by the icon as it fades in, and only fades as it goes.
+    let enter = Transition::offset(0.0, if above { 4.0 } else { -4.0 }).combined(Transition::opacity());
     Some(
         label
             .transition(Transition::asymmetric(enter, Transition::opacity()))

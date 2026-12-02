@@ -40,6 +40,10 @@ pub const TITLE_STATS: &str = "title-stats";
 pub const TITLE_SETTINGS: &str = "title-settings";
 /// The line of shortcut hints along the bottom.
 pub const FOOTER: &str = "footer";
+/// The footer's link to the source code on GitHub.
+pub const FOOTER_GITHUB: &str = "footer-github";
+/// The footer's link that writes an email to the author.
+pub const FOOTER_MAIL: &str = "footer-mail";
 /// A short message in the footer ("Copied", an error).
 pub const NOTICE: &str = "notice";
 /// The label under a hovered or focused icon button.

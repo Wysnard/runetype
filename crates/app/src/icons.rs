@@ -460,8 +460,42 @@ glyph!(
     ],
 );
 
+glyph!(
+    /// The source code on GitHub: the cat that is GitHub's mark, drawn in line. It wags its tail.
+    GITHUB, "github",
+    cut: [
+        r#"<path d="M9 21V17L7.5 15.5H6L4 13.5V8.5L5 7V3L8.5 4.5H15.5L19 3V7L20 8.5V13.5L18 15.5H16.5L15 17V21"/>"#,
+        r#"<path d="M9 19H6.5L4 16.5">"#,
+        tf!("rotate": "0 9 19", "-24 9 19", "14 9 19", "0 9 19"; "0.6"; r#"keyTimes="0;0.35;0.7;1""#),
+        "</path>",
+    ],
+    round: [
+        r#"<path d="M9 21v-3.5c0-1 .3-1.8 1-2.5-3-.3-6-1.7-6-6 0-1.3.4-2.4 1.2-3.3-.2-.9-.2-2.1.3-3.2 0 0 1.1-.3 3.4 1.3a11 11 0 0 1 6.2 0c2.3-1.6 3.4-1.3 3.4-1.3.5 1.1.5 2.3.3 3.2.8.9 1.2 2 1.2 3.3 0 4.3-3 5.7-6 6 .7.7 1 1.5 1 2.5V21"/>"#,
+        r#"<path d="M9 18.5c-3 1-4.5-.5-5.5-2">"#,
+        tf!("rotate": "0 9 18.5", "-24 9 18.5", "14 9 18.5", "0 9 18.5"; "0.6"; r#"keyTimes="0;0.35;0.7;1""#),
+        "</path>",
+    ],
+);
+glyph!(
+    /// Write to the author: an envelope. Its flap flips open over the top edge and shuts again.
+    /// The flip is a scale about that edge: the outer group moves the edge to the origin and back.
+    MAIL, "mail",
+    cut: [
+        r#"<rect x="3" y="5" width="18" height="14"/>"#,
+        r#"<g transform="translate(0 5)"><g>"#,
+        tf!("scale": "1 1", "1 -0.8", "1 1"; "0.6"),
+        r#"<path d="M3 0L12 7.5L21 0"/></g></g>"#,
+    ],
+    round: [
+        r#"<rect x="3" y="5" width="18" height="14" rx="2"/>"#,
+        r#"<g transform="translate(0 5)"><g>"#,
+        tf!("scale": "1 1", "1 -0.8", "1 1"; "0.6"),
+        r#"<path d="M3.5 1.5L12 8L20.5 1.5"/></g></g>"#,
+    ],
+);
+
 /// Every icon, in the order of the design board.
-pub static ALL: [&Glyph; 17] = [
+pub static ALL: [&Glyph; 19] = [
     &NEXT,
     &RESTART,
     &REPEAT,
@@ -479,6 +513,8 @@ pub static ALL: [&Glyph; 17] = [
     &QUOTE,
     &ZEN,
     &CUSTOM,
+    &GITHUB,
+    &MAIL,
 ];
 
 #[cfg(test)]
