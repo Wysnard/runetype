@@ -210,6 +210,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         Overlay::Palette => layer.push(crate::palette::view(s, cx, &look)),
         Overlay::CustomText => layer.push(dialogs::custom_text(s, &look)),
         Overlay::ThemeImport => layer.push(dialogs::theme_import(s, &look)),
+        Overlay::CustomAmount(amount) => layer.push(dialogs::custom_amount(s, &look, amount)),
     }
     layer.extend(tooltip(s, cx, &look));
     layer.extend(bar_tooltip(s, cx, &look));

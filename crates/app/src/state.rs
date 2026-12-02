@@ -56,6 +56,27 @@ pub enum Overlay {
     CustomText,
     /// Paste a theme's JSON to add it.
     ThemeImport,
+    /// Type a time limit or word count of your own.
+    CustomAmount(Amount),
+}
+
+/// The length of a test that the custom-length dialog sets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Amount {
+    /// A time test's seconds.
+    Time,
+    /// A words test's count.
+    Words,
+}
+
+impl Amount {
+    /// The mode family the length belongs to.
+    pub fn family(self) -> &'static str {
+        match self {
+            Amount::Time => "time",
+            Amount::Words => "words",
+        }
+    }
 }
 
 /// The chart bar under the pointer, and what its label says.
@@ -209,6 +230,9 @@ pub struct State {
     pub custom_edit: TextEdit,
     pub import_edit: TextEdit,
     pub import_error: Option<String>,
+    /// The custom-length field, and why what it held could not be used.
+    pub amount_edit: TextEdit,
+    pub amount_error: Option<String>,
     /// The theme colour open in the settings colour picker, as the picker last left it (so
     /// dragging through grays keeps the hue), and the picker's hex field.
     pub color_edit: Option<(ColorSlot, rune_kit::Hsv)>,
@@ -336,6 +360,8 @@ impl State {
             custom_edit,
             import_edit: TextEdit::new(""),
             import_error: None,
+            amount_edit: TextEdit::new(""),
+            amount_error: None,
             color_edit: None,
             color_hex: TextEdit::new(""),
             renaming_theme: false,
@@ -468,7 +494,7 @@ impl State {
             return None;
         }
         let x = &self.settings;
-        let key = typhra_core::pb_key_for(x.mode, &x.word_list, x.punctuation, x.numbers);
+        let key = typhra_core::pb_key_for(x.mode, &x.word_list, x.decorations());
         self.history.best(&key).map(|record| record.result.wpm).filter(|wpm| *wpm > 0.0)
     }
 
@@ -497,7 +523,7 @@ impl State {
     fn generator(&mut self) -> Generator {
         let list = self.word_list().clone();
         let list = &list;
-        let options = GenOptions { punctuation: self.settings.punctuation, numbers: self.settings.numbers };
+        let options = self.settings.decorations();
         let seed = self.rng.next_u64();
         if self.settings.weak_keys && !self.heatmap.weakest(1).is_empty() {
             let heatmap = self.heatmap.clone();
@@ -624,6 +650,9 @@ impl State {
                 if let Some(on) = test.punctuation {
                     x.punctuation = on;
                 }
+                if let Some(on) = test.capitals {
+                    x.capitals = on;
+                }
                 if let Some(on) = test.numbers {
                     x.numbers = on;
                 }
@@ -730,8 +759,7 @@ impl State {
         let s = &self.settings;
         let test_changed = s.mode != before.mode
             || s.word_list != before.word_list
-            || s.punctuation != before.punctuation
-            || s.numbers != before.numbers
+            || s.decorations() != before.decorations()
             || s.custom_text != before.custom_text
             || s.weak_keys != before.weak_keys
             || s.session_options() != before.session_options();
@@ -748,6 +776,24 @@ impl State {
         }
     }
 
+    /// Sets a time test's seconds or a words test's count from what the custom-length field
+    /// says, and switches to that mode. The error says what the field takes.
+    pub fn set_custom_amount(&mut self, amount: Amount, text: &str) -> Result<(), String> {
+        let mode = match amount {
+            Amount::Time => typhra_core::parse_seconds(text).map(Mode::Time).ok_or_else(|| {
+                let (low, high) = typhra_core::TIME_RANGE;
+                format!("Write seconds from {low} to {high}, or minutes such as 2m, 1m30s or 1:30.")
+            })?,
+            Amount::Words => typhra_core::parse_word_count(text).map(Mode::Words).ok_or_else(|| {
+                let (low, high) = typhra_core::WORDS_RANGE;
+                format!("Write a whole number of words from {low} to {high}.")
+            })?,
+        };
+        self.go(Screen::Typing);
+        self.update_settings(|x| x.set_mode(mode));
+        Ok(())
+    }
+
     /// Records the finished test and shows its result.
     pub fn complete(&mut self) {
         let Some(result) = self.session.result() else { return };
@@ -756,8 +802,7 @@ impl State {
             result,
             platform::unix_ms(),
             if generated { &self.settings.word_list } else { "" },
-            generated && self.settings.punctuation,
-            generated && self.settings.numbers,
+            if generated { self.settings.decorations() } else { GenOptions::default() },
             &mut self.rng,
         );
         // A test with nothing right in it isn't a result worth keeping (a cat on the keyboard,

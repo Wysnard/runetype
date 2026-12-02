@@ -20,8 +20,9 @@ motion and effects of the optional themes.
 
 ## What it does
 
-- **Modes:** time (15/30/60/120 s), words (10/25/50/100), quotes (short/medium/long), zen (free
-  typing) and custom text. Optional punctuation and numbers.
+- **Modes:** time (15/30/60/120 s, or any length up to an hour), words (10/25/50/100, or any count
+  up to 5000), quotes (short/medium/long), zen (free typing) and custom text. Optional
+  punctuation, capitals and numbers, each on its own.
 - **Typing engine:** per-character correct / incorrect / extra / missed states, backspace and
   word-backspace (Ctrl or Option + Backspace), stop-on-error, confidence and blind modes.
 - **A clean typing screen:** while you type there is the passage, a countdown and a thin line

@@ -72,12 +72,7 @@ fn test_label(s: &State, outcome: &Outcome) -> String {
     if !record.word_list.is_empty() {
         parts.push(WordList::display_name(&record.word_list));
     }
-    if record.punctuation {
-        parts.push("punctuation".to_owned());
-    }
-    if record.numbers {
-        parts.push("numbers".to_owned());
-    }
+    parts.extend(record.decorations().labels().into_iter().map(str::to_owned));
     if s.settings.blind {
         parts.push("blind".to_owned());
     }

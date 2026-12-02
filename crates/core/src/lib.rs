@@ -16,7 +16,10 @@ pub mod rng;
 pub mod stats;
 pub mod words;
 
-pub use config::{CaretStyle, Counter, Funbox, IconStyle, KeyboardLayout, Motion, Settings, SoundPack, StopOnError};
+pub use config::{
+    CaretStyle, Counter, Funbox, IconStyle, KeyboardLayout, Motion, Settings, SoundPack, StopOnError, TIME_RANGE, WORDS_RANGE,
+    parse_seconds, parse_word_count,
+};
 pub use engine::{CharCell, CharState, Cursor, Key, Keystroke, Mode, Phase, QuoteLen, SessionOptions, TestSession, Word};
 pub use heatmap::{Heatmap, KeyStat};
 pub use history::{History, PbOutcome, Record, pb_key_for};

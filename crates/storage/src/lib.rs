@@ -215,7 +215,7 @@ mod tests {
         }
         let mut result = s.result().unwrap();
         result.mode = Mode::Time(30);
-        Record::new(result, at, "english_200", false, false, rng)
+        Record::new(result, at, "english_200", typhra_core::GenOptions::default(), rng)
     }
 
     #[test]

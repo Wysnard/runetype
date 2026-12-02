@@ -6,7 +6,7 @@ use typhra_core::{IconStyle, Mode, QuoteLen, Settings, WordList};
 
 use crate::keys;
 use crate::settings_registry::{self as reg, Kind, SettingDef};
-use crate::state::{Overlay, Screen, State};
+use crate::state::{Amount, Overlay, Screen, State};
 use crate::theme::{CaretGlow, Celebration, ErrorFx, Ignition, Keycaps, Surface, Tweak};
 use crate::ui::Look;
 use crate::{fonts, replay};
@@ -35,6 +35,8 @@ pub enum Action {
     Replay,
     ExportVideo,
     CustomText,
+    /// Opens the dialog for a time limit or word count of the user's own.
+    CustomAmount(Amount),
     ImportTheme,
     CopyTheme,
     RenameTheme,
@@ -94,9 +96,13 @@ pub fn commands(s: &State) -> Vec<Command> {
     for secs in Mode::TIMES {
         c.add(format!("mode: time {secs}"), current(x.mode == Mode::Time(secs)), Action::Mode(Mode::Time(secs)));
     }
+    let custom_time = matches!(x.mode, Mode::Time(secs) if !Mode::TIMES.contains(&secs));
+    c.add("mode: time custom…".into(), current(custom_time), Action::CustomAmount(Amount::Time));
     for count in Mode::WORD_COUNTS {
         c.add(format!("mode: words {count}"), current(x.mode == Mode::Words(count)), Action::Mode(Mode::Words(count)));
     }
+    let custom_words = matches!(x.mode, Mode::Words(count) if !Mode::WORD_COUNTS.contains(&count));
+    c.add("mode: words custom…".into(), current(custom_words), Action::CustomAmount(Amount::Words));
     for len in QuoteLen::ALL {
         c.add(format!("mode: quote {}", len.label()), current(x.mode == Mode::Quote(len)), Action::Mode(Mode::Quote(len)));
     }
@@ -107,6 +113,7 @@ pub fn commands(s: &State) -> Vec<Command> {
         c.add(format!("word list: {}", WordList::display_name(&name)), current(x.word_list == name), Action::WordList(name));
     }
     c.setting(&reg::PUNCTUATION);
+    c.setting(&reg::CAPITALS);
     c.setting(&reg::NUMBERS);
     for theme in &s.themes {
         c.add(format!("theme: {}", theme.name.to_lowercase()), current(theme.id == s.theme().id), Action::Theme(theme.id.clone()));
@@ -242,6 +249,7 @@ pub fn run(s: &mut State, action: Action, tx: &mut Tx) {
         Action::Replay => replay::start(s, 1.0),
         Action::ExportVideo => crate::export::start(s),
         Action::CustomText => crate::view::dialogs::open_custom_text(s, tx),
+        Action::CustomAmount(amount) => crate::view::dialogs::open_custom_amount(s, tx, amount),
         Action::ImportTheme => crate::view::dialogs::open_theme_import(s, tx),
         Action::CopyTheme => s.copy_theme(tx),
         Action::RenameTheme => {

@@ -1,11 +1,11 @@
-//! Dialogs: the custom-text editor and the theme importer.
+//! Dialogs: the custom-text editor, the custom-length field and the theme importer.
 
 use rune::{El, TextEdit, Tx, col, el, row, spacer, text};
 use rune_kit::TextArea;
 use typhra_core::Mode;
 
 use crate::keys;
-use crate::state::{Overlay, State};
+use crate::state::{Amount, Overlay, State};
 use crate::ui::Look;
 
 /// Dims the page and holds `panel` centred horizontally, `top` points down.
@@ -55,6 +55,18 @@ pub fn open_custom_text(s: &mut State, tx: &mut Tx) {
     tx.focus_when_shown(keys::CUSTOM_TEXT_INPUT, false);
 }
 
+/// Opens the field for a time limit or word count of the user's own, holding the current one.
+pub fn open_custom_amount(s: &mut State, tx: &mut Tx, amount: Amount) {
+    let current = match amount {
+        Amount::Time => s.settings.time,
+        Amount::Words => s.settings.words,
+    };
+    s.amount_edit = TextEdit::new(current.to_string());
+    s.amount_error = None;
+    s.overlay = Overlay::CustomAmount(amount);
+    tx.focus_when_shown(keys::AMOUNT_INPUT, false);
+}
+
 pub fn open_theme_import(s: &mut State, tx: &mut Tx) {
     s.import_edit = TextEdit::new("");
     s.import_error = None;
@@ -102,6 +114,47 @@ pub fn custom_text(s: &State, look: &Look) -> El {
                 .child(look.button(keys::CUSTOM_SAVE, "use this text", true).on_press_tx(save_custom_text)),
         );
     scrim(look, panel, 110.0)
+}
+
+fn save_custom_amount(s: &mut State, tx: &mut Tx) {
+    let Overlay::CustomAmount(amount) = s.overlay else { return };
+    let text = s.amount_edit.text.clone();
+    match s.set_custom_amount(amount, &text) {
+        Ok(()) => {
+            s.amount_error = None;
+            close(s, tx);
+        }
+        Err(error) => s.amount_error = Some(error),
+    }
+}
+
+pub fn custom_amount(s: &State, look: &Look, amount: Amount) -> El {
+    let (title, help, placeholder) = match amount {
+        Amount::Time => ("custom time", "How long the test runs: seconds, or minutes such as 2m, 1m30s or 1:30.", "seconds"),
+        Amount::Words => ("custom word count", "How many words the test has.", "words"),
+    };
+    let field = rune_kit::TextInput::new(&s.amount_edit)
+        .label(title)
+        .placeholder(placeholder)
+        .width(None)
+        .invalid(s.amount_error.is_some())
+        .on_edit(|s: &mut State| &mut s.amount_edit)
+        .on_change(|s: &mut State, _| s.amount_error = None)
+        .on_submit(save_custom_amount)
+        .build(&look.k)
+        .key(keys::AMOUNT_INPUT);
+    let mut panel = dialog(s, look, keys::AMOUNT_DIALOG, title, help).w(420.0).child(field);
+    if let Some(error) = &s.amount_error {
+        panel = panel.child(text(error.clone()).key(keys::AMOUNT_ERROR).role("alert").font(look.ui(13.0)).color(look.t.error).wrap());
+    }
+    let panel = panel.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(spacer())
+            .child(look.button(keys::AMOUNT_SAVE, "use this length", true).on_press_tx(save_custom_amount)),
+    );
+    scrim(look, el().child(panel), 110.0)
 }
 
 fn import(s: &mut State, tx: &mut Tx) {

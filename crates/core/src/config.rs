@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::engine::{Mode, QuoteLen, SessionOptions};
+use crate::words::GenOptions;
 
 /// Bumped when a field changes meaning. New fields only need a `#[serde(default)]`.
 pub const SETTINGS_VERSION: u32 = 3;
@@ -245,6 +246,10 @@ impl Funbox {
 }
 
 pub const FONT_SIZE_RANGE: (f32, f32) = (16.0, 48.0);
+/// The shortest and longest time test, in seconds.
+pub const TIME_RANGE: (u32, u32) = (1, 3600);
+/// The fewest and most words in a words test.
+pub const WORDS_RANGE: (u32, u32) = (1, 5000);
 pub const DEFAULT_FONT: &str = "Sometype Mono";
 /// What `font_family` said when the font followed whichever theme was in use. The font is now
 /// set by choosing a theme, and the app turns this into the active theme's font by name.
@@ -266,6 +271,9 @@ pub struct Settings {
     /// Which word list feeds time and words tests (`english_200`, `english_1k`, …).
     pub word_list: String,
     pub punctuation: bool,
+    /// Capital letters in generated words. Files from before it was its own choice take
+    /// punctuation's value, which brought capitals with it then.
+    pub capitals: bool,
     pub numbers: bool,
     pub custom_text: String,
     pub theme: String,
@@ -310,6 +318,7 @@ impl Default for Settings {
             quote_len: QuoteLen::Medium,
             word_list: DEFAULT_WORD_LIST.to_owned(),
             punctuation: false,
+            capitals: false,
             numbers: false,
             custom_text: String::new(),
             theme: DEFAULT_THEME.to_owned(),
@@ -355,6 +364,9 @@ impl Settings {
         if version.unwrap_or(0) < 3 && value.get("font_family").and_then(serde_json::Value::as_str) == Some(DEFAULT_FONT) {
             settings.font_family = LEGACY_THEME_FONT.to_owned();
         }
+        if value.get("capitals").is_none() {
+            settings.capitals = settings.punctuation;
+        }
         settings.sanitized()
     }
 
@@ -369,11 +381,11 @@ impl Settings {
         } else {
             Settings::default().font_size
         };
-        self.time = self.time.clamp(1, 3600);
-        self.words = self.words.clamp(1, 5000);
+        self.time = self.time.clamp(TIME_RANGE.0, TIME_RANGE.1);
+        self.words = self.words.clamp(WORDS_RANGE.0, WORDS_RANGE.1);
         self.mode = match self.mode {
-            Mode::Time(s) => Mode::Time(s.clamp(1, 3600)),
-            Mode::Words(n) => Mode::Words(n.clamp(1, 5000)),
+            Mode::Time(s) => Mode::Time(s.clamp(TIME_RANGE.0, TIME_RANGE.1)),
+            Mode::Words(n) => Mode::Words(n.clamp(WORDS_RANGE.0, WORDS_RANGE.1)),
             other => other,
         };
         if self.font_family.trim().is_empty() {
@@ -410,10 +422,61 @@ impl Settings {
         }
     }
 
+    /// What the generator adds to the words of time and words tests.
+    pub fn decorations(&self) -> GenOptions {
+        GenOptions { punctuation: self.punctuation, capitals: self.capitals, numbers: self.numbers }
+    }
+
     /// The engine rules these settings ask for.
     pub fn session_options(&self) -> SessionOptions {
         SessionOptions { allow_skip: self.allow_skip, stop_on_error: self.stop_on_error, no_backspace: self.confidence }
     }
+}
+
+/// Reads a custom time limit as people write one: seconds (`45`), minutes and seconds with
+/// units (`2m`, `1m 30s`, `1h`) or with a colon (`1:30`). `None` for anything else, or a length
+/// outside [`TIME_RANGE`].
+pub fn parse_seconds(text: &str) -> Option<u32> {
+    let text: String = text.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_lowercase();
+    let seconds = if let Some((minutes, seconds)) = text.split_once(':') {
+        let seconds: u64 = seconds.parse().ok().filter(|s| *s < 60)?;
+        minutes.parse::<u64>().ok()?.checked_mul(60)?.checked_add(seconds)?
+    } else if text.chars().all(|c| c.is_ascii_digit()) {
+        text.parse().ok()?
+    } else {
+        // Each number is followed by its unit, larger units first.
+        let mut total: u64 = 0;
+        let mut number = String::new();
+        let mut last_unit = u64::MAX;
+        for c in text.chars() {
+            if c.is_ascii_digit() {
+                number.push(c);
+                continue;
+            }
+            let unit = match c {
+                'h' => 3600,
+                'm' => 60,
+                's' => 1,
+                _ => return None,
+            };
+            if number.is_empty() || unit >= last_unit {
+                return None;
+            }
+            total = total.checked_add(number.parse::<u64>().ok()?.checked_mul(unit)?)?;
+            number.clear();
+            last_unit = unit;
+        }
+        if !number.is_empty() {
+            return None;
+        }
+        total
+    };
+    u32::try_from(seconds).ok().filter(|s| (TIME_RANGE.0..=TIME_RANGE.1).contains(s))
+}
+
+/// Reads a custom word count: a whole number within [`WORDS_RANGE`].
+pub fn parse_word_count(text: &str) -> Option<u32> {
+    text.trim().parse().ok().filter(|n| (WORDS_RANGE.0..=WORDS_RANGE.1).contains(n))
 }
 
 #[cfg(test)]
@@ -463,6 +526,39 @@ mod tests {
         assert!(Settings::default().show_live_wpm);
         assert!(Settings::from_json(r#"{"version":1,"show_live_wpm":false}"#).show_live_wpm);
         assert!(!Settings::from_json(r#"{"version":2,"show_live_wpm":false}"#).show_live_wpm, "turning it off sticks");
+    }
+
+    #[test]
+    fn punctuation_from_before_capitals_were_separate_keeps_them() {
+        let read = |json: &str| {
+            let s = Settings::from_json(json);
+            (s.punctuation, s.capitals)
+        };
+        assert_eq!(read(r#"{"punctuation":true}"#), (true, true));
+        assert_eq!(read(r#"{"punctuation":false}"#), (false, false));
+        assert_eq!(read(r#"{"punctuation":true,"capitals":false}"#), (true, false), "a choice made since stays");
+        let s = Settings { capitals: true, ..Settings::default() };
+        assert_eq!(Settings::from_json(&s.to_json()), s);
+    }
+
+    #[test]
+    fn custom_times_read_as_people_write_them() {
+        for (text, secs) in
+            [("45", 45), (" 90 ", 90), ("2m", 120), ("1m30s", 90), ("1m 30s", 90), ("1:30", 90), ("0:05", 5), ("1h", 3600), ("40S", 40)]
+        {
+            assert_eq!(parse_seconds(text), Some(secs), "{text:?}");
+        }
+        for text in ["", "0", "3601", "2h", "abc", "1:75", "30s1m", "m", "1m30", "1.5", "-5", "99999999999999999999"] {
+            assert_eq!(parse_seconds(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn custom_word_counts_are_whole_numbers_in_range() {
+        assert_eq!(parse_word_count(" 75 "), Some(75));
+        for text in ["", "0", "5001", "ten", "2.5"] {
+            assert_eq!(parse_word_count(text), None, "{text:?}");
+        }
     }
 
     #[test]

@@ -35,16 +35,18 @@ fn options() -> impl Strategy<Value = SessionOptions> {
 }
 
 fn session() -> impl Strategy<Value = TestSession> {
-    (0u8..5, any::<u64>(), options(), any::<bool>(), any::<bool>()).prop_map(|(kind, seed, options, punctuation, numbers)| {
-        let generator = Generator::new(WordList::english_200(), GenOptions { punctuation, numbers }, seed);
-        match kind {
-            0 => TestSession::timed(15, generator, options),
-            1 => TestSession::words(10, generator, options),
-            2 => TestSession::text(Mode::Custom, "the quick brown fox jumps", options),
-            3 => TestSession::text(Mode::Custom, "a", options),
-            _ => TestSession::zen(options),
-        }
-    })
+    (0u8..5, any::<u64>(), options(), any::<bool>(), any::<bool>(), any::<bool>()).prop_map(
+        |(kind, seed, options, punctuation, capitals, numbers)| {
+            let generator = Generator::new(WordList::english_200(), GenOptions { punctuation, capitals, numbers }, seed);
+            match kind {
+                0 => TestSession::timed(15, generator, options),
+                1 => TestSession::words(10, generator, options),
+                2 => TestSession::text(Mode::Custom, "the quick brown fox jumps", options),
+                3 => TestSession::text(Mode::Custom, "a", options),
+                _ => TestSession::zen(options),
+            }
+        },
+    )
 }
 
 fn run(session: &mut TestSession, actions: &[Action]) -> f64 {

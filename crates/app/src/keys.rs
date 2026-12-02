@@ -87,10 +87,16 @@ pub const TYPING: &str = "typing";
 pub const MODE_BAR: &str = "mode-bar";
 /// The punctuation toggle in the mode bar.
 pub const OPT_PUNCTUATION: &str = "opt-punctuation";
+/// The capitals toggle in the mode bar.
+pub const OPT_CAPITALS: &str = "opt-capitals";
 /// The numbers toggle in the mode bar.
 pub const OPT_NUMBERS: &str = "opt-numbers";
 /// The group of mode choices (time, words, quote, zen, custom), for [`selected`].
 pub const MODE_GROUP: &str = "mode";
+/// The line under the passage naming a quote's source (empty in other modes).
+pub const QUOTE_SOURCE: &str = "quote-source";
+/// The slot in the mode bar holding the current mode's own choices.
+pub const PARAMS: &str = "params";
 /// The group of a mode's own choices (seconds, word counts, quote lengths), for [`selected`].
 pub const PARAM_GROUP: &str = "param";
 
@@ -107,6 +113,12 @@ pub fn time(secs: impl std::fmt::Display) -> String {
 /// A words test's count, in the mode bar.
 pub fn words(count: impl std::fmt::Display) -> String {
     format!("words-{count}")
+}
+
+/// The chip after a mode's lengths that opens the custom-length dialog: `family` is "time"
+/// or "words".
+pub fn custom_amount(family: &str) -> String {
+    format!("{family}-custom")
 }
 
 /// A quote length, by its label, in the mode bar.
@@ -421,6 +433,14 @@ pub const CUSTOM_TEXT_INPUT: &str = "custom-text-input";
 pub const CUSTOM_COUNT: &str = "custom-count";
 /// The button that uses the custom text.
 pub const CUSTOM_SAVE: &str = "custom-save";
+/// The dialog for a time limit or word count of the user's own.
+pub const AMOUNT_DIALOG: &str = "amount-dialog";
+/// The field of [`AMOUNT_DIALOG`].
+pub const AMOUNT_INPUT: &str = "amount-input";
+/// What was wrong with the length typed in.
+pub const AMOUNT_ERROR: &str = "amount-error";
+/// The button that uses the length.
+pub const AMOUNT_SAVE: &str = "amount-save";
 /// The dialog for importing a theme.
 pub const THEME_IMPORT_DIALOG: &str = "theme-import-dialog";
 /// The text field of [`THEME_IMPORT_DIALOG`].

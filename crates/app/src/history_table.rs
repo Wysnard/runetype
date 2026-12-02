@@ -5,18 +5,16 @@
 use rune_kit::SortDir;
 use typhra_core::{History, Record, WordList};
 
-/// What kind of test a record was, as shown in tables: `time 30 · english 200 · punctuation`.
+/// What kind of test a record was, as shown in tables: `time 30 · english 200 · punctuation · capitals`.
 pub fn test_label(record: &Record) -> String {
     let mut label = record.result.mode.label();
     if !record.word_list.is_empty() {
         label.push_str(" · ");
         label.push_str(&WordList::display_name(&record.word_list));
     }
-    if record.punctuation {
-        label.push_str(" · punctuation");
-    }
-    if record.numbers {
-        label.push_str(" · numbers");
+    for name in record.decorations().labels() {
+        label.push_str(" · ");
+        label.push_str(name);
     }
     label
 }
