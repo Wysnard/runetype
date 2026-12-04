@@ -1,6 +1,6 @@
 //! Links: what the address bar says about the app, and the other way round.
 //!
-//! A link names a screen and, on the typing screen, the test setup, as a query string:
+//! A link names a screen and, when it is opened, may set the test up, as a query string:
 //!
 //! ```text
 //! ?mode=time-30&list=english_200            a 30 second test
@@ -10,6 +10,12 @@
 //! ?screen=settings&q=caret                   the settings, searched for "caret"
 //! ```
 //!
+//! The app itself only ever writes the screen (and the settings search): the typing screen is
+//! the bare address. A browser suggests the address visited most for a site, and an address
+//! that spelt out the test changed with every setup, so it never won and the settings screen
+//! was suggested instead. A test link still sets its test up when it is opened; the address is
+//! then rewritten to the bare one.
+//!
 //! It is a query, not a path or a hash, so a static host (GitHub Pages) serves every link
 //! from the same page. Everything here is plain data, so it runs, and is tested, on the
 //! desktop too; only reading and writing the browser's address bar is wasm
@@ -18,7 +24,7 @@
 //! Links come from outside, so reading one never fails: what isn't understood is ignored.
 //! A link carries the kind of test, never its words, and never the theme or other looks.
 
-use typhra_core::{Mode, QuoteLen, Settings};
+use typhra_core::{Mode, QuoteLen};
 
 use crate::state::Screen;
 
@@ -26,9 +32,9 @@ use crate::state::Screen;
 /// address can't grow without end. The search field itself stops there too.
 pub const MAX_SEARCH: usize = 100;
 
-/// How a test is set up: what a link on the typing screen holds. The word list and the
-/// decorations belong to time and words tests only; for the other modes they are `None`. In a
-/// link read from outside, `None` also means "not said": that setting is left as it is.
+/// How a test is set up: what a link to the typing screen may hold. The word list and the
+/// decorations belong to time and words tests only; for the other modes they are `None`.
+/// `None` also means "not said": that setting is left as it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TestSetup {
     pub mode: Mode,
@@ -36,30 +42,6 @@ pub struct TestSetup {
     pub punctuation: Option<bool>,
     pub capitals: Option<bool>,
     pub numbers: Option<bool>,
-}
-
-impl TestSetup {
-    /// The setup these settings ask for.
-    pub fn of(x: &Settings) -> TestSetup {
-        let words = has_words(x.mode);
-        TestSetup {
-            mode: x.mode,
-            list: words.then(|| x.word_list.clone()),
-            punctuation: words.then_some(x.punctuation),
-            capitals: words.then_some(x.capitals),
-            numbers: words.then_some(x.numbers),
-        }
-    }
-
-    /// Whether this is [`TestSetup::of`] these settings, without building one.
-    fn is_of(&self, x: &Settings) -> bool {
-        let words = has_words(x.mode);
-        self.mode == x.mode
-            && self.list.as_deref() == words.then_some(x.word_list.as_str())
-            && self.punctuation == words.then_some(x.punctuation)
-            && self.capitals == words.then_some(x.capitals)
-            && self.numbers == words.then_some(x.numbers)
-    }
 }
 
 /// Whether tests in this mode draw from a word list, with punctuation, capitals and numbers.
@@ -80,18 +62,18 @@ pub struct Link {
     /// Never `Results`: a result isn't something to link to, so it counts as the typing
     /// screen it came from.
     pub screen: Screen,
-    /// Only on the typing screen, and only when the link says. A bare address is `None`: it
-    /// leaves the test as it was.
+    /// Only in a link opened from outside, on the typing screen, and only when it says. A bare
+    /// address is `None`: it leaves the test as it was. The app never writes one.
     pub test: Option<TestSetup>,
     /// What the settings screen is searched for; empty elsewhere.
     pub search: String,
 }
 
 impl Link {
-    /// The link of `screen` shown with these settings, the settings screen searched for `search`.
-    pub fn of(screen: Screen, x: &Settings, search: &str) -> Link {
+    /// The link of `screen`, the settings screen searched for `search`.
+    pub fn of(screen: Screen, search: &str) -> Link {
         match screen {
-            Screen::Typing | Screen::Results => Link { screen: Screen::Typing, test: Some(TestSetup::of(x)), search: String::new() },
+            Screen::Typing | Screen::Results => Link::bare(),
             Screen::Settings => Link { screen, test: None, search: clip_search(search).to_owned() },
             Screen::Stats => Link { screen, test: None, search: String::new() },
         }
@@ -99,11 +81,9 @@ impl Link {
 
     /// Whether this is [`Link::of`] the same things, without building one: the app asks every
     /// frame, and nearly always the answer is yes.
-    pub fn is_of(&self, screen: Screen, x: &Settings, search: &str) -> bool {
+    pub fn is_of(&self, screen: Screen, search: &str) -> bool {
         match screen {
-            Screen::Typing | Screen::Results => {
-                self.screen == Screen::Typing && self.test.as_ref().is_some_and(|t| t.is_of(x)) && self.search.is_empty()
-            }
+            Screen::Typing | Screen::Results => *self == Link::bare(),
             Screen::Settings => self.screen == screen && self.test.is_none() && self.search == clip_search(search),
             Screen::Stats => self.screen == screen && self.test.is_none() && self.search.is_empty(),
         }
@@ -251,49 +231,50 @@ fn decode(text: &str) -> String {
 mod tests {
     use super::*;
 
-    fn settings(mode: Mode) -> Settings {
-        let mut x = Settings { word_list: "english_1k".into(), punctuation: true, capitals: false, numbers: false, ..Settings::default() };
-        x.set_mode(mode);
-        x
-    }
-
-    fn typing(mode: Mode) -> Link {
-        Link::of(Screen::Typing, &settings(mode), "")
+    fn test(mode: Mode, list: Option<&str>, flags: Option<(bool, bool, bool)>) -> Link {
+        let (punctuation, capitals, numbers) = (flags.map(|f| f.0), flags.map(|f| f.1), flags.map(|f| f.2));
+        Link {
+            screen: Screen::Typing,
+            test: Some(TestSetup { mode, list: list.map(str::to_owned), punctuation, capitals, numbers }),
+            search: String::new(),
+        }
     }
 
     #[test]
-    fn a_test_round_trips_through_its_query() {
-        for mode in [Mode::Time(30), Mode::Words(50), Mode::Quote(QuoteLen::Long), Mode::Zen, Mode::Custom] {
-            let link = typing(mode);
+    fn the_typing_screen_is_the_bare_address() {
+        assert_eq!(Link::of(Screen::Typing, "caret"), Link::bare());
+        assert_eq!(Link::of(Screen::Results, ""), Link::bare(), "a result is the typing screen it came from");
+        assert_eq!(Link::bare().query(), "");
+    }
+
+    #[test]
+    fn a_test_link_round_trips_through_its_query() {
+        for link in [
+            test(Mode::Time(30), Some("english_1k"), Some((true, false, false))),
+            test(Mode::Words(50), None, Some((false, true, true))),
+            test(Mode::Quote(QuoteLen::Long), None, None),
+            test(Mode::Zen, None, None),
+            test(Mode::Custom, None, None),
+        ] {
             assert_eq!(Link::parse(&link.query()), link, "{}", link.query());
         }
-        assert_eq!(typing(Mode::Words(50)).query(), "?mode=words-50&list=english_1k&punct=1&caps=0&numbers=0");
+        assert_eq!(
+            test(Mode::Words(50), Some("english_1k"), Some((true, false, false))).query(),
+            "?mode=words-50&list=english_1k&punct=1&caps=0&numbers=0"
+        );
     }
 
     #[test]
-    fn only_a_timed_or_words_test_names_a_list() {
-        assert_eq!(typing(Mode::Quote(QuoteLen::Short)).query(), "?mode=quote-short");
-        assert_eq!(typing(Mode::Zen).query(), "?mode=zen");
-        // So the setup of a quote is the same link whatever the (unused) list or decorations.
-        let mut x = settings(Mode::Zen);
-        x.punctuation = false;
-        x.word_list = "english_200".into();
-        assert_eq!(Link::of(Screen::Typing, &x, ""), typing(Mode::Zen));
-        assert_eq!(Link::parse("?mode=zen&list=english_1k&punct=1").test.unwrap().punctuation, None);
+    fn only_a_timed_or_words_test_link_reads_a_list() {
+        assert_eq!(Link::parse("?mode=zen&list=english_1k&punct=1").test.unwrap(), test(Mode::Zen, None, None).test.unwrap());
+        assert_eq!(Link::parse("?mode=quote-short").query(), "?mode=quote-short");
     }
 
     #[test]
     fn other_screens_carry_no_test() {
-        let x = settings(Mode::Time(30));
-        assert_eq!(Link::of(Screen::Stats, &x, "caret").query(), "?screen=stats");
-        assert_eq!(Link::of(Screen::Settings, &x, "").query(), "?screen=settings");
+        assert_eq!(Link::of(Screen::Stats, "caret").query(), "?screen=stats");
+        assert_eq!(Link::of(Screen::Settings, "").query(), "?screen=settings");
         assert_eq!(Link::parse("?screen=stats&mode=time-30&q=caret"), Link { screen: Screen::Stats, test: None, search: String::new() });
-    }
-
-    #[test]
-    fn a_result_is_the_typing_screen_it_came_from() {
-        let x = settings(Mode::Time(15));
-        assert_eq!(Link::of(Screen::Results, &x, ""), Link::of(Screen::Typing, &x, ""));
     }
 
     #[test]
@@ -322,8 +303,7 @@ mod tests {
 
     #[test]
     fn a_list_name_with_odd_characters_survives() {
-        let x = Settings { word_list: "my list & more/é".into(), ..settings(Mode::Time(30)) };
-        let link = Link::of(Screen::Typing, &x, "");
+        let link = test(Mode::Time(30), Some("my list & more/é"), Some((false, false, false)));
         let query = link.query();
         assert!(query.is_ascii() && !query.contains(' ') && !query.contains("& "), "{query}");
         assert_eq!(Link::parse(&query), link);
@@ -331,8 +311,7 @@ mod tests {
 
     #[test]
     fn the_settings_search_rides_along() {
-        let x = settings(Mode::Time(30));
-        let link = Link::of(Screen::Settings, &x, "  key sound ");
+        let link = Link::of(Screen::Settings, "  key sound ");
         assert_eq!(link.query(), "?screen=settings&q=key%20sound");
         assert_eq!(Link::parse(&link.query()), link);
         assert_eq!(Link::parse("?screen=settings&q=key+sound").search, "key sound");
@@ -340,42 +319,24 @@ mod tests {
         let long = "é".repeat(500);
         assert_eq!(Link::parse(&format!("?screen=settings&q={long}")).search.chars().count(), MAX_SEARCH);
         // Written and read back, a long search is cut the same way both times.
-        let link = Link::of(Screen::Settings, &x, &long);
+        let link = Link::of(Screen::Settings, &long);
         assert_eq!(Link::parse(&link.query()), link);
     }
 
     #[test]
     fn is_of_agrees_with_of() {
         let screens = [Screen::Typing, Screen::Results, Screen::Stats, Screen::Settings];
-        let mut setups = Vec::new();
-        for mode in [Mode::Time(30), Mode::Time(60), Mode::Words(25), Mode::Quote(QuoteLen::Short), Mode::Zen] {
-            for (list, punctuation, capitals, numbers) in [
-                ("english_1k", true, true, false),
-                ("english_200", true, true, false),
-                ("english_1k", false, false, false),
-                ("english_1k", true, false, true),
-                ("english_1k", false, true, false),
-            ] {
-                let mut x = Settings { word_list: list.into(), punctuation, capitals, numbers, ..Settings::default() };
-                x.set_mode(mode);
-                setups.push(x);
-            }
-        }
         let searches = ["", "caret", " caret ", "sound"];
-        let mut links = Vec::new();
+        let mut links = vec![Link::parse("?mode=time-30")];
         for screen in screens {
-            for x in &setups {
-                for search in searches {
-                    links.push(Link::of(screen, x, search));
-                }
+            for search in searches {
+                links.push(Link::of(screen, search));
             }
         }
         for link in &links {
             for screen in screens {
-                for x in &setups {
-                    for search in searches {
-                        assert_eq!(link.is_of(screen, x, search), *link == Link::of(screen, x, search));
-                    }
+                for search in searches {
+                    assert_eq!(link.is_of(screen, search), *link == Link::of(screen, search));
                 }
             }
         }

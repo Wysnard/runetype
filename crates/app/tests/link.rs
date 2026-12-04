@@ -85,15 +85,16 @@ fn a_link_cannot_make_the_app_lie_about_what_it_has() {
 }
 
 #[test]
-fn an_address_the_app_could_not_follow_is_rewritten_to_what_it_shows() {
+fn an_address_that_says_more_than_the_screen_is_rewritten_to_the_bare_one() {
     for query in [
+        "?mode=time-30&list=english_200&punct=0&caps=0&numbers=0",
         "?mode=time-30&list=a_list_nobody_has&punct=0&numbers=0",
         "?mode=time-999999&list=english_200&punct=0&numbers=0",
         "?mode=time-30",
         "?numbers=0&punct=0&list=english_200&mode=time-30",
         "?mode=time-30&list=english_200&punct=0&numbers=0&utm_source=x",
         "?utm_source=x",
-        "",
+        "?screen=stats&mode=time-30",
     ] {
         let mut s = State::ephemeral(1);
         s.open_link(query);
@@ -102,21 +103,25 @@ fn an_address_the_app_could_not_follow_is_rewritten_to_what_it_shows() {
         assert!(!push, "{query:?}: the entry is rewritten, not added to");
     }
     // An address the app wrote itself is left as it is.
-    let mut s = State::ephemeral(1);
-    s.open_link("?mode=time-30&list=english_200&punct=0&caps=0&numbers=0");
-    assert_eq!(sync(&mut s), None);
+    for query in ["", "?screen=stats", "?screen=settings&q=caret"] {
+        let mut s = State::ephemeral(1);
+        s.open_link(query);
+        assert_eq!(sync(&mut s), None, "{query:?}");
+    }
 }
 
 #[test]
 fn the_address_follows_the_app() {
     let mut s = State::ephemeral(1);
     // Nothing written yet: the first look rewrites the entry the page loaded with.
-    assert_eq!(sync(&mut s), Some(("?mode=time-30&list=english_200&punct=0&caps=0&numbers=0".to_owned(), false)));
+    assert_eq!(sync(&mut s), Some((String::new(), false)));
     assert_eq!(sync(&mut s), None, "nothing changed, nothing to write");
 
-    // Another test setup: the same page, so the current entry is rewritten.
+    // Another test setup is still the typing screen: the address stays bare, so the browser
+    // learns one address for the app rather than one per setup.
     s.update_settings(|x| x.set_mode(Mode::Words(25)));
-    assert_eq!(sync(&mut s), Some(("?mode=words-25&list=english_200&punct=0&caps=0&numbers=0".to_owned(), false)));
+    s.update_settings(|x| x.punctuation = true);
+    assert_eq!(sync(&mut s), None);
 
     // Another screen: a new entry, so Back has somewhere to go.
     s.go(Screen::Stats);
@@ -126,13 +131,12 @@ fn the_address_follows_the_app() {
 }
 
 #[test]
-fn settings_a_test_does_not_use_change_nothing_in_the_address() {
+fn a_shared_test_link_keeps_its_test_once_the_address_is_tidied() {
     let mut s = State::ephemeral(1);
-    s.update_settings(|x| x.set_mode(Mode::Quote(QuoteLen::Short)));
-    sync(&mut s);
-    s.update_settings(|x| x.punctuation = true);
-    s.update_settings(|x| x.word_list = "english_1k".into());
-    assert_eq!(sync(&mut s), None);
+    s.open_link("?mode=time-60&list=english_1k&punct=0&caps=0&numbers=1");
+    assert_eq!(sync(&mut s), Some((String::new(), false)), "rewritten, not added to");
+    assert_eq!(s.settings.mode, Mode::Time(60));
+    assert!(s.settings.numbers);
 }
 
 #[test]
@@ -150,12 +154,14 @@ fn going_back_does_not_write_the_address_again() {
     let mut s = State::ephemeral(1);
     s.update_settings(|x| x.set_mode(Mode::Words(50)));
     let (typing, _) = sync(&mut s).unwrap();
+    assert_eq!(typing, "");
     s.go(Screen::Stats);
     sync(&mut s);
 
     // The browser went Back: it is the one that changed the address, the app only follows.
     s.open_link(&typing);
     assert_eq!(s.screen, Screen::Typing);
+    assert_eq!(s.settings.mode, Mode::Words(50), "the bare address leaves the test as it was");
     assert_eq!(sync(&mut s), None);
     // And Forward again.
     s.open_link("?screen=stats");
@@ -211,11 +217,4 @@ fn the_search_field_holds_no_more_than_a_link_can() {
     s.go(Screen::Typing);
     s.open_link(&query);
     assert_eq!(s.settings_query.text, "x".repeat(typhra::route::MAX_SEARCH), "it comes back whole");
-}
-
-#[test]
-fn the_link_of_a_shared_address_is_the_address_the_app_writes() {
-    let mut s = State::ephemeral(1);
-    s.open_link("?mode=time-60&list=english_1k&punct=0&caps=0&numbers=1");
-    assert_eq!(s.link_now().query(), "?mode=time-60&list=english_1k&punct=0&caps=0&numbers=1");
 }
