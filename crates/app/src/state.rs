@@ -627,10 +627,10 @@ impl State {
         }
     }
 
-    /// Where the app is now, as a link: the screen, on the typing screen how the test is set up,
-    /// and on the settings screen what they are searched for.
+    /// Where the app is now, as a link: the screen, and on the settings screen what they are
+    /// searched for.
     pub fn link_now(&self) -> Link {
-        Link::of(self.screen, &self.settings, &self.settings_query.text)
+        Link::of(self.screen, &self.settings_query.text)
     }
 
     /// Goes where a link (a query string, as the address bar has it) says. The test setup it
@@ -663,8 +663,8 @@ impl State {
             self.settings_query = TextEdit::new(link.search.as_str());
         }
         // The address bar already shows this, so there is nothing to write, unless it says more
-        // or other than the app could do (a list this install lacks, a length out of range, other
-        // parameters, a hand-written order): then the entry is rewritten to what is on screen.
+        // or other than the app writes (a test setup, other parameters, a hand-written order):
+        // then the entry is rewritten to the plain address of what is on screen.
         let now = self.link_now();
         self.link = (now.query().trim_start_matches('?') == query.trim_start_matches('?')).then_some(now);
     }
@@ -672,11 +672,11 @@ impl State {
     /// Brings the address bar in step with the app. When the app has moved on from it, `write`
     /// gets the new query and whether it is a new history entry (a different screen, so Back
     /// returns to the old one) rather than the current entry rewritten (the same screen with
-    /// another test setup, or another search: Back skips the letters typed into it). `write`
+    /// another search: Back skips the letters typed into it). `write`
     /// returns whether the browser took it; if not, this returns true and the next call tries
     /// again.
     pub fn sync_link(&mut self, write: impl FnOnce(&str, bool) -> bool) -> bool {
-        if self.link.as_ref().is_some_and(|link| link.is_of(self.screen, &self.settings, &self.settings_query.text)) {
+        if self.link.as_ref().is_some_and(|link| link.is_of(self.screen, &self.settings_query.text)) {
             return false;
         }
         let now = self.link_now();
