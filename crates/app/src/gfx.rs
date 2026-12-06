@@ -116,7 +116,7 @@ impl Compositor<State> for Gfx {
     fn render(&mut self, f: &mut Frame<'_, State>) {
         let (device, queue, size) = (f.device, f.queue, f.size);
         let t = f.rt.t as f32;
-        let theme = f.rt.state.theme();
+        let theme = f.rt.state.shown_theme();
         let rgb = |c: Color| Rgb([c.r, c.g, c.b]);
         let cx = Scene { t, bg: rgb(theme.bg), text: rgb(theme.text), accent: rgb(theme.accent) };
 

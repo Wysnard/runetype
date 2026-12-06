@@ -40,6 +40,8 @@ motion and effects of the optional themes.
 - **Look:** eight themes (Navy is the default; Slate is the old charcoal and yellow, Paper is
   light; Rune, Neon, Glass, Chrome and Terminal add materials), themes importable from JSON,
   any installed font for the whole app, three caret shapes, two icon sets (cut and round).
+  Themes can be tried before they are chosen: the app takes on the theme highlighted in the
+  command palette, font included, or the colours of the swatch under the pointer in Settings.
   A theme is a preset of settings
   you can see and change on the settings screen: its colours, the background (flat, grain or
   gradient, never moving while you type), typed letters (plain or a soft glow that stops at

@@ -89,6 +89,12 @@ const SCENES: &[Scene] = &[
     }),
     ("keyboard", |s| s.update_settings(|x| x.show_keyboard = true)),
     ("paper", |s| s.update_settings(|x| x.theme = "paper".into())),
+    // The palette with a theme highlighted: the app shows it before it is chosen.
+    ("theme-preview", |s| {
+        s.palette_query = rune::TextEdit::new("theme: pa");
+        s.overlay = state::Overlay::Palette;
+        s.set_preview(Some(state::ThemePreview { id: "paper".into(), font: true }));
+    }),
     // The dialog for a time limit of your own, over a words test with every decoration on.
     ("custom-time", |s| {
         s.update_settings(|x| {

@@ -78,7 +78,7 @@ thread_local! {
 impl Look {
     /// `page_width` is the width of the window's content, in points.
     pub fn new(s: &State, page_width: f32) -> Look {
-        let t = s.theme().clone();
+        let t = s.shown_theme().clone();
         let k = KIT.with_borrow_mut(|cache| match cache {
             Some((theme, kit)) if *theme == t => kit.clone(),
             _ => {
@@ -93,7 +93,7 @@ impl Look {
             k,
             motion: s.settings.motion,
             gpu: s.gpu_effects(),
-            icons: s.theme().icons,
+            icons: s.shown_theme().icons,
             gutter: MARGIN.max((page_width - MEASURE) / 2.0),
             enters_from: s.screen.enters_from(s.came_from),
             test: TextStyle::new(size, 400.0).mono().lh((size * 1.8).round()),

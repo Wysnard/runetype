@@ -6,7 +6,7 @@ use typhra_core::{IconStyle, Mode, QuoteLen, Settings, WordList};
 
 use crate::keys;
 use crate::settings_registry::{self as reg, Kind, SettingDef};
-use crate::state::{Amount, Overlay, Screen, State};
+use crate::state::{Amount, Overlay, Screen, State, ThemePreview};
 use crate::theme::{CaretGlow, Celebration, ErrorFx, Ignition, Keycaps, Surface, Tweak};
 use crate::ui::Look;
 use crate::{fonts, replay};
@@ -219,12 +219,27 @@ pub fn open_with(s: &mut State, tx: &mut Tx, query: &str) {
     s.palette_query = TextEdit::new(query);
     s.palette_index = 0;
     s.overlay = Overlay::Palette;
+    preview_highlighted(s);
     tx.focus_when_shown(keys::PALETTE_INPUT, false);
 }
 
 pub fn close(s: &mut State, tx: &mut Tx) {
     s.overlay = Overlay::None;
+    s.set_preview(None);
     tx.blur();
+}
+
+/// Shows the highlighted command's theme, if it names one, so the whole app can be seen in
+/// it before it is chosen; any other command shows the chosen theme.
+fn preview_highlighted(s: &mut State) {
+    let all = commands(s);
+    let shown = filter(&all, &s.palette_query.text);
+    let index = s.palette_index.min(shown.len().saturating_sub(1));
+    let id = shown.get(index).and_then(|&i| match &all[i].action {
+        Action::Theme(id) => Some(id.clone()),
+        _ => None,
+    });
+    s.set_preview(id.map(|id| ThemePreview { id, font: true }));
 }
 
 /// Runs a command. Most are a settings change; the palette closes first so a new test (or
@@ -278,6 +293,9 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Tab => {}
         _ => return false,
     }
+    if s.overlay == Overlay::Palette {
+        preview_highlighted(s);
+    }
     // The list is redrawn in place; nothing should slide.
     tx.instant();
     true
@@ -307,6 +325,7 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
         .on_edit(|s: &mut State| &mut s.palette_query)
         .on_input_change(|s: &mut State, tx| {
             s.palette_index = 0;
+            preview_highlighted(s);
             tx.instant();
         })
         .on_input_key(field_key);
@@ -316,9 +335,21 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
         let command = &all[i];
         let selected = row_index == index;
         let action = command.action.clone();
+        let mut item = row();
+        if let Action::Theme(id) = &command.action {
+            // Pointing at a theme shows it, as the highlight does; leaving it goes back to the
+            // highlighted row's.
+            let id = id.clone();
+            item = item.on_hover_change(move |s: &mut State, inside, _tx: &mut Tx| {
+                if inside {
+                    s.set_preview(Some(ThemePreview { id: id.clone(), font: true }));
+                } else {
+                    preview_highlighted(s);
+                }
+            });
+        }
         list = list.child(
-            row()
-                .key(keys::command(&command.label))
+            item.key(keys::command(&command.label))
                 .role("option")
                 .label(command.label.clone())
                 .w_full()

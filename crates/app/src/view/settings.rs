@@ -216,6 +216,18 @@ fn theme_swatch(s: &State, look: &Look, theme: &crate::theme::Theme, current: bo
             let id = id.clone();
             s.update_settings(|x| x.theme = id);
         })
+        .on_hover_change({
+            // The app takes the theme's colours while the pointer is on its swatch, without
+            // choosing it (`ThemePreview` says why the font stays).
+            let id = theme.id.clone();
+            move |s: &mut State, inside, _tx: &mut rune::Tx| {
+                if inside {
+                    s.set_preview(Some(crate::state::ThemePreview { id: id.clone(), font: false }));
+                } else {
+                    s.end_preview(&id);
+                }
+            }
+        })
         .child(el().size(10.0, 10.0).radius(5.0).fill(theme.accent));
     if theme.custom {
         // The first press of the pair chose the theme, so the rename is of the active one.
