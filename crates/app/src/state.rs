@@ -168,6 +168,18 @@ pub struct Pointer {
     pub bar_tip: Option<BarTip>,
 }
 
+/// A theme shown in place of the chosen one while the user looks it over: the one highlighted
+/// in the command palette, or the swatch under the pointer on the settings screen. Nothing is
+/// saved; moving away or closing the palette brings the chosen theme back.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ThemePreview {
+    pub id: String,
+    /// Whether the theme's font is shown too. The palette's rows have fixed sizes, so a new
+    /// font can show there; on the settings screen it would reflow the swatches under the
+    /// pointer, which would then hover another one.
+    pub font: bool,
+}
+
 /// How long the chrome stays hidden after the last key of a running test.
 const HIDE_UI_FOR: f64 = 2.5;
 /// Custom mode's text when the user hasn't pasted any.
@@ -206,6 +218,8 @@ pub struct State {
     /// typing drops it so the keys reach the test again.
     pub has_focus: bool,
     pub pointer: Pointer,
+    /// The theme being looked at, if any; see [`State::shown_theme`].
+    pub preview: Option<ThemePreview>,
     /// Whether the chrome is hidden right now; `poll` keeps it in step with [`State::focused`].
     pub chrome_hidden: bool,
     pub heat: Heat,
@@ -346,6 +360,7 @@ impl State {
             tab_armed: false,
             has_focus: false,
             pointer: Pointer::default(),
+            preview: None,
             chrome_hidden: false,
             heat: Heat::default(),
             shake: None,
@@ -454,6 +469,37 @@ impl State {
         self.themes.active(&self.settings.theme)
     }
 
+    /// The theme to draw: the one being previewed, or else the active one. Everything that
+    /// changes or names the chosen theme uses [`State::theme`] instead.
+    pub fn shown_theme(&self) -> &Theme {
+        match &self.preview {
+            Some(preview) => self.themes.active(&preview.id),
+            None => self.theme(),
+        }
+    }
+
+    /// Shows `preview` in place of the chosen theme, or stops previewing with `None`. The
+    /// chosen theme itself is never previewed, so its font stays the user's.
+    pub fn set_preview(&mut self, preview: Option<ThemePreview>) {
+        let preview = preview.filter(|p| p.id != self.settings.theme);
+        if preview == self.preview {
+            return;
+        }
+        let font = self.font_family().to_owned();
+        self.preview = preview;
+        if self.font_family() != font {
+            self.fonts_dirty = true;
+        }
+    }
+
+    /// Stops previewing `id`, if it is the theme being previewed (the pointer may already be on
+    /// another swatch).
+    pub fn end_preview(&mut self, id: &str) {
+        if self.preview.as_ref().is_some_and(|p| p.id == id) {
+            self.set_preview(None);
+        }
+    }
+
     /// The key sound to play: the chosen pack, or the theme's own when the setting is "theme".
     pub fn sound_pack(&self) -> typhra_core::SoundPack {
         match self.settings.sound {
@@ -478,7 +524,10 @@ impl State {
     /// The typeface to use: the active theme's font, which choosing a theme sets and
     /// [`State::set_font`] changes along with the theme.
     pub fn font_family(&self) -> &str {
-        &self.settings.font_family
+        match &self.preview {
+            Some(preview) if preview.font => &self.themes.active(&preview.id).font,
+            _ => &self.settings.font_family,
+        }
     }
 
     /// Whether a test (or a replay of one) is being typed right now. Ambient effects move
@@ -740,6 +789,7 @@ impl State {
             self.pointer.hovered = None;
             self.pointer.focused = None;
             self.pointer.bar_tip = None;
+            self.set_preview(None);
             if self.screen == Screen::Settings {
                 self.settings_query = TextEdit::new("");
             }
@@ -758,6 +808,8 @@ impl State {
     /// [`State::update_settings`], saving the settings or not, and with `theme_sets_font`
     /// whether a new theme brings its font.
     fn change_settings(&mut self, save: bool, theme_sets_font: bool, change: impl FnOnce(&mut Settings)) {
+        // Whatever was being previewed, the change is to the chosen theme: show that.
+        self.set_preview(None);
         let before = self.settings.clone();
         change(&mut self.settings);
         if theme_sets_font && self.settings.theme != before.theme && self.settings.font_family == before.font_family {

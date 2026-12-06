@@ -375,3 +375,93 @@ fn copying_a_theme_as_json_brings_it_back_through_import() {
     assert_eq!(v["name"], "Navy");
     assert_eq!(v["effects"]["caret"], "plain");
 }
+
+fn theme_named(rt: &Runtime<State>, id: &str) -> Theme {
+    rt.state.themes.iter().find(|t| t.id == id).unwrap().clone()
+}
+
+fn previewing(rt: &Runtime<State>) -> Option<&str> {
+    rt.state.preview.as_ref().map(|p| p.id.as_str())
+}
+
+fn page_is(rt: &Runtime<State>, id: &str) -> bool {
+    close(element(rt, keys::PAGE).fill, theme_named(rt, id).bg)
+}
+
+#[test]
+fn the_palette_shows_a_highlighted_theme_and_escape_brings_the_chosen_one_back() {
+    let mut rt = app();
+    let paper = theme_named(&rt, "paper");
+    command_p(&mut rt);
+    type_text(&mut rt, "theme: pa");
+    settle(&mut rt, 0.5);
+    assert_eq!(previewing(&rt), Some("paper"));
+    assert!(page_is(&rt, "paper"), "the whole app takes the highlighted theme");
+    assert_eq!(rt.state.font_family(), paper.font, "with its font");
+    assert_eq!(rt.state.settings.theme, "navy", "without choosing it");
+
+    key(&mut rt, Key::Escape);
+    settle(&mut rt, 0.5);
+    assert_eq!(previewing(&rt), None);
+    assert!(page_is(&rt, "navy"));
+    assert_eq!(rt.state.settings.theme, "navy");
+
+    // Moving the highlight onto another command lets the theme go; Enter on one chooses it.
+    command_p(&mut rt);
+    type_text(&mut rt, "theme: ");
+    key(&mut rt, Key::Down);
+    assert_eq!(previewing(&rt), Some("slate"), "the second theme row, after the chosen navy");
+    key(&mut rt, Key::Up);
+    assert_eq!(previewing(&rt), None, "navy is the chosen theme: nothing to preview");
+    key(&mut rt, Key::Down);
+    key(&mut rt, Key::Enter);
+    settle(&mut rt, 0.5);
+    assert_eq!((rt.state.settings.theme.as_str(), previewing(&rt)), ("slate", None));
+    assert!(page_is(&rt, "slate"));
+}
+
+#[test]
+fn pointing_at_themes_in_the_palette_shows_each_in_turn() {
+    let mut rt = app();
+    command_p(&mut rt);
+    type_text(&mut rt, "theme: ");
+    settle(&mut rt, 0.3);
+    for id in ["paper", "rune", "slate"] {
+        let (x, y) = rt.find(&keys::command(&format!("theme: {id}"))).unwrap();
+        rt.pointer_move(x, y);
+        rt.frame(FRAME);
+        assert_eq!(previewing(&rt), Some(id));
+    }
+    // Off the rows, the highlighted one (navy, the chosen theme) is what shows.
+    let (x, y) = rt.find(keys::PALETTE_INPUT).unwrap();
+    rt.pointer_move(x, y);
+    rt.frame(FRAME);
+    assert_eq!(previewing(&rt), None);
+}
+
+#[test]
+fn hovering_a_theme_swatch_shows_its_colours_but_keeps_the_font() {
+    let mut rt = app();
+    press(&mut rt, keys::NAV_SETTINGS);
+    settle(&mut rt, 0.5);
+    rt.update(|_, tx| tx.scroll_into_view(keys::setting("theme")));
+    settle(&mut rt, 1.0);
+    let font = rt.state.font_family().to_owned();
+
+    let (x, y) = rt.find(&keys::theme("paper")).unwrap();
+    rt.pointer_move(x, y);
+    settle(&mut rt, 0.5);
+    assert_eq!(previewing(&rt), Some("paper"));
+    assert!(page_is(&rt, "paper"));
+    assert_eq!(rt.state.font_family(), font, "a new font would move the swatches under the pointer");
+    assert_eq!(rt.state.settings.theme, "navy");
+
+    rt.pointer_move(1.0, 1.0);
+    settle(&mut rt, 0.5);
+    assert_eq!(previewing(&rt), None);
+    assert!(page_is(&rt, "navy"));
+
+    press(&mut rt, &keys::theme("paper"));
+    settle(&mut rt, 0.5);
+    assert_eq!((rt.state.settings.theme.as_str(), previewing(&rt)), ("paper", None));
+}
