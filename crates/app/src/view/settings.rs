@@ -262,7 +262,7 @@ fn font_control(s: &State, look: &Look) -> El {
     for name in named {
         chips.push(
             look.toggle_chip(keys::font(name), &name.to_lowercase(), current.eq_ignore_ascii_case(name))
-                .on_press(move |s: &mut State| s.update_settings(|x| x.font_family = name.to_owned())),
+                .on_press(move |s: &mut State| s.set_font(name.to_owned())),
         );
     }
     let other = !fonts::is_online(current) && !fonts::is_builtin(current);

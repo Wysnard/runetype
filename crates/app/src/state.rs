@@ -386,6 +386,7 @@ impl State {
             state.keep_round_icons();
         }
         state.keep_theme_font();
+        state.keep_font_in_theme();
         state
     }
 
@@ -421,9 +422,29 @@ impl State {
         }
     }
 
-    /// Switches to `id` without applying its font, for a theme that is a copy of the one in use
-    /// (or a fallback for one that went away): the user did not pick a new preset, so the font
-    /// they have stays.
+    /// The font was once a setting apart from the theme, so it could differ from the one the
+    /// theme names. Now the theme carries it: someone whose font differs keeps it, in a new
+    /// theme when theirs is built in (said out loud), or written into their own theme.
+    fn keep_font_in_theme(&mut self) {
+        let font = self.settings.font_family.clone();
+        let current = self.theme().clone();
+        if current.font.eq_ignore_ascii_case(&font) {
+            return;
+        }
+        let Some(edited) = self.themes.tweak(&self.store, &current, Tweak::Font(font.clone())) else { return };
+        self.switch_theme_keeping_font(edited.id);
+        match edited.saved {
+            Err(error) => self.notify(format!("Your font is in use but was not saved with the theme: {error}")),
+            Ok(()) if current.custom => self.notify(format!("Fonts now belong to the theme: \"{}\" now uses {font}", current.name)),
+            Ok(()) => self.notify(format!(
+                "Fonts now belong to the theme: your {font} is in a new theme, \"{}\". {} is unchanged",
+                edited.name, current.name
+            )),
+        }
+    }
+
+    /// Switches to `id` without applying its font, for a theme that is a copy of the one in use:
+    /// the user did not pick a new preset, so the font they have stays.
     fn switch_theme_keeping_font(&mut self, id: String) {
         self.change_settings(true, false, |s| s.theme = id);
     }
@@ -454,8 +475,8 @@ impl State {
         }
     }
 
-    /// The typeface to use. Choosing a theme sets it to the theme's font; after that it is the
-    /// user's to change.
+    /// The typeface to use: the active theme's font, which choosing a theme sets and
+    /// [`State::set_font`] changes along with the theme.
     pub fn font_family(&self) -> &str {
         &self.settings.font_family
     }
@@ -918,6 +939,13 @@ impl State {
         }
     }
 
+    /// Uses another font. The theme carries its font, so this is an edit to the theme like any
+    /// other: a built-in one stays as it is and the font goes into the user's own copy.
+    pub fn set_font(&mut self, family: String) {
+        self.tweak_theme(Tweak::Font(family.clone()));
+        self.change_settings(true, false, |s| s.font_family = family);
+    }
+
     /// Renames the active theme, which must be the user's own. Its id stays as it is, so the
     /// settings that point at it and the saved document still match.
     pub fn rename_theme(&mut self, name: &str) -> Result<(), String> {
@@ -978,7 +1006,8 @@ impl State {
             self.notify(format!("The theme was not removed from storage: {error}"));
         }
         if self.settings.theme == id {
-            self.switch_theme_keeping_font(typhra_core::config::DEFAULT_THEME.to_owned());
+            // The font went with the theme, so the default brings its own.
+            self.update_settings(|s| s.theme = typhra_core::config::DEFAULT_THEME.to_owned());
         }
         // A font only this theme named is deleted with it.
         self.sync_fonts();

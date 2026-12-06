@@ -137,7 +137,7 @@ impl ColorSlot {
 }
 
 /// One change to a theme's look, from the settings screen or the command palette.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Tweak {
     Color(ColorSlot, Color),
     Surface(Surface),
@@ -147,6 +147,8 @@ pub enum Tweak {
     Keycaps(Keycaps),
     Celebration(Celebration),
     Icons(IconStyle),
+    /// The typeface, by family name: a theme carries its font, so choosing another is an edit.
+    Font(String),
 }
 
 impl Tweak {
@@ -171,6 +173,7 @@ impl Tweak {
             Tweak::Keycaps(v) => t.keycaps = v,
             Tweak::Celebration(v) => t.celebration = v,
             Tweak::Icons(v) => t.icons = v,
+            Tweak::Font(family) => t.font = family,
         }
     }
 }
@@ -200,7 +203,8 @@ pub struct Theme {
     pub celebration: Celebration,
     /// The key sound that suits it, used when the sound setting is "theme".
     pub sound: typhra_core::SoundPack,
-    /// The typeface that suits it, which choosing the theme sets as the font. Built-in themes
+    /// The typeface that suits it, which choosing the theme sets as the font; choosing another
+    /// font edits the theme (a copy, for a built-in one). Built-in themes
     /// name one of the fonts fetched online, so they look the same everywhere, the web too;
     /// a custom theme may name any online or installed family.
     pub font: String,
