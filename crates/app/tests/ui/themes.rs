@@ -133,13 +133,60 @@ fn choosing_a_theme_sets_its_font() {
     s.update_settings(|x| x.theme = "rune".into());
     assert_eq!(s.font_family(), "Crimson Text");
     assert!(s.fonts_dirty, "a theme with another font swaps the slots");
-    // A font picked afterwards is the user's, until they choose a theme again.
-    s.update_settings(|x| x.font_family = "Inter".into());
+    // Editing the theme makes a copy, which keeps the theme's font.
     s.tweak_theme(typhra::theme::Tweak::Caret(typhra::theme::CaretGlow::Plain));
     assert!(s.theme().custom);
-    assert_eq!(s.font_family(), "Inter", "editing the theme makes a copy but keeps the font");
+    assert_eq!(s.font_family(), "Crimson Text");
     s.update_settings(|x| x.theme = "terminal".into());
     assert_eq!(s.font_family(), "VT323");
+}
+
+#[test]
+fn choosing_a_font_on_a_built_in_theme_makes_your_own_copy() {
+    let mut s = State::ephemeral(3);
+    s.update_settings(|x| x.theme = "rune".into());
+    s.set_font("Inter".into());
+    assert_eq!(s.settings.theme, "rune-edited", "the font goes into a copy");
+    assert!(s.theme().custom);
+    assert_eq!((s.theme().font.as_str(), s.font_family()), ("Inter", "Inter"));
+    assert_eq!(s.store.settings().font_family, "Inter", "saved");
+    assert!(s.store.custom_themes().is_some_and(|json| json.contains("Inter")), "and the copy carries it");
+    let rune = s.themes.iter().find(|t| t.id == "rune").unwrap();
+    assert_eq!(rune.font, "Crimson Text", "the preset is unchanged");
+
+    // Another font changes the copy rather than making a second one.
+    s.set_font("VT323".into());
+    assert_eq!(s.settings.theme, "rune-edited");
+    assert_eq!(s.theme().font, "VT323");
+    assert_eq!(s.themes.iter().filter(|t| t.custom).count(), 1);
+
+    // Choosing the theme's own font again changes nothing and makes no copy.
+    s.update_settings(|x| x.theme = "terminal".into());
+    s.set_font("VT323".into());
+    assert_eq!(s.settings.theme, "terminal");
+}
+
+#[test]
+fn removing_the_active_theme_brings_the_defaults_font() {
+    let mut s = State::ephemeral(3);
+    s.update_settings(|x| x.theme = "terminal".into());
+    s.set_font("Inter".into());
+    s.remove_theme("terminal-edited");
+    assert_eq!(s.settings.theme, "navy");
+    assert_eq!(s.font_family(), s.theme().font, "the font went with the theme");
+}
+
+#[test]
+fn a_font_chosen_apart_from_the_theme_becomes_a_new_theme() {
+    use typhra_storage::{MemoryStorage, Storage, Store};
+    let memory = MemoryStorage::new();
+    memory.save("settings", r#"{"version":3,"theme":"terminal","font_family":"Inter"}"#).unwrap();
+    let s = State::with_store(Store::new(Box::new(memory)), 3);
+    assert_eq!(s.font_family(), "Inter", "nothing on screen changes");
+    assert_eq!(s.settings.theme, "terminal-edited");
+    assert_eq!(s.theme().font, "Inter");
+    assert_eq!(s.store.settings().theme, "terminal-edited", "saved, so it is settled");
+    assert!(s.notice.as_ref().is_some_and(|(m, _)| m.contains("Fonts now belong to the theme")), "said out loud: {:?}", s.notice);
 }
 
 #[test]

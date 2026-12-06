@@ -241,7 +241,7 @@ pub fn run(s: &mut State, action: Action, tx: &mut Tx) {
         Action::Choice(def, index) => s.update_settings(|x| def.choose(x, index)),
         Action::Theme(id) => s.update_settings(|x| x.theme = id),
         Action::Tweak(tweak) => s.tweak_theme(tweak),
-        Action::Font(name) => s.update_settings(|x| x.font_family = name),
+        Action::Font(name) => s.set_font(name),
         Action::FontSize(delta) => s.update_settings(|x| x.font_size += delta),
         Action::Go(screen) => s.go(screen),
         Action::NewTest => s.new_test(),

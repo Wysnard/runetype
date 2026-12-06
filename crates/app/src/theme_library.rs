@@ -102,7 +102,7 @@ impl ThemeLibrary {
     /// back to. Returns `None` when the tweak changes nothing, and then no copy is made.
     pub fn tweak(&mut self, store: &Store, current: &Theme, tweak: Tweak) -> Option<Tweaked> {
         let mut probe = current.clone();
-        tweak.apply(&mut probe);
+        tweak.clone().apply(&mut probe);
         if probe == *current {
             return None;
         }

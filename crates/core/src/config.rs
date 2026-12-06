@@ -360,8 +360,14 @@ impl Settings {
             settings.show_live_wpm = true;
         }
         // Version 3: before themes named a font, the default was Sometype Mono by name. A file
-        // that still says so never chose it, so it takes the theme's font (the app resolves this).
-        if version.unwrap_or(0) < 3 && value.get("font_family").and_then(serde_json::Value::as_str) == Some(DEFAULT_FONT) {
+        // that still says so, or an older version's file that names no font at all, never chose
+        // one, so it takes the theme's font (the app resolves this).
+        let old_font = value.get("font_family").and_then(serde_json::Value::as_str);
+        let never_chosen = match old_font {
+            Some(font) => font == DEFAULT_FONT,
+            None => version.is_some(),
+        };
+        if version.unwrap_or(0) < 3 && never_chosen {
             settings.font_family = LEGACY_THEME_FONT.to_owned();
         }
         if value.get("capitals").is_none() {
@@ -589,6 +595,7 @@ mod tests {
         let old = |font: &str| Settings::from_json(&format!(r#"{{"version":2,"font_family":"{font}"}}"#)).font_family;
         assert_eq!(old(DEFAULT_FONT), LEGACY_THEME_FONT);
         assert_eq!(old("Inter"), "Inter");
+        assert_eq!(Settings::from_json(r#"{"version":1}"#).font_family, LEGACY_THEME_FONT, "no font named: none chosen");
         // Picked by name after themes named fonts: kept.
         let s = Settings { font_family: DEFAULT_FONT.into(), ..Settings::default() };
         assert_eq!(Settings::from_json(&s.to_json()).font_family, DEFAULT_FONT);

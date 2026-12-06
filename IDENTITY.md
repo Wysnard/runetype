@@ -59,8 +59,9 @@ are a row of icons centred below, with the line naming the test under them.
   wide as what it holds, so a mode with few lengths, or none (zen), leaves no empty end. It stays
   centred, and when the mode changes its width eases to the new one rather than jumping. Actions elsewhere are icons (§3c).
 - **One typeface.** The passage, the numerals and every control are in the same font: choosing
-  a theme sets it to the one the theme names (Sometype Mono on Navy, open-licensed), and you
-  can pick another afterwards. Choosing a font in Settings changes all of
+  a theme sets it to the one the theme names (Sometype Mono on Navy, open-licensed). The font
+  belongs to the theme: picking another edits it, so on a built-in theme it goes into your own
+  copy, as any other change to the look does. Choosing a font in Settings changes all of
   it at once, on every screen. (The mockups still show Archivo for the interface and
   numerals; it stays on offer as a font you can choose.)
 - **Chrome disappears.** The mode bar, the menu and the shortcut line are visible before a
