@@ -182,6 +182,19 @@ pub fn start() {
         }
     }
     let app = app();
+    // On the web, fetch the launch font before the first frame so the home screen never flashes
+    // a fallback typeface, and tell the page to fade out its loading overlay once that frame is up.
+    #[cfg(target_arch = "wasm32")]
+    let app = {
+        let mut app = app;
+        let store = typhra_storage::Store::open();
+        let settings = store.settings();
+        let themes = theme_library::ThemeLibrary::load(&store);
+        if let Some(url) = fonts::startup_url(fonts::startup_family(&settings, &themes)) {
+            app = app.font_url(&url);
+        }
+        app.on_ready(|_| platform::ready())
+    };
     // Back and Forward: the address changed under the app, so go where it now says.
     let handle = app.handle();
     platform::on_navigate(move |query| {

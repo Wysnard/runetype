@@ -87,6 +87,26 @@ pub fn stack(family: &str) -> String {
     format!("\"{}\", {LAUNCH_STACK}", family.replace('"', ""))
 }
 
+/// The font family the app will launch in, given the saved settings and themes: the saved
+/// choice, or the active theme's font when an older settings file still says `"theme"`.
+pub fn startup_family<'a>(settings: &'a typhra_core::Settings, themes: &'a crate::theme_library::ThemeLibrary) -> &'a str {
+    if settings.font_family.eq_ignore_ascii_case(typhra_core::config::LEGACY_THEME_FONT) {
+        &themes.active(&settings.theme).font
+    } else {
+        &settings.font_family
+    }
+}
+
+/// The URL to fetch before the first frame on the web, or `None` when the launch font is
+/// Rune's embedded sans or has no fetchable name.
+pub fn startup_url(family: &str) -> Option<String> {
+    let family = family.trim();
+    if family.is_empty() || is_builtin(family) || id(family).is_empty() {
+        return None;
+    }
+    Some(url(family))
+}
+
 /// Fontsource's id for a family: lower case, words joined by hyphens ("IBM Plex Mono" is
 /// `ibm-plex-mono`). Also the name of its file in the desktop cache, so it never holds a path
 /// separator. Empty for a name with no letters or digits.
@@ -201,6 +221,48 @@ impl Downloads {
         Downloads { network: false, ..Downloads::open() }
     }
 
+    /// Ensures the launch font is ready before the first frame, so the home screen does not
+    /// flash a fallback typeface. On the desktop this reads the cache or fetches the active
+    /// font with a short timeout; on the web `App::font_url` has already fetched it before
+    /// `init` ran, so this only records that it is ready.
+    pub fn preload_now(&mut self, family: &str) -> bool {
+        if !self.enabled {
+            return false;
+        }
+        let family = family.trim();
+        let key = id(family);
+        if key.is_empty() || self.status.contains_key(&key) || !self.needs_fetch(family) {
+            return false;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if let Some(bytes) = self.dir.as_ref().and_then(|dir| std::fs::read(dir.join(format!("{key}.ttf"))).ok())
+                && !rune::text::add_font(bytes).is_empty()
+            {
+                self.status.insert(key, Status::Ready);
+                return true;
+            }
+            if !self.network {
+                self.status.insert(key, Status::Failed);
+                return false;
+            }
+            let bytes = fetch(&url(family), Some(std::time::Duration::from_secs(2)));
+            if let (Some(bytes), Some(dir)) = (&bytes, &self.dir)
+                && let Err(e) = keep(dir, &key, bytes)
+            {
+                eprintln!("typhra: {key} was not kept for next time: {e}");
+            }
+            let ok = bytes.is_some_and(|bytes| !rune::text::add_font(bytes).is_empty());
+            self.status.insert(key, if ok { Status::Ready } else { Status::Failed });
+            ok
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.status.insert(key, Status::Ready);
+            false
+        }
+    }
+
     /// Makes sure every family in `wanted` is (or is becoming) available, `active` first, and
     /// on the desktop deletes every cached font no longer in `wanted`. The desktop fetches all
     /// of them, so a theme looks right offline the first time it is picked; a browser only
@@ -263,7 +325,7 @@ impl Downloads {
             self.status.insert(key.clone(), Status::Loading);
             let (url, dir, arrived) = (url(family), self.dir.clone(), self.arrived.clone());
             let spawned = std::thread::Builder::new().name(format!("font {key}")).spawn(move || {
-                let bytes = fetch(&url);
+                let bytes = fetch(&url, None);
                 if let (Some(bytes), Some(dir)) = (&bytes, dir)
                     && let Err(e) = keep(&dir, &key, bytes)
                 {
@@ -336,8 +398,8 @@ impl Downloads {
 
 /// The font at `url`, or `None` when it isn't there or the network failed.
 #[cfg(not(target_arch = "wasm32"))]
-fn fetch(url: &str) -> Option<Vec<u8>> {
-    let response = ureq::get(url).call();
+fn fetch(url: &str, timeout: Option<std::time::Duration>) -> Option<Vec<u8>> {
+    let response = ureq::get(url).config().timeout_global(timeout).build().call();
     match response {
         Ok(mut response) => match response.body_mut().with_config().limit(16 << 20).read_to_vec() {
             Ok(bytes) => Some(bytes),
@@ -430,16 +492,37 @@ mod tests {
         // A family list finds a face by the name inside the file: a mismatch here would quietly
         // fall back to the system's monospace.
         for online in &ONLINE {
-            let bytes = fetch(&url(online.name)).unwrap_or_else(|| panic!("{} did not download", online.name));
+            let bytes = fetch(&url(online.name), None).unwrap_or_else(|| panic!("{} did not download", online.name));
             let families = rune::text::add_font(bytes);
             assert!(families.iter().any(|f| f == online.name), "{}: the file says {families:?}", online.name);
         }
-        assert_eq!(fetch(&url("No Such Font Anywhere")), None);
+        assert_eq!(fetch(&url("No Such Font Anywhere"), None), None);
+    }
+
+    #[test]
+    fn startup_family_and_url_resolve_the_launch_font() {
+        let themes = crate::theme_library::ThemeLibrary::load(&typhra_storage::Store::in_memory());
+        let mut settings = typhra_core::Settings::default();
+        assert_eq!(startup_family(&settings, &themes), DEFAULT_FAMILY);
+        assert_eq!(startup_url(DEFAULT_FAMILY), Some(url(DEFAULT_FAMILY)));
+
+        // Legacy "theme" font resolves to the active theme's font.
+        settings.theme = "paper".into();
+        settings.font_family = typhra_core::config::LEGACY_THEME_FONT.into();
+        let paper_font = themes.active("paper").font.clone();
+        assert_eq!(startup_family(&settings, &themes), paper_font);
+
+        // Built-in Inter needs no network fetch.
+        assert_eq!(startup_url(SANS_FAMILY), None);
+        assert_eq!(startup_url("inter"), None);
+        assert_eq!(startup_url("  "), None);
+        assert_eq!(startup_url("///"), None);
     }
 
     #[test]
     fn a_disabled_downloader_does_nothing() {
         let mut downloads = Downloads::default();
+        assert!(!downloads.preload_now("VT323"));
         assert!(!downloads.want(&["VT323".to_owned()], "VT323"));
         assert!(!downloads.pending());
     }

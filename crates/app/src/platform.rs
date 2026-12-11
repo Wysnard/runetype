@@ -80,3 +80,14 @@ pub fn on_navigate(go: impl Fn(String) + 'static) {
     #[cfg(not(target_arch = "wasm32"))]
     let _ = go;
 }
+
+/// Tells the browser page that the first frame is on screen, so its loading overlay can fade out.
+/// Does nothing on the desktop.
+pub fn ready() {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(window) = web_sys::window()
+        && let Ok(event) = web_sys::Event::new("typhra:ready")
+    {
+        let _ = window.dispatch_event(&event);
+    }
+}

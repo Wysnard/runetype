@@ -80,18 +80,23 @@ for face in Inter-Regular.ttf Inter-Medium.ttf Inter-SemiBold.ttf; do
     if [[ -f "$faces/$face" ]]; then cp "$faces/$face" "$next/"; else echo "note: $faces/$face not found; the embedded subset will be used" >&2; fi
 done
 
-# The page shows how much of the app has downloaded, in the saved theme's colours. Both need
-# facts only the build has: the wasm's final size, and the four colours of each bundled theme.
+# The page shows how much of the app has downloaded, in the saved theme's colours, and starts
+# warming the browser cache for the saved theme's font while the wasm downloads. All three need
+# facts only the build has: the wasm's final size, and the colours and font of each bundled theme.
 python3 - "$next" <<'PY'
 import json, pathlib, sys
 out = pathlib.Path(sys.argv[1])
 themes = {}
+theme_fonts = {}
 for path in sorted(pathlib.Path("assets/themes").glob("*.json")):
     theme = json.loads(path.read_text())
     colours = theme[theme["appearance"]]
     themes[theme["id"]] = [colours[name] for name in ("bg", "text", "sub", "accent")]
+    if "font" in theme:
+        theme_fonts[theme["id"]] = theme["font"]
 page = pathlib.Path("web/index.html").read_text()
 for marker, value in (("{/*themes*/}", json.dumps(themes, separators=(",", ":"))),
+                      ("{/*theme-fonts*/}", json.dumps(theme_fonts, separators=(",", ":"))),
                       ("/*wasm-bytes*/0", str((out / "app_bg.wasm").stat().st_size))):
     if page.count(marker) != 1:
         sys.exit(f"web/index.html should contain {marker} exactly once")
