@@ -290,6 +290,10 @@ impl State {
     pub fn load() -> State {
         let mut state = State::with_store(Store::open(), platform::seed());
         state.font_downloads = fonts::Downloads::open();
+        let active = state.font_family().to_owned();
+        if state.font_downloads.preload_now(&active) {
+            state.fonts_dirty = true;
+        }
         state.sync_fonts();
         state
     }

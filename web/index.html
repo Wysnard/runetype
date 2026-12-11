@@ -36,16 +36,31 @@
 // is read from where the app stores it. Anything unreadable leaves the default colours.
 try {
     const BUILTIN = {/*themes*/};
+    const THEME_FONTS = {/*theme-fonts*/};
     const stored = key => localStorage.getItem('typhra.' + key) ?? localStorage.getItem('runetype.' + key);
-    const id = JSON.parse(stored('settings') ?? '{}').theme;
+    const settings = JSON.parse(stored('settings') ?? '{}');
+    const id = settings.theme;
+    const custom = id && !BUILTIN[id] ? JSON.parse(stored('themes') ?? '[]').find(t => t.id === id) : null;
     let colours = BUILTIN[id];
-    if (!colours) {
-        const theme = JSON.parse(stored('themes') ?? '[]').find(t => t.id === id);
-        const p = theme?.[theme.appearance ?? ('dark' in theme ? 'dark' : 'light')];
+    if (!colours && custom) {
+        const p = custom[custom.appearance ?? ('dark' in custom ? 'dark' : 'light')];
         if (p) colours = [p.bg, p.text, p.sub ?? `color-mix(in srgb, ${p.bg} 62%, ${p.text})`, p.accent];
     }
     if (colours?.every(c => CSS.supports('color', c))) {
         ['--bg', '--ink', '--mute', '--accent'].forEach((name, i) => document.documentElement.style.setProperty(name, colours[i]));
+    }
+    // Start fetching the active font into the browser cache while app_bg.wasm downloads, so
+    // Rune's App::font_url hits the cache before the first frame. Matches crates/app/src/fonts.rs.
+    const savedFont = typeof settings.font_family === 'string' ? settings.font_family.trim() : '';
+    const font = (!savedFont || savedFont.toLowerCase() === 'theme')
+        ? (THEME_FONTS[id] ?? custom?.font ?? 'Sometype Mono')
+        : savedFont;
+    const fontKey = font.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (fontKey && fontKey !== 'inter') {
+        const fontUrl = fontKey === 'archivo'
+            ? 'https://fonts.gstatic.com/s/archivo/v25/k3k6o8UDI-1M0wlSV9XAw6lQkqWY8Q82sJaRE-NWIDdgffTTNDNp8A.ttf'
+            : `https://cdn.jsdelivr.net/fontsource/fonts/${fontKey}@latest/latin-400-normal.ttf`;
+        fetch(fontUrl).then(r => r.ok && r.arrayBuffer()).catch(() => {});
     }
 } catch {}
 </script>
@@ -79,9 +94,14 @@ try {
         // No size to measure against: a page served without the build step. Show no number.
         document.querySelector('#clock').remove();
     }
+    // Fade out the loading overlay once Rune has drawn the first frame (with the launch font
+    // already loaded), rather than as soon as the wasm finishes initialising.
+    addEventListener('typhra:ready', () => {
+        if (!status.isConnected || status.classList.contains('failed')) return;
+        status.style.opacity = 0;
+        setTimeout(() => status.remove(), 120);
+    }, { once: true });
     await init({ module_or_path: module });
-    status.style.opacity = 0;
-    setTimeout(() => status.remove(), 120);
 } catch (error) {
     // Say what went wrong instead of leaving a blank page.
     status.className = 'failed';
