@@ -1,0 +1,4 @@
+ts	id	event	commit	hash	note	result
+2026-12-25T12:56:21Z	word-pace	add	ffd3e97	a861d5d35d7bf937	At a steady cadence every word has the same speed regardless of its position or length, and short bursts are damped without shortening pauses.	unchecked
+2026-12-25T12:56:28Z	word-pace	run	ffd3e97	a861d5d35d7bf937	exit 0, 9.2 s	holds
+2026-12-25T12:56:44Z	word-pace	mutate	ffd3e97	a861d5d35d7bf937	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/word-pace.txt	killed 3 of 3
