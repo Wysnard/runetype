@@ -28,7 +28,8 @@ motion and effects of the optional themes.
 - **A clean typing screen:** while you type there is the passage, a countdown and a thin line
   along the top that grows with the time used (or the text done). The mode bar, the menu and
   the shortcut line come back when you stop. The caret is spring-animated and placed from
-  measured glyph positions, so any font works, monospace or not.
+  measured glyph positions, so any font works, monospace or not. A small label over the
+  passage warns you while Caps Lock is on.
 - **Results:** a word chart first (one block per word: wide is slow, tall is fast, the accent
   colour marks a mistake), then words a minute, accuracy, consistency and mistakes in one ruled
   row. For fast words with fewer than five timed characters, the chart fills the remaining
