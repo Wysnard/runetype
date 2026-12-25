@@ -242,6 +242,15 @@ fn overlay_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
+/// Asks for a frame when a modifier or lock key changes, so `poll` sees it. Rune sends the app no
+/// key for Caps Lock, and draws nothing for one pressed on its own; without this the warning
+/// would wait for the next letter, which is the one it is there to save. Browsers have no such
+/// hook: `platform::on_caps_lock` does it there.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn on_window_event(_: &mut State, ev: &rune::WindowEvent, _: &mut Tx) -> bool {
+    matches!(ev, rune::WindowEvent::ModifiersChanged(_))
+}
+
 /// Runs at the start of every frame with the frame clock. Returns whether state changed in a
 /// way the view must rebuild for; the live timer and WPM update without one.
 pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
@@ -276,6 +285,15 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
     }
 
+    let caps_lock = tx.key_modifier_state().caps_lock();
+    if caps_lock != s.caps_lock {
+        s.caps_lock = caps_lock;
+        s.caps_warning = caps_lock;
+        if s.moves() {
+            tx.animated();
+        }
+        changed = true;
+    }
     if s.shake.is_some_and(|shake| clock >= shake.until) {
         s.shake = None;
         changed = true;

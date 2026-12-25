@@ -83,6 +83,8 @@ pub const ACCENT_LINE: &str = "accent-line";
 
 /// The typing screen's column.
 pub const TYPING: &str = "typing";
+/// The label over the passage that warns that Caps Lock is on.
+pub const CAPS_WARNING: &str = "caps-warning";
 /// The pill of test options and modes over the passage.
 pub const MODE_BAR: &str = "mode-bar";
 /// The punctuation toggle in the mode bar.

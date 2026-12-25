@@ -81,6 +81,30 @@ pub fn on_navigate(go: impl Fn(String) + 'static) {
     let _ = go;
 }
 
+/// Calls `changed` whenever the browser reports the Caps Lock key itself: pressed, released, or
+/// both, as browsers and systems differ. Never on the desktop, where
+/// `input::on_window_event` hears it.
+pub fn on_caps_lock(changed: impl Fn() + 'static) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        use wasm_bindgen::JsCast;
+        let Some(window) = web_sys::window() else { return };
+        let listener = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
+            // Autofill sends key events that are no `KeyboardEvent`, so ask rather than assume.
+            if event.dyn_ref::<web_sys::KeyboardEvent>().is_some_and(|key| key.key() == "CapsLock") {
+                changed();
+            }
+        });
+        for name in ["keydown", "keyup"] {
+            let _ = window.add_event_listener_with_callback(name, listener.as_ref().unchecked_ref());
+        }
+        // The page keeps it for as long as it lives.
+        listener.forget();
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = changed;
+}
+
 /// Tells the browser page that the first frame is on screen, so its loading overlay can fade out.
 /// Does nothing on the desktop.
 pub fn ready() {

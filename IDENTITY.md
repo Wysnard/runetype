@@ -186,7 +186,7 @@ Before shipping a screen, check:
 3. Is there one accent colour, and is it used only for meaning?
 4. Outside the mode bar, does every label read as plain, sentence-case English?
 5. On the typing screen: is anything visible besides the passage, the countdown and the time
-   line? If so, it must be an extra the user switched on.
+   line? If so, it must be an extra the user switched on, or the warning that Caps Lock is on.
 
 ## 9. Open decisions
 

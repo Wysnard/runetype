@@ -69,6 +69,13 @@ const SCENES: &[Scene] = &[
         s.tab_armed = true;
         s.has_focus = true;
     }),
+    // Caps Lock left on, before a test and during one.
+    ("caps-lock", |s| s.caps_warning = true),
+    ("caps-lock-typing", |s| {
+        demo::play(s, demo::Typist::new(72.0), Some(6.0));
+        s.chrome_hidden = true;
+        s.caps_warning = true;
+    }),
     ("results", |s| demo::finish(s, demo::Typist::new(74.0))),
     ("results-best", |s| {
         demo::finish(s, demo::Typist::new(60.0));
@@ -163,7 +170,10 @@ pub fn spec() -> AppSpec<State> {
 
 /// The app with its options applied, ready to run or to drive headless.
 pub fn app() -> App<State> {
-    App::new(spec()).compositor(gfx::Gfx::default())
+    let app = App::new(spec()).compositor(gfx::Gfx::default());
+    #[cfg(not(target_arch = "wasm32"))]
+    let app = app.on_window_event(input::on_window_event);
+    app
 }
 
 /// Runs the app: opens the window on desktop, mounts on the page's canvas in a browser.
@@ -205,5 +215,8 @@ pub fn start() {
             }
         });
     });
+    // Caps Lock pressed on its own draws nothing in a browser: wake `poll` to look at it.
+    let handle = app.handle();
+    platform::on_caps_lock(move || handle.wake());
     app.run();
 }

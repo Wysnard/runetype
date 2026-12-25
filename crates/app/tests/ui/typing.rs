@@ -328,3 +328,46 @@ fn dropping_frames_pauses_gpu_effects_for_the_session_only() {
     s.update_settings(|x| x.theme = "neon".into());
     assert!(s.gpu_effects());
 }
+
+/// Turns Caps Lock on or off as a window does: the state changes and a frame comes, with no key.
+fn caps_lock(rt: &mut Runtime<State>, on: bool) {
+    rt.set_key_modifier_state(rune::KeyModifierState::default().with_caps_lock(on));
+    settle(rt, 0.5);
+}
+
+#[test]
+fn caps_lock_shows_a_warning_over_the_passage_until_it_is_off() {
+    let mut rt = app();
+    settle(&mut rt, 0.5);
+    assert!(!has(&rt, keys::CAPS_WARNING));
+    let words = element(&rt, keys::WORDS).rect;
+
+    caps_lock(&mut rt, true);
+    let ([_, y, _, h], opacity) = drawn(&rt, keys::CAPS_WARNING);
+    assert!(opacity > 0.95, "it shows before anything is typed");
+    assert!(y + h <= words[1], "over the passage, not on it");
+    let bar = element(&rt, keys::MODE_BAR).rect;
+    assert!(y >= bar[1] + bar[3], "and under the mode bar");
+    assert_eq!(element(&rt, keys::WORDS).rect, words, "nothing moves to make room");
+
+    type_text(&mut rt, "THE");
+    settle(&mut rt, 0.5);
+    assert!(drawn(&rt, keys::CAPS_WARNING).1 > 0.95, "it stays while the rest of the page hides");
+
+    caps_lock(&mut rt, false);
+    assert!(!has(&rt, keys::CAPS_WARNING));
+}
+
+#[test]
+fn the_caps_lock_warning_belongs_to_the_typing_screen() {
+    let mut rt = app();
+    caps_lock(&mut rt, true);
+    press(&mut rt, keys::NAV_STATS);
+    settle(&mut rt, 0.6);
+    assert!(!has(&rt, keys::CAPS_WARNING), "there is nothing to type on Stats");
+    press(&mut rt, keys::NAV_TEST);
+    settle(&mut rt, 0.6);
+    assert!(has(&rt, keys::CAPS_WARNING), "it is back while Caps Lock is still on");
+    command_p(&mut rt);
+    assert!(!has(&rt, keys::CAPS_WARNING), "and out of the way of the palette");
+}

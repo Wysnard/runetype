@@ -217,6 +217,12 @@ pub struct State {
     /// Whether a control has keyboard focus. Tab moves it, Enter presses what it is on, and
     /// typing drops it so the keys reach the test again.
     pub has_focus: bool,
+    /// Whether the typing screen warns that Caps Lock is on; `poll` keeps it in step with the
+    /// keyboard.
+    pub caps_warning: bool,
+    /// Caps Lock as the keyboard last reported it. Only a change in it moves
+    /// [`State::caps_warning`], so a scene can show the warning with no keyboard at all.
+    pub caps_lock: bool,
     pub pointer: Pointer,
     /// The theme being looked at, if any; see [`State::shown_theme`].
     pub preview: Option<ThemePreview>,
@@ -363,6 +369,8 @@ impl State {
             last_key: f64::NEG_INFINITY,
             tab_armed: false,
             has_focus: false,
+            caps_warning: false,
+            caps_lock: false,
             pointer: Pointer::default(),
             preview: None,
             chrome_hidden: false,

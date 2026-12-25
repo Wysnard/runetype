@@ -154,6 +154,37 @@ fn tooltip(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
     )
 }
 
+/// The warning that Caps Lock is on, just over the passage. It floats, so nothing moves when it
+/// comes and goes, and it stays while a test runs, when every letter would be a mistake. A
+/// replay types by itself, so there it says nothing.
+fn caps_warning(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
+    if !s.caps_warning || s.screen != Screen::Typing || s.overlay != Overlay::None || s.replay.is_some() {
+        return None;
+    }
+    // The passage has no place to hang it from until it has been laid out once.
+    cx.layout_size(keys::WORDS)?;
+    let label = row()
+        .key(keys::CAPS_WARNING)
+        .role("status")
+        .label("Caps Lock is on")
+        .anchored(keys::WORDS, rune::Side::Top, rune::Align::Center, 6.0)
+        .h(26.0)
+        .px(10.0)
+        .center_y()
+        .radius(6.0)
+        .fill(look.t.accent)
+        .child(text("Caps Lock is on").font(look.ui_strong(13.0)).color(look.t.bg));
+    if !look.moves() {
+        return Some(label);
+    }
+    let enter = Transition::offset(0.0, 4.0).combined(Transition::opacity());
+    Some(
+        label
+            .transition(Transition::asymmetric(enter, Transition::opacity()))
+            .transition_motion(look.spring(Spring::new(0.18, 0.0)), look.spring(Spring::new(0.08, 0.0))),
+    )
+}
+
 /// The numbers of the chart bar under the pointer, in a label just over it: a strong first
 /// line and a quiet second. It moves at once from bar to bar as the pointer runs along a chart.
 fn bar_tooltip(s: &State, cx: &Cx<State>, look: &Look) -> Option<El> {
@@ -212,6 +243,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         Overlay::ThemeImport => layer.push(dialogs::theme_import(s, &look)),
         Overlay::CustomAmount(amount) => layer.push(dialogs::custom_amount(s, &look, amount)),
     }
+    layer.extend(caps_warning(s, cx, &look));
     layer.extend(tooltip(s, cx, &look));
     layer.extend(bar_tooltip(s, cx, &look));
     el().key(keys::ROOT)
