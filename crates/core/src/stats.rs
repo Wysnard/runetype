@@ -145,7 +145,7 @@ pub struct WordSpan {
     pub word: String,
     /// Seconds spent on the word and the space after it, corrections included.
     pub secs: f64,
-    /// The speed over that span, in words a minute.
+    /// Estimated words a minute, with short bursts smoothed towards the usual pace.
     pub wpm: f64,
     /// Wrong keys pressed while on the word.
     pub mistakes: u32,
@@ -177,6 +177,12 @@ impl TestResult {
             before = at;
             session.apply(stroke.key, at);
         }
+        // A single quick space can dominate a short word. Use the median gap as a
+        // reference so a long pause elsewhere cannot drag the whole chart down.
+        let mut gaps: Vec<_> =
+            self.keystrokes.windows(2).map(|pair| pair[1].t_ms.saturating_sub(pair[0].t_ms)).filter(|&ms| ms > 0).collect();
+        let middle = gaps.len() / 2;
+        let typical = if gaps.is_empty() { 0.0 } else { f64::from(*gaps.select_nth_unstable(middle).1) / 1000.0 };
         let mut spans = Vec::new();
         for (w, (secs, keys, mistakes)) in per.into_iter().enumerate() {
             if secs <= 0.0 || keys == 0 || w >= session.words.len() {
@@ -187,7 +193,13 @@ impl TestResult {
                 if self.mode == Mode::Zen { session.char_states(w).map(|cell| cell.ch).collect() } else { session.words[w].text() };
             // The word and its space, or fewer when the test ended part-way through it.
             let chars = (word.chars().count() as u32 + 1).min(keys);
-            spans.push(WordSpan { word, secs, wpm: wpm_for(chars, secs), mistakes });
+            // The first key starts the clock, so only subsequent keys have a measured gap.
+            let timed = chars - u32::from(w == 0);
+            // Give fast bursts one standard word of evidence. Keep genuine slowdowns
+            // intact so the chart and the slow-word drill still flag difficult words.
+            let padding = 5_u32.saturating_sub(timed);
+            let wpm = wpm_for(timed, secs).min(wpm_for(timed + padding, secs + f64::from(padding) * typical));
+            spans.push(WordSpan { word, secs, wpm, mistakes });
         }
         spans
     }
@@ -295,6 +307,39 @@ mod tests {
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-6
+    }
+
+    #[test]
+    fn word_spans_keep_a_steady_pace_across_word_lengths() {
+        for text in ["a lengthy i", "to go further", "typing a word", "a b"] {
+            for step in [0.05, 0.2, 0.5] {
+                let mut s = fixed(text);
+                run(&mut s, text, step);
+                let result = s.result().unwrap();
+                let spans = result.word_spans(SessionOptions::default());
+                assert_eq!(spans.len(), text.split_whitespace().count());
+                assert!(close(spans.iter().map(|w| w.secs).sum(), result.duration));
+                for span in spans {
+                    assert!(close(span.wpm, 12.0 / step), "{span:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn word_spans_dampen_a_short_burst_but_keep_a_pause() {
+        let mut s = fixed("a lengthy i");
+        s.on_char('a', 0.0);
+        s.on_space(0.02);
+        for (i, c) in "lengthy ".chars().enumerate() {
+            s.on_char(c, 0.22 + i as f64 * 0.2);
+        }
+        s.on_char('i', 2.62);
+        let spans = s.result().unwrap().word_spans(SessionOptions::default());
+        assert!(close(spans[0].secs, 0.02));
+        assert!(close(spans[0].wpm, 60.0 / 0.82));
+        assert!(close(spans[1].wpm, 60.0));
+        assert!(close(spans[2].wpm, 12.0));
     }
 
     #[test]

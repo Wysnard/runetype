@@ -31,9 +31,11 @@ motion and effects of the optional themes.
   measured glyph positions, so any font works, monospace or not.
 - **Results:** a word chart first (one block per word: wide is slow, tall is fast, the accent
   colour marks a mistake), then words a minute, accuracy, consistency and mistakes in one ruled
-  row. From there: the next test, the same test again, a drill of the words that were slow or wrong, a
-  replay of the run at 1×, 2× or 4×, and (on desktop, with `ffmpeg` installed) export of that
-  replay as a video.
+  row. For fast words with fewer than five timed characters, the chart fills the remaining
+  intervals with the median time between keys. This keeps quick taps from dwarfing the other
+  bars. Word durations and the overall score stay unchanged. You can start the next test,
+  repeat it, drill slow or mistyped words, replay the run at 1×, 2× or 4×, or export the
+  replay as a video (on desktop, with `ffmpeg` installed).
 - **Stats:** totals, personal bests per kind of test, speed and accuracy test by test, a
   sortable history table, and a key map of the keys you miss most or type slowest (which can
   bias practice words toward them).

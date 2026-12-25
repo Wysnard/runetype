@@ -1,0 +1,40 @@
+# made by 100x verify mutate
+# command: cargo test -p typhra-core --lib word_spans
+# defect: crates/core/src/stats.rs:197 edit: Count the untimed first key.
+# exit: 101
+# digest: a79f5eb4304cbbb1
+FAIL  word-pace. a planted defect made the check fail at crates/core/src/stats.rs:197: edit: Count the untimed first key. (exit 101)
+warning: profile package spec `fdeflate` in profile `rune-hot` did not match any packages
+warning: profile package spec `png` in profile `rune-hot` did not match any packages
+
+help: a package with a similar name exists: `fnv`
+   Compiling typhra-core v0.1.1 (<project>/crates/core)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1.03s
+     Running unittests src/lib.rs (<tmp>/tmp.5vtdl86vTV/target/debug/deps/typhra_core-2042c1fe7c0a5373)
+
+running 3 tests
+test stats::tests::word_spans_charge_time_and_mistakes_to_the_word_being_typed ... ok
+test stats::tests::word_spans_dampen_a_short_burst_but_keep_a_pause ... FAILED
+test stats::tests::word_spans_keep_a_steady_pace_across_word_lengths ... FAILED
+
+failures:
+
+---- stats::tests::word_spans_dampen_a_short_burst_but_keep_a_pause stdout ----
+
+thread 'stats::tests::word_spans_dampen_a_short_burst_but_keep_a_pause' (13473013) panicked at crates/core/src/stats.rs:340:9:
+assertion failed: close(spans[0].wpm, 60.0 / 0.82)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- stats::tests::word_spans_keep_a_steady_pace_across_word_lengths stdout ----
+
+thread 'stats::tests::word_spans_keep_a_steady_pace_across_word_lengths' (13473014) panicked at crates/core/src/stats.rs:323:21:
+WordSpan { word: "a", secs: 0.05, wpm: 300.0, mistakes: 0 }
+
+
+failures:
+    stats::tests::word_spans_dampen_a_short_burst_but_keep_a_pause
+    stats::tests::word_spans_keep_a_steady_pace_across_word_lengths
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 87 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p typhra-core --lib`
