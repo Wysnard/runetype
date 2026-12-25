@@ -100,7 +100,7 @@ All of this lives in a pure-Rust, UI-free crate so it is exhaustively unit-teste
 
 ```
 typhra/
-├── Cargo.toml              # workspace + [patch.crates-io] block required by Rune
+├── Cargo.toml              # workspace, with Rune pinned to one rev
 ├── rune.toml               # rune dev config (hot-patch paths)
 ├── crates/
 │   ├── core/               # typhra-core: NO Rune dependency
@@ -169,7 +169,7 @@ Keeping the engine free of UI means: fast unit tests, property tests (e.g. "accu
 | Target | How |
 | --- | --- |
 | Desktop | `rune::run(AppSpec::new(...))`, `rune dev` for hot-patching during development |
-| Web | `cdylib` + `wasm-bindgen`, built with Rune's `scripts/web-build.sh`-style pipeline, served as static files (WebGPU, WebGL2 fallback). Deploy to GitHub Pages. |
+| Web | `cdylib` + `wasm-bindgen`, built with Rune's `scripts/web-build.sh`-style pipeline, served as static files (WebGPU, CPU canvas fallback). Deploy to GitHub Pages. |
 | Headless | Rune's `--snap` / `--tree` / `--script` for screenshot & UI tests in CI |
 
 ---
@@ -207,7 +207,7 @@ Keeping the engine free of UI means: fast unit tests, property tests (e.g. "accu
 | Rune does not accept PRs | File issues for blockers; work around in app code |
 | Keyboard input semantics (IME, dead keys, AltGr, key repeat) on web vs native | M1 spike; test with US + international layouts |
 | Measuring glyph positions for caret placement | Spike in M1; fallback: monospace font with fixed advance width |
-| Wasm bundle size / WebGPU availability | Release build + `wasm-opt`; WebGL2 fallback is built in |
+| Wasm bundle size / WebGPU availability | Release build + `wasm-opt`; Rune draws on a CPU canvas where there is none |
 | Timer accuracy in browser (throttled tabs) | Compute from timestamps, never from tick counts |
 
 Decisions (2026-11-29):

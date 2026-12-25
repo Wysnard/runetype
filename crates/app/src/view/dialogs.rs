@@ -27,7 +27,7 @@ fn dialog(s: &State, look: &Look, key: &str, title: &str, help: &str) -> El {
         .center_y()
         .child(text(title).font(look.ui_strong(16.0)).color(t.text))
         .child(spacer())
-        .child(look.icon_button(s, &keys::dialog_close(key), &crate::icons::CLOSE, "Close", t.sub, (32.0, 18.0)).on_press_tx(close));
+        .child(look.icon_button(s, &keys::dialog_close(key), &crate::icons::CLOSE, "Close", t.sub, (32.0, 18.0)).on_press(close));
     col()
         .key(key.to_owned())
         .role("dialog")
@@ -111,7 +111,7 @@ pub fn custom_text(s: &State, look: &Look) -> El {
                 .gap(8.0)
                 .child(text(format!("{words} words")).key(keys::CUSTOM_COUNT).font(look.ui(13.0)).color(look.t.sub))
                 .child(spacer())
-                .child(look.button(keys::CUSTOM_SAVE, "use this text", true).on_press_tx(save_custom_text)),
+                .child(look.button(keys::CUSTOM_SAVE, "use this text", true).on_press(save_custom_text)),
         );
     scrim(look, panel, 110.0)
 }
@@ -148,11 +148,7 @@ pub fn custom_amount(s: &State, look: &Look, amount: Amount) -> El {
         panel = panel.child(text(error.clone()).key(keys::AMOUNT_ERROR).role("alert").font(look.ui(13.0)).color(look.t.error).wrap());
     }
     let panel = panel.child(
-        row()
-            .w_full()
-            .gap(8.0)
-            .child(spacer())
-            .child(look.button(keys::AMOUNT_SAVE, "use this length", true).on_press_tx(save_custom_amount)),
+        row().w_full().gap(8.0).child(spacer()).child(look.button(keys::AMOUNT_SAVE, "use this length", true).on_press(save_custom_amount)),
     );
     scrim(look, el().child(panel), 110.0)
 }
@@ -191,7 +187,7 @@ pub fn theme_import(s: &State, look: &Look) -> El {
         panel = panel.child(text(error.clone()).key(keys::THEME_IMPORT_ERROR).role("alert").font(look.ui(13.0)).color(t.error).wrap());
     }
     let panel =
-        panel.child(row().w_full().gap(8.0).child(spacer()).child(look.button(keys::IMPORT_SAVE, "add theme", true).on_press_tx(import)));
+        panel.child(row().w_full().gap(8.0).child(spacer()).child(look.button(keys::IMPORT_SAVE, "add theme", true).on_press(import)));
     scrim(look, el().child(panel), 110.0)
 }
 

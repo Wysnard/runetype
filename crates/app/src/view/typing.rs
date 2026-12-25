@@ -152,7 +152,7 @@ fn params(s: &State, look: &Look) -> Option<El> {
     let pick = |mode: Mode| move |s: &mut State| s.update_settings(|x| x.set_mode(mode));
     let custom = |amount: Amount, selected: bool| {
         look.choice(keys::PARAM_GROUP, keys::custom_amount(amount.family()), CUSTOM, selected)
-            .on_press_tx(move |s: &mut State, tx| crate::view::dialogs::open_custom_amount(s, tx, amount))
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| crate::view::dialogs::open_custom_amount(s, tx, amount))
     };
     match s.settings.mode {
         Mode::Time(current) => {
@@ -180,7 +180,7 @@ fn params(s: &State, look: &Look) -> Option<El> {
             }
         }
         Mode::Custom => {
-            slot = slot.child(look.chip(keys::CUSTOM_EDIT, CHANGE_TEXT, false).on_press_tx(crate::view::dialogs::open_custom_text));
+            slot = slot.child(look.chip(keys::CUSTOM_EDIT, CHANGE_TEXT, false).on_press(crate::view::dialogs::open_custom_text));
         }
         Mode::Zen => return None,
     }
@@ -344,11 +344,12 @@ pub fn time_line(s: &State, look: &Look) -> El {
 /// focuses it and Enter presses it. While a test runs it is hidden until Tab brings it up.
 fn restart_button(s: &State, look: &Look) -> El {
     let shown = s.tab_armed || s.has_focus || !s.chrome_hidden;
-    let button =
-        look.icon_button(s, keys::RESET, &crate::icons::RESTART, "Restart", look.t.sub, (40.0, 20.0)).on_press_tx(|s: &mut State, tx| {
+    let button = look.icon_button(s, keys::RESET, &crate::icons::RESTART, "Restart", look.t.sub, (40.0, 20.0)).on_press(
+        |s: &mut State, tx: &mut rune::Tx| {
             s.new_test();
             tx.blur();
-        });
+        },
+    );
     if shown { button.opacity(1.0) } else { button.opacity(0.0).inert() }
 }
 

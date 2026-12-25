@@ -360,7 +360,7 @@ pub fn view(s: &State, _cx: &mut Cx<State>, look: &Look) -> El {
                 .fill(if selected { t.text.alpha(0.09) } else { rune::Color::TRANSPARENT })
                 .hover_fill(t.text.alpha(0.06))
                 .cursor(rune::Cursor::Pointer)
-                .on_press_tx(move |s: &mut State, tx| run(s, action.clone(), tx))
+                .on_press(move |s: &mut State, tx: &mut Tx| run(s, action.clone(), tx))
                 .child(text(command.label.clone()).font(look.mono(13.0)).color(if selected { t.text } else { t.sub }).truncate())
                 .child(spacer())
                 .child(text(command.hint).font(look.mono(11.0)).color(t.accent)),

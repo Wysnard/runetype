@@ -89,7 +89,7 @@ struct Scene {
 
 struct Cache {
     device_key: DeviceKey,
-    format: wgpu::TextureFormat,
+    format: rune::wgpu::TextureFormat,
     fx: FxRenderer,
 }
 
@@ -163,7 +163,7 @@ impl Compositor<State> for Gfx {
         if self.cache.as_ref().is_none_or(|c| c.device_key != device_key || c.format != f.format) {
             let mut fx = FxRenderer::new(device, f.format, FxOptions { dither: true });
             // A slot under a fading or scaled ancestor paints into that layer's float target.
-            fx.add_format(device, wgpu::TextureFormat::Rgba16Float);
+            fx.add_format(device, rune::wgpu::TextureFormat::Rgba16Float);
             self.cache = Some(Cache { device_key, format: f.format, fx });
         }
         let fx = &mut self.cache.as_mut().expect("built above").fx;
