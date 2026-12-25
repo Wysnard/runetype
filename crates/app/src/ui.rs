@@ -301,7 +301,7 @@ impl Look {
 
     fn chip_frame(&self, key: impl Into<String>, label: &str) -> El {
         self.tab_stop(row())
-            .key(key)
+            .key(key.into())
             .role("button")
             .label(label)
             .px(CHIP_PAD)
@@ -412,7 +412,7 @@ impl Look {
     pub fn button(&self, key: impl Into<String>, label: &str, primary: bool) -> El {
         let (fill, ink) = if primary { (self.t.accent, self.t.bg) } else { (self.t.text.alpha(0.08), self.t.text) };
         row()
-            .key(key)
+            .key(key.into())
             .role("button")
             .label(label)
             .px(14.0)

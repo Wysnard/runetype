@@ -66,9 +66,8 @@ property-tested.
 
 ## Rune, the way this app uses it
 
-Rune is pre-release and pinned to one git rev in the root `Cargo.toml`: `rune`, `rune-kit`,
-`rune-fx` and every `[patch.crates-io]` entry share it, and `rune check --pins-only` checks
-that. Never change one pin on its own. When you need to know what a Rune API does, read its
+Rune is pre-release and pinned to one git rev in the root `Cargo.toml`: `rune`, `rune-kit` and
+`rune-fx` share it, and `rune check --pins-only` checks that. Never change one pin on its own. When you need to know what a Rune API does, read its
 source at that rev rather than guessing:
 `~/.cargo/git/checkouts/rune-*/<first 7 characters of the rev>/crates/` (`rune/src/el.rs`,
 `rune/src/el/tx.rs`, `rune/src/runtime/cx.rs`, `rune-core/src/live.rs`, `rune-edit`), or ask
@@ -80,7 +79,7 @@ its own `AGENTS.md` and `ARCHITECTURE.md`.
   `.key(keys::NAME)`, `.role("link")`, `.label(..)`, `.font(..)`, `.color(..)`, `.gap(..)`,
   `.child(..)` / `.children(..)`. Keys are stable ids: tests, focus, scrolling and layout reads
   find elements by them, so keep a key when you restyle an element.
-- **Handlers** change state: `.on_press(|s: &mut State| ..)`, or `.on_press_tx(|s, tx| ..)`
+- **Handlers** change state: `.on_press(|s: &mut State| ..)`, or `.on_press(|s: &mut State, tx: &mut Tx| ..)`
   when they also need a `Tx`. `AppSpec::on_key` and `poll` get one too.
 - **`Tx`** asks the runtime for things besides the state change: `tx.focus_when_shown(key, ring)`
   for an element that appears with this change, `tx.scroll_into_view(key)`, `tx.blur()`, and

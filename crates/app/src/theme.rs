@@ -256,7 +256,9 @@ impl Theme {
             None if has("light") => false,
             None => return Err("a theme needs a \"dark\" or a \"light\" section".to_owned()),
         };
-        let t = rune::Theme::from_value(v, dark)?;
+        // Rune reads themes with its own JSON type, so the document crosses over as text.
+        let document = rune::rune_json::parse_owned(&v.to_string()).map_err(|e| format!("not valid JSON: {e}"))?;
+        let t = rune::Theme::from_value(&document, dark)?;
         let need = |name: &str| {
             t.authored(name).ok_or_else(|| format!("the {} section needs a {name:?} colour", if dark { "dark" } else { "light" }))
         };

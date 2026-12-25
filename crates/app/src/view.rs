@@ -83,7 +83,7 @@ const FOOTER_LINKS: [(&str, &crate::icons::Glyph, &str, &str); 2] =
 /// One of the footer's links out of the app: a muted icon like the menu's, named in a tooltip.
 fn out_link(s: &State, look: &Look, (key, glyph, label, url): (&str, &'static crate::icons::Glyph, &str, &'static str)) -> El {
     // The links are constants the check accepts, so it never refuses them.
-    look.icon_button(s, key, glyph, label, look.t.sub, (32.0, 18.0)).role("link").on_press_tx(move |_: &mut State, tx| {
+    look.icon_button(s, key, glyph, label, look.t.sub, (32.0, 18.0)).role("link").on_press(move |_: &mut State, tx: &mut rune::Tx| {
         let _ = tx.open_url(url);
     })
 }

@@ -11,7 +11,7 @@ Typhra was called runetype until November 2026; the repository keeps that name f
 
 Everything is local: results and settings stay on your machine, and no account is needed.
 
-**Try it:** <https://wysnard.github.io/runetype/> in a browser with WebGPU or WebGL2, or download
+**Try it:** <https://wysnard.github.io/runetype/> in a browser, ideally one with WebGPU, or download
 a desktop build from [Releases](https://github.com/Wysnard/runetype/releases).
 
 See [IDENTITY.md](IDENTITY.md) for what the app is and how it should look,
@@ -90,7 +90,7 @@ web/build.sh                       # builds dist/ (use --dev for a fast unoptimi
 python3 -m http.server 8000 -d dist
 ```
 
-The page needs WebGPU or WebGL2. `scripts/web-smoke.py dist --type` loads the built page in
+The page draws with WebGPU and falls back to a slower CPU canvas where there is none. `scripts/web-smoke.py dist --type` loads the built page in
 headless Chrome and checks that it starts and takes keys; CI runs it before every deploy.
 `web/build.sh --opt` adds a `wasm-opt -Oz` pass for a download about a tenth smaller, but only
 use it with a recent binaryen and run the smoke test afterwards: an old one produces a module

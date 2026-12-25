@@ -131,16 +131,17 @@ pub fn view(s: &State, cx: &mut Cx<State>, look: &Look) -> El {
     let exporting = if s.export.is_some() { "Rendering the video…" } else { "Export a video" };
     let button = |key: &str, glyph, label: &str| look.icon_button(s, key, glyph, label, t.text, (40.0, 22.0));
     let mut actions = row().key(keys::ACTIONS).items_center().gap(4.0);
-    actions = actions.child(button(keys::NEXT_TEST, &crate::icons::NEXT, "Next test").on_press_tx(|s: &mut State, tx| {
+    actions = actions.child(button(keys::NEXT_TEST, &crate::icons::NEXT, "Next test").on_press(|s: &mut State, tx: &mut rune::Tx| {
         s.new_test();
         tx.instant();
         tx.blur();
     }));
-    actions = actions.child(button(keys::REPEAT_TEST, &crate::icons::REPEAT, "Repeat this test").on_press_tx(|s: &mut State, tx| {
-        s.restart();
-        tx.instant();
-        tx.blur();
-    }));
+    actions =
+        actions.child(button(keys::REPEAT_TEST, &crate::icons::REPEAT, "Repeat this test").on_press(|s: &mut State, tx: &mut rune::Tx| {
+            s.restart();
+            tx.instant();
+            tx.blur();
+        }));
     if !spans.is_empty() {
         actions = actions.child(
             button(keys::PRACTISE_SLOW, &crate::icons::SLOW_WORDS, "Practise the slow words")

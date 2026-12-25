@@ -231,7 +231,7 @@ fn theme_swatch(s: &State, look: &Look, theme: &crate::theme::Theme, current: bo
         .child(el().size(10.0, 10.0).radius(5.0).fill(theme.accent));
     if theme.custom {
         // The first press of the pair chose the theme, so the rename is of the active one.
-        swatch = swatch.on_double_press_tx(|s: &mut State, tx| s.start_rename(tx));
+        swatch = swatch.on_double_press(|s: &mut State, tx: &mut rune::Tx| s.start_rename(tx));
     }
     swatch = if renaming {
         swatch.child(rename_field(s, look))
@@ -261,8 +261,8 @@ fn themes(s: &State, look: &Look) -> El {
     for theme in &s.themes {
         grid = grid.child(theme_swatch(s, look, theme, theme.id == s.theme().id));
     }
-    grid.child(look.chip(keys::THEME_IMPORT, "import…", false).on_press_tx(crate::view::dialogs::open_theme_import))
-        .child(look.chip(keys::THEME_COPY, "copy as json", false).on_press_tx(|s: &mut State, tx| s.copy_theme(tx)))
+    grid.child(look.chip(keys::THEME_IMPORT, "import…", false).on_press(crate::view::dialogs::open_theme_import))
+        .child(look.chip(keys::THEME_COPY, "copy as json", false).on_press(|s: &mut State, tx: &mut rune::Tx| s.copy_theme(tx)))
 }
 
 /// A chip for each font offered by name (fetched when first needed, and Inter), then the rest
@@ -279,7 +279,9 @@ fn font_control(s: &State, look: &Look) -> El {
     }
     let other = !fonts::is_online(current) && !fonts::is_builtin(current);
     let label = if other { format!("{}…", current.to_lowercase()) } else { "system fonts…".to_owned() };
-    chips.push(look.toggle_chip(keys::FONT_MORE, &label, other).on_press_tx(|s: &mut State, tx| palette::open_with(s, tx, "font ")));
+    chips.push(
+        look.toggle_chip(keys::FONT_MORE, &label, other).on_press(|s: &mut State, tx: &mut rune::Tx| palette::open_with(s, tx, "font ")),
+    );
     let mut bands = col().key(keys::FONTS).role("radiogroup").gap(6.0).items_end();
     let mut chips = chips.into_iter().peekable();
     while chips.peek().is_some() {
@@ -435,11 +437,13 @@ fn search(s: &State, look: &Look) -> El {
         .child(text("/").font(look.mono_bold(15.0)).color(t.accent))
         .child(field);
     if !s.settings_query.text.is_empty() {
-        bar = bar.child(look.chip(keys::SETTINGS_SEARCH_CLEAR, "×", false).label("Clear the search").on_press_tx(|s: &mut State, tx| {
-            s.settings_query = TextEdit::new("");
-            tx.focus(keys::SETTINGS_SEARCH, false);
-            tx.instant();
-        }));
+        bar = bar.child(look.chip(keys::SETTINGS_SEARCH_CLEAR, "×", false).label("Clear the search").on_press(
+            |s: &mut State, tx: &mut rune::Tx| {
+                s.settings_query = TextEdit::new("");
+                tx.focus(keys::SETTINGS_SEARCH, false);
+                tx.instant();
+            },
+        ));
     }
     bar
 }
